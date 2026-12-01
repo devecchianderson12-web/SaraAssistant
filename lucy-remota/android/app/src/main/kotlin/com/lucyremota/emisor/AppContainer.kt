@@ -76,7 +76,8 @@ class AppContainer(private val app: Application) {
     val pocket = com.lucyremota.emisor.audio.PocketDetector(app).also { it.start() }
     // Con Bluetooth (el auto) el teléfono queda lejos: la voz se refuerza al doble.
     val microphone = MicrophoneSource(app, levels, { settings.settings.value.echoCancellation }, { micRouter.captureDevice() }) {
-        (if (micRouter.bluetoothAudioConnected()) BLUETOOTH_VOICE_GAIN else 1f) * (if (pocket.inPocket) POCKET_VOICE_GAIN else 1f)
+        (if (micRouter.bluetoothAudioConnected()) BLUETOOTH_VOICE_GAIN else 1f) * (if (pocket.inPocket) POCKET_VOICE_GAIN else 1f) *
+            settings.settings.value.micBoost.toFloat()
     }
     private val phraseCache = com.lucyremota.emisor.voice.PhraseCache(app)
     val voskModels = VoskModelManager(app, logger)

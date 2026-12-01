@@ -318,6 +318,12 @@ fun SettingsScreen(
             if (!system.bluetoothMic) Hint("Conectá el auto o los auriculares para comparar.")
 
             SubHeader("Tu voz")
+            OptionChips(
+                "Potenciador del micrófono",
+                listOf(1 to "×1", 2 to "×2", 3 to "×3", 4 to "×4", 6 to "×6", 8 to "×8"),
+                settings.micBoost,
+                subtitle = "Hace más sensible el micrófono para que «Lucy» te escuche aunque hables bajo o lejos. Si se activa sola con ruidos, bajalo.",
+            ) { v -> actions.update { it.copy(micBoost = v) } }
             SwitchRow(
                 "Subir el volumen de tu voz",
                 "Amplifica la voz baja al entender la orden (con el reconocimiento local; el de Google ajusta solo)",
