@@ -768,12 +768,14 @@ class DeviceSkill(
             return SkillResult.Failed("No pude prender el Bluetooth.")
         }
         // Reconexión automática (sin tocar nada).
-        if (waitUntil(6_000) { connectedNow() } || isConnectedTo(name) == true) {
+        if (waitUntil(3_000) { connectedNow() } || isConnectedTo(name) == true) {
             com.lucyremota.emisor.apps.SaraAccessibilityService.back(context)
             return SkillResult.Done("Conectado a $name.")
         }
         val tapped = com.lucyremota.emisor.apps.SaraAccessibilityService.tapOnScreen(context, name)
-            ?: return SkillResult.Failed("No encontré «$name» entre tus dispositivos vinculados.").also {
+            ?: return (if (com.lucyremota.emisor.apps.SaraAccessibilityService.isStuck(context))
+                SkillResult.NeedsPermission(PermissionKind.ACCESSIBILITY, "Android frenó la Accesibilidad: apagala y prendela en Ajustes y probá de nuevo.")
+            else SkillResult.Failed("Abrí el Bluetooth pero no pude tocar «$name». Probá de nuevo.")).also {
                 com.lucyremota.emisor.apps.SaraAccessibilityService.back(context)
             }
         waitUntil(10_000) { connectedNow() }

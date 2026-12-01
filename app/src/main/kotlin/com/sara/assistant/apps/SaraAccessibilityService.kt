@@ -216,8 +216,18 @@ class SaraAccessibilityService : AccessibilityService() {
 
     /** Toca el elemento cuyo texto más se parece a [name] (baja la lista si no está a la vista). */
     private suspend fun tapLabel(name: String): String? = withContext(Dispatchers.Main) {
-        repeat(4) { round ->
-            delay(if (round == 0) 900 else 500)
+        repeat(8) { round ->
+            delay(if (round == 0) 700 else 450)
+            // Primero la búsqueda del sistema por texto (no se corta en pantallas con muchos elementos,
+            // como el Bluetooth de Xiaomi/HyperOS).
+            val wanted = name.trim()
+            val direct = (listOfNotNull(rootInActiveWindow) + windows.mapNotNull { it.root })
+                .filter { it.packageName != packageName }
+                .flatMap { runCatching { it.findAccessibilityNodeInfosByText(wanted) }.getOrDefault(emptyList()) }
+                .filter { it.isVisibleToUser && !it.isCheckable && it.text?.toString()?.trim()?.equals(wanted, ignoreCase = true) == true }
+            direct.firstOrNull()?.let { node ->
+                if (tap(node.clickableSelfOrParent() ?: node)) return@withContext node.text.toString()
+            }
             // Sólo nombres de dispositivos: nunca el interruptor ni las filas fijas de la pantalla.
             val texts = activeNodes().filter { n ->
                 !n.text.isNullOrBlank() && n.isVisibleToUser && !n.isCheckable &&
@@ -238,7 +248,10 @@ class SaraAccessibilityService : AccessibilityService() {
      */
     private suspend fun disconnectLabel(name: String): Boolean = withContext(Dispatchers.Main) {
         delay(900)
-        val texts = activeNodes().filter { n -> !n.text.isNullOrBlank() && n.isVisibleToUser && !n.isCheckable && n.text.toString().trim().lowercase() !in FIXED_LABELS }
+        val direct = (listOfNotNull(rootInActiveWindow) + windows.mapNotNull { it.root }).filter { it.packageName != packageName }
+            .flatMap { runCatching { it.findAccessibilityNodeInfosByText(name.trim()) }.getOrDefault(emptyList()) }
+            .filter { it.isVisibleToUser && !it.isCheckable }
+        val texts = direct.ifEmpty { activeNodes().filter { n -> !n.text.isNullOrBlank() && n.isVisibleToUser && !n.isCheckable && n.text.toString().trim().lowercase() !in FIXED_LABELS } }
         val candidates = texts.mapIndexed { i, n -> com.sara.core.apps.InstalledApp(n.text.toString(), i.toString()) }
         val best = com.sara.core.apps.AppMatcher.best(name, candidates, threshold = 0.7) ?: run {
             log("Desconectar: no encontré «$name»"); return@withContext false
@@ -397,7 +410,7 @@ class SaraAccessibilityService : AccessibilityService() {
     private fun AccessibilityNodeInfo.descendants(): List<AccessibilityNodeInfo> {
         val out = mutableListOf<AccessibilityNodeInfo>()
         val stack = ArrayDeque(listOf(this))
-        while (stack.isNotEmpty() && out.size < 800) {
+        while (stack.isNotEmpty() && out.size < 3000) {
             val node = stack.removeLast()
             out += node
             for (i in 0 until node.childCount) node.getChild(i)?.let(stack::addLast)
@@ -485,6 +498,9 @@ class SaraAccessibilityService : AccessibilityService() {
         }
 
         /** Toca en pantalla el texto que mejor coincide con [name]; devuelve el texto tocado. */
+        /** Activada en Ajustes pero sin conectar (Android la frenó): hay que apagarla y prenderla. */
+        fun isStuck(context: Context): Boolean = isEnabled(context) && instance == null
+
         suspend fun tapOnScreen(context: Context, name: String): String? {
             val service = awaitInstance(context) ?: return null
             return service.tapLabel(name)
