@@ -165,6 +165,36 @@ sealed class AppsModule : ISkillModule
         return File.Exists(guess) ? guess : null;
     }
 
+    /// <summary>
+    /// Abre la app web directo en [url] (YouTube Music en la búsqueda): con su acceso directo (mismo
+    /// perfil de Chrome) y el pedido de abrirla en esa dirección. false si no se pudo (se usa la vía normal).
+    /// </summary>
+    public bool LaunchAt(InstalledApp app, string url)
+    {
+        if (!url.StartsWith("https://", StringComparison.Ordinal) || app.WebId == null) return false;
+        try
+        {
+            if (app.WebId.StartsWith("app:https://", StringComparison.Ordinal) && !File.Exists(app.AppId) && app.Shortcut == null)
+            {
+                var browser = BrowserPath("chrome.exe") ?? BrowserPath("msedge.exe");
+                if (browser == null) return false;
+                using var _ = Process.Start(new ProcessStartInfo(browser) { UseShellExecute = false, ArgumentList = { "--app=" + url } });
+                return true;
+            }
+            if (app.WebId.Length != 32 || app.Shortcut == null || !File.Exists(app.Shortcut)) return false;
+            var (target, args) = Sta.Run(() =>
+            {
+                dynamic wsh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
+                dynamic sc = wsh.CreateShortcut(app.Shortcut);
+                return ((string)sc.TargetPath, (string)sc.Arguments);
+            }).GetAwaiter().GetResult();
+            if (!File.Exists(target)) return false;
+            using var p = Process.Start(new ProcessStartInfo(target, args + " --app-launch-url-for-shortcuts-menu-item=" + url) { UseShellExecute = false });
+            return true;
+        }
+        catch (Exception) { return false; }
+    }
+
     /// <summary>Vuelve a leer la lista de programas (por ejemplo, después de instalar uno).</summary>
     public void Refresh() { cache = null; }
 

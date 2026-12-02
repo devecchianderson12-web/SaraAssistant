@@ -86,12 +86,20 @@ class VoskWakeWordEngine(
                         }
                     }
                     val chunk = WakeWordTuning.applyGain(raw, length, gain)
+                    var sure = false
                     val candidate = if (recognizer.acceptWaveForm(chunk, chunk.size)) {
-                        gate.onFinal(parseWords(recognizer.result))
+                        val words = parseWords(recognizer.result)
+                        // «Lucy» dicha sola y clara: el reconocedor la da con buena confianza; se acepta
+                        // al toque, sin la segunda verificación (que con «Lucy» suelta fallaba seguido).
+                        sure = !config.requirePrefix && words.size <= 3 && words.any { it.first == WakeWordTuning.profile.keyword && it.second >= SURE_CONFIDENCE }
+                        gate.onFinal(words) || sure
                     } else {
                         gate.onPartial(JSONObject(recognizer.partialResult).optString("partial").split(' '))
                     }
-                    if (candidate) {
+                    if (candidate && sure) {
+                        logger.d(TAG, "«${WakeWordTuning.profile.keyword}» clara: acepto sin verificar")
+                        detected = true
+                    } else if (candidate) {
                         val t0 = System.currentTimeMillis()
                         val ok = verify(model, quick, window, config.sensitivity, config.requirePrefix)
                         logger.d(TAG, "Verificación ${if (ok) "aceptada" else "rechazada"} en ${System.currentTimeMillis() - t0} ms")
@@ -138,7 +146,7 @@ class VoskWakeWordEngine(
         }.getOrDefault("")
         if (requirePrefix) {
             if (WakeWordTuning.verifiedWithPrefix(fast)) return true
-        } else if (WakeWordTuning.profile.keyword in fast.split(' ')) {
+        } else if (fast.split(' ').any { it in WakeWordTuning.KEYWORD_ALIASES }) {
             return true
         }
         if (sensitivity < 0.3f) return false
@@ -178,6 +186,8 @@ class VoskWakeWordEngine(
         const val PREROLL_CHUNKS = 5
         /** Lo que se vuelve a mirar para confirmar el nombre: el último segundo y medio. */
         const val VERIFY_CHUNKS = 15
+        /** Confianza con la que «Lucy» dicha sola se acepta sin segunda verificación. */
+        const val SURE_CONFIDENCE = 0.7f
         const val MUSIC_CHECK_CHUNKS = 20 // cada 2 s
         val COMPETITORS: String get() = WakeWordTuning.COMPETITOR_GRAMMAR.joinToString(",", "[", "]") { "\"$it\"" }
         /** Primera etapa de «Ey Sara»: el nombre solo o con el llamado delante. */

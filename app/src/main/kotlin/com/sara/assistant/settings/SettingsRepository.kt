@@ -3,6 +3,7 @@ package com.sara.assistant.settings
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -66,6 +67,8 @@ data class SaraSettings(
     val micChoice: com.sara.assistant.audio.MicChoice = com.sara.assistant.audio.MicChoice.AUTO,
     /** Amplificar la voz baja al reconocer la orden. */
     val voiceBoost: Boolean = true,
+    /** Potenciador del micrófono (×1, ×2, ×3…): sube la señal para que «Sara» se oiga aunque hables bajo o lejos. */
+    val micBoost: Int = 1,
     /** Música mientras Sara escucha: bajarla, o pausarla (con Bluetooth o siempre). */
     val musicWhileListening: com.sara.assistant.audio.MusicWhileListening = com.sara.assistant.audio.MusicWhileListening.PAUSE_BLUETOOTH,
     /** Con Bluetooth conectado, entender las órdenes con Google aunque el modo sea Offline. */
@@ -132,6 +135,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         val sphereOverlay = booleanPreferencesKey("sphere_overlay")
         val micChoice = stringPreferencesKey("mic_choice")
         val voiceBoost = booleanPreferencesKey("voice_boost")
+        val micBoost = intPreferencesKey("mic_boost")
         val musicWhileListening = stringPreferencesKey("music_while_listening")
         val onlineInCar = booleanPreferencesKey("online_in_car")
         val quickResponse = booleanPreferencesKey("quick_response")
@@ -174,6 +178,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
             sphereOverlay = this[Keys.sphereOverlay] ?: d.sphereOverlay,
             micChoice = this[Keys.micChoice].toEnum(d.micChoice),
             voiceBoost = this[Keys.voiceBoost] ?: d.voiceBoost,
+            micBoost = (this[Keys.micBoost] ?: d.micBoost).coerceIn(1, 8),
             musicWhileListening = this[Keys.musicWhileListening].toEnum(d.musicWhileListening),
             onlineInCar = this[Keys.onlineInCar] ?: d.onlineInCar,
             quickResponse = this[Keys.quickResponse] ?: d.quickResponse,
@@ -212,6 +217,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         this[Keys.sphereOverlay] = s.sphereOverlay
         this[Keys.micChoice] = s.micChoice.name
         this[Keys.voiceBoost] = s.voiceBoost
+        this[Keys.micBoost] = s.micBoost
         this[Keys.musicWhileListening] = s.musicWhileListening.name
         this[Keys.onlineInCar] = s.onlineInCar
         this[Keys.quickResponse] = s.quickResponse

@@ -34,6 +34,14 @@ class RemotoTest {
 
     private fun intentOf(text: String) = runBlocking { interpreter.interpret(text).intent }
 
+    @Test
+    fun `ordenes seguidas con la computadora`() {
+        val seq = intentOf("Lucy, poné música y luego bloqueá la computadora") as CommandIntent.Sequence
+        assertEquals(2, seq.steps.size)
+        assertTrue(seq.steps[0].toString(), seq.steps[0] is CommandIntent.PlayMusic)
+        assertEquals(CommandIntent.Skill("pc", "LOCK_SESSION", emptyMap()), seq.steps[1])
+    }
+
     private fun pc(text: String): Pair<String, Map<String, String>>? = (intentOf(text) as? CommandIntent.Skill)?.takeIf { it.skill == "pc" }?.let { it.action to it.args }
 
     @Test

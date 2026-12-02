@@ -21,11 +21,31 @@ class PcInterpreter(private val fallback: CommandInterpreter) : CommandInterpret
         parse(n, spoken)?.let { (intent, params) ->
             return InterpretationResult(CommandIntent.Skill(PC, intent, params), 0.9f, n, "pc")
         }
+        // «Poné música y después bloqueá la computadora»: cada parte por separado, así la de la PC
+        // va a la PC (si no, «bloqueá…» terminaba bloqueando el teléfono).
+        compound(spoken)?.let { return InterpretationResult(it, 0.85f, n, "pc-sequence") }
         return fallback.interpret(text)
+    }
+
+    private suspend fun compound(spoken: String): CommandIntent? {
+        val body = spoken.replace(Regex("^\\s*(?:(?:ey|hey|oye)\\s*,?\\s+)?(?:${com.lucyremota.nucleo.model.AssistantIdentity.NAMES})\\s*[,.]?\\s+", RegexOption.IGNORE_CASE), "")
+        val parts = body.split(CONNECTOR).map { it.trim(' ', ',', '.') }.filter { it.isNotBlank() }
+        if (parts.size < 2) return null
+        val pcParts = parts.map { parse(TextNormalizer.normalize(it), it) }
+        if (pcParts.all { it == null }) return null
+        val steps = parts.mapIndexed { i, part ->
+            pcParts[i]?.let { (intent, params) -> CommandIntent.Skill(PC, intent, params) } ?: fallback.interpret(part).intent
+        }
+        if (steps.any { it is CommandIntent.Unknown || it is CommandIntent.Chat || it is CommandIntent.Plan }) return null
+        return CommandIntent.Sequence(steps)
     }
 
     companion object {
         const val PC = "pc"
+        private val CONNECTOR = Regex(
+            "\\s*(?:,\\s*)?\\b(?:y\\s+(?:despues|después|luego|tambien|también|ademas|además)|y|despues|después|luego|ademas|además)\\b\\s*,?\\s*|\\s*[,;]\\s+",
+            RegexOption.IGNORE_CASE,
+        )
         private val COMPUTER = "(?:la |el |mi )?(?:compu|computadora|pc|equipo|notebook|laptop|maquina|ordenador)"
 
         private val PAGES = linkedMapOf(

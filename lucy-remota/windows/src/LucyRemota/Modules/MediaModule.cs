@@ -123,8 +123,21 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
     /// <summary>Busca en la ventana de la app web (la abierta, o la abre) y pone el primer resultado. null si no se abrió.</summary>
     async Task<Outcome?> SearchInWebApp(InstalledApp music, string query, CancellationToken ct)
     {
+        var url = "https://music.youtube.com/search?q=" + Uri.EscapeDataString(query);
+        // Cerrada: se abre directo en la búsqueda (no hay que esperar a que cargue para escribir).
+        if (WebMusic.FindWindow(music) == 0 && apps.LaunchAt(music, url))
+        {
+            var w = await WebMusic.WaitWindow(() => WebMusic.FindWindow(music), TimeSpan.FromSeconds(25), ct);
+            if (w != 0)
+            {
+                var first = await WebMusic.PlayFirstAsync(w, TimeSpan.FromSeconds(25), ct, query);
+                if (first != null) return Outcome.Ok($"Listo, pongo «{query}» en {music.Name}.", new JsonObject { ["query"] = query, ["app"] = music.Name });
+            }
+        }
         var (h, _) = await OpenWebApp(music, ct);
         if (h == 0) return null;
+        // Recién abierta, la página tarda en mostrar el buscador.
+        await WebMusic.WaitReadyAsync(h, TimeSpan.FromSeconds(15), ct);
         if (!await WebMusic.SearchAsync(h, query, ct))
             return Outcome.Fail($"Abrí {music.Name}, pero Windows no me dejó escribir en la ventana. Probá de nuevo.", "focus_denied");
         await Task.Delay(1200, ct);

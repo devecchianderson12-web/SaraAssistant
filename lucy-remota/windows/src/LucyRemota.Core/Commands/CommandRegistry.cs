@@ -30,7 +30,7 @@ public sealed class CommandRegistry
     public CommandRegistry(IEnumerable<ISkillModule> modules, TimeProvider? clock = null, TimeSpan? executionTimeout = null)
     {
         this.clock = clock ?? TimeProvider.System;
-        this.executionTimeout = executionTimeout ?? TimeSpan.FromSeconds(25);
+        this.executionTimeout = executionTimeout ?? TimeSpan.FromSeconds(60);
         foreach (var m in modules)
             foreach (var spec in m.Intents)
                 if (!intents.TryAdd(spec.Name, (spec, m))) throw new InvalidOperationException($"intención repetida: {spec.Name}");
