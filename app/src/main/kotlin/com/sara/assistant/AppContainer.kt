@@ -132,7 +132,7 @@ class AppContainer(private val app: Application) {
                 com.sara.assistant.skills.CalendarSkill(app, activityStarter),
                 com.sara.assistant.skills.MapsSkill(activityStarter, location),
                 com.sara.assistant.skills.NotificationsSkill(app),
-                com.sara.assistant.skills.WhatsAppReadSkill(app, activityStarter),
+                com.sara.assistant.skills.WhatsAppReadSkill(app, activityStarter, memory),
                 com.sara.assistant.skills.GoogleSkill(ai),
                 com.sara.assistant.skills.TranslatorSkill(ai),
                 com.sara.assistant.skills.SmartHomeSkill(app, activityStarter),
@@ -279,6 +279,7 @@ class AppContainer(private val app: Application) {
     }
 
     fun SaraSettings.toAssistantConfig() = AssistantConfig(
+        bargeIn = bargeIn,
         wakeWordSensitivity = sensitivity,
         acknowledgement = acknowledgement,
         // En el auto (Bluetooth conectado) se puede pedir Google aunque el modo sea Offline.
@@ -288,7 +289,7 @@ class AppContainer(private val app: Application) {
         voiceMode = if (usePiper) com.sara.core.engine.EngineMode.OFFLINE else voiceMode,
         languageTag = language,
         endSilenceMillis = speechPauseMillis.toLong(),
-        continuousConversation = continuousConversation,
+        continuousConversation = continuousConversation.also { com.sara.core.model.AssistantIdentity.personality = personality },
         quickResponse = quickResponse,
         chatFollowUp = chatFollowUp,
         repeatCommands = repeatCommands,

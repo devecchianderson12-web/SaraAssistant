@@ -132,7 +132,7 @@ class AppContainer(private val app: Application) {
                 com.lucyremota.emisor.skills.CalendarSkill(app, activityStarter),
                 com.lucyremota.emisor.skills.MapsSkill(activityStarter, location),
                 com.lucyremota.emisor.skills.NotificationsSkill(app),
-                com.lucyremota.emisor.skills.WhatsAppReadSkill(app, activityStarter),
+                com.lucyremota.emisor.skills.WhatsAppReadSkill(app, activityStarter, memory),
                 com.lucyremota.emisor.skills.GoogleSkill(ai),
                 com.lucyremota.emisor.skills.TranslatorSkill(ai),
                 com.lucyremota.emisor.skills.SmartHomeSkill(app, activityStarter),
@@ -310,6 +310,7 @@ class AppContainer(private val app: Application) {
     }
 
     fun SaraSettings.toAssistantConfig() = AssistantConfig(
+        bargeIn = bargeIn,
         wakeWordSensitivity = sensitivity,
         acknowledgement = acknowledgement,
         // En el auto (Bluetooth conectado) se puede pedir Google aunque el modo sea Offline.
@@ -319,7 +320,7 @@ class AppContainer(private val app: Application) {
         voiceMode = if (usePiper) com.lucyremota.nucleo.engine.EngineMode.OFFLINE else voiceMode,
         languageTag = language,
         endSilenceMillis = speechPauseMillis.toLong(),
-        continuousConversation = continuousConversation,
+        continuousConversation = continuousConversation.also { com.lucyremota.nucleo.model.AssistantIdentity.personality = personality },
         quickResponse = quickResponse,
         chatFollowUp = chatFollowUp,
         repeatCommands = repeatCommands,

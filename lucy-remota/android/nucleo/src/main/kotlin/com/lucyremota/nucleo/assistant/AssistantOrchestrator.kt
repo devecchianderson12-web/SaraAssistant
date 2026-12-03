@@ -74,6 +74,8 @@ data class AssistantConfig(
     /** Palabra de activación «Ey Sara» (true) o «Sara» sola (false). */
     val wakeRequiresPrefix: Boolean = true,
     val followUpSilenceMillis: Long = 5_000,
+    /** Interrumpirla: si decís su nombre mientras habla, se calla y te escucha (como JARVIS). */
+    val bargeIn: Boolean = false,
     /** Charla: después de responder una pregunta (no una orden) sigue escuchando para conversar. */
     val chatFollowUp: Boolean = false,
     /** Respuesta rápida: ejecuta las órdenes completas sin esperar la pausa larga de fin de frase. */
@@ -135,6 +137,8 @@ class AssistantOrchestrator(
 
     private val lock = Any()
     @Volatile private var wakeWordEnabled = false
+    /** La interrumpiste mientras hablaba: al cortar, escucha la orden nueva. */
+    @Volatile private var bargedIn: WakeWordResult.Detected? = null
     private var wakeJob: Job? = null
     private var interactionJob: Job? = null
     /** La última respuesta terminó en pregunta: hay que escuchar lo que contesta el usuario. */
@@ -290,7 +294,11 @@ class AssistantOrchestrator(
                 val self = currentCoroutineContext()[Job]
                 synchronized(lock) {
                     if (interactionJob === self) interactionJob = null
-                    if (wakeWordEnabled) {
+                    val barge = bargedIn.also { bargedIn = null }
+                    if (barge != null && wakeWordEnabled) {
+                        inlineCommand = barge.commandStarted
+                        launchInteractionLocked(Trigger.WAKE_WORD, null)
+                    } else if (wakeWordEnabled) {
                         if (wakeJob?.isActive != true) startWakeLoopLocked()
                     } else {
                         machine.reset(AssistantState.Inactive)
@@ -347,7 +355,8 @@ class AssistantOrchestrator(
                     }
                     execute(text, interpretation, cfg)
                     when {
-                        cfg.continuousConversation && interpretation.intent !is CommandIntent.Cancel -> followUpConversation(cfg)
+                        // Música: no se reabre el micrófono (la pausaría o la bajaría justo cuando arranca).
+                        cfg.continuousConversation && interpretation.intent !is CommandIntent.Cancel && !isMusic(interpretation.intent) -> followUpConversation(cfg)
                         // Charla: si le hiciste una pregunta (no una orden), sigue escuchando para conversar.
                         cfg.chatFollowUp && interpretation.intent is CommandIntent.Chat -> followUpConversation(cfg, chatOnly = true)
                         // Terminó preguntando algo: escucha la respuesta en vez de cortar.
@@ -565,6 +574,12 @@ class AssistantOrchestrator(
     }
 
     /** Una orden (algo que se hace), no una pregunta (algo que hay que contestar). */
+    private fun isMusic(intent: CommandIntent): Boolean = when (intent) {
+        is CommandIntent.PlayMusic, CommandIntent.Pause, CommandIntent.Resume, CommandIntent.Next, CommandIntent.Previous,
+        CommandIntent.StopMusic, is CommandIntent.AdjustVolume -> true
+        else -> false
+    }
+
     private fun isAction(intent: CommandIntent): Boolean = when (intent) {
         is CommandIntent.Chat, CommandIntent.RecallMemory, CommandIntent.NowPlaying, is CommandIntent.Plan,
         CommandIntent.Cancel, is CommandIntent.Unknown -> false
@@ -590,10 +605,37 @@ class AssistantOrchestrator(
 
     private suspend fun speak(text: String, cfg: AssistantConfig, showErrors: Boolean = true, cacheable: Boolean = false) {
         machine.moveTo(AssistantState.Speaking(text))
-        val result = voiceRouter.speak(
-            cfg.voiceMode, engines.onlineVoice(), engines.offlineVoice(), text,
-            cfg.onlineVoice.copy(cacheable = cacheable), cfg.offlineVoice.copy(cacheable = cacheable),
-        )
+        val say: suspend () -> SpeakResult = {
+            voiceRouter.speak(
+                cfg.voiceMode, engines.onlineVoice(), engines.offlineVoice(), text,
+                cfg.onlineVoice.copy(cacheable = cacheable), cfg.offlineVoice.copy(cacheable = cacheable),
+            )
+        }
+        // Respuestas largas: mientras habla escucha su nombre; si la llamás, se calla y te atiende.
+        val wake = if (cfg.bargeIn && wakeWordEnabled && text.length > BARGE_IN_MIN_CHARS) engines.wakeWordEngine() else null
+        val result = if (wake == null) say() else {
+            var heard: WakeWordResult.Detected? = null
+            val spoken = coroutineScope {
+                val talk = async { say() }
+                val watcher = launch {
+                    delay(BARGE_IN_DELAY_MS)
+                    val r = runCatching { wake.awaitWakeWord(WakeWordConfig(cfg.wakeWordSensitivity, cfg.wakeRequiresPrefix)) }.getOrNull()
+                    if (r is WakeWordResult.Detected && talk.isActive) {
+                        heard = r
+                        talk.cancel()
+                    }
+                }
+                val out = try { talk.await() } catch (e: CancellationException) { if (heard == null) throw e; null }
+                watcher.cancel()
+                out
+            }
+            heard?.let { detected ->
+                logger.d(TAG, "Me interrumpiste: corto y escucho")
+                bargedIn = detected
+                throw CancellationException("Interrumpida")
+            }
+            spoken ?: SpeakResult.Completed("interrumpida")
+        }
         if (result is SpeakResult.Failure && showErrors) {
             reportError(AssistantError(ErrorKind.VOICE_FAILED, "No pude hablar: ${result.error.message}"))
         }
@@ -634,6 +676,8 @@ class AssistantOrchestrator(
         /** Silencio mínimo antes de mirar si la orden está completa. */
         const val QUICK_MIN_STABLE_MS = 300L
         const val MAX_FOLLOW_UPS = 3
+        const val BARGE_IN_MIN_CHARS = 40
+        const val BARGE_IN_DELAY_MS = 700L
         const val MAX_CONVERSATION_TURNS = 6
         /** Charla: hasta 20 idas y vueltas sin decir «Sara»; si no hablás en 7 s, vuelve a esperar. */
         const val MAX_CHAT_TURNS = 20

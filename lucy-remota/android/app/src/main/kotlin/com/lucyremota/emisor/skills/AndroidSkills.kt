@@ -718,6 +718,8 @@ class DeviceSkill(
         }
         val ask = open(starter, Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE), "Bluetooth", "", "Tocá la notificación para prender el Bluetooth.")
         if (ask !is SkillResult.Partial || ask.message.isNotEmpty()) return ask
+        // El cartel «¿Permitir que se active el Bluetooth?» lo acepta Sara sola (se lo pediste vos).
+        com.lucyremota.emisor.apps.SaraAccessibilityService.allowSystemPrompt(context)
         return if (waitUntil(15_000) { btEnabled() == true }) SkillResult.Done("Bluetooth prendido.") else SkillResult.Failed("No se prendió el Bluetooth.")
     }
 
@@ -747,15 +749,25 @@ class DeviceSkill(
     }
 
     private suspend fun connect(device: String): SkillResult {
-        if (!com.lucyremota.emisor.apps.SaraAccessibilityService.isEnabled(context)) {
-            return SkillResult.NeedsPermission(PermissionKind.ACCESSIBILITY, "Para conectarme sola necesito Accesibilidad. Te dejé el botón.")
-        }
         val clean = device.replace(Regex("(?i)\\b(bluetooth|blutu|los|las|el|la|mis|mi|de|al|a)\\b"), " ").replace(Regex("\\s+"), " ").trim().ifBlank { device }
         // Sólo se toca un dispositivo que existe: si no lo reconozco, digo cuáles hay (no adivino).
         val name = bondedName(clean) ?: bondedName(device)
             ?: return if (btPermission()) SkillResult.Failed("No encontré «$clean» entre tus dispositivos. Tenés: ${devicesList()}.")
             else SkillResult.NeedsPermission(PermissionKind.BLUETOOTH, "Para ver tus dispositivos necesito el permiso de Bluetooth. Te dejé el botón.")
         if (btEnabled() == true && isConnectedTo(name) == true) return SkillResult.Done("Ya estás conectado a $name.")
+        // Sin pantallas: con el Bluetooth prendido, se le pide directo la conexión al equipo (anda en
+        // muchos teléfonos; si Android no lo deja, se sigue tocándolo en Ajustes).
+        if (btEnabled() != true) {
+            val on = turnBluetoothOn()
+            if (on is SkillResult.Done) waitUntil(3_000) { isConnectedTo(name) == true }
+        }
+        if (btEnabled() == true) {
+            if (isConnectedTo(name) == true) return SkillResult.Done("Conectado a $name.")
+            if (connectDirect(name) && waitUntil(8_000) { isConnectedTo(name) == true }) return SkillResult.Done("Conectado a $name.")
+        }
+        if (!com.lucyremota.emisor.apps.SaraAccessibilityService.isEnabled(context)) {
+            return SkillResult.NeedsPermission(PermissionKind.ACCESSIBILITY, "Para conectarme sola a $name necesito Accesibilidad. Te dejé el botón.")
+        }
         val wasConnected = audioConnected()
         val opened = open(starter, Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "Bluetooth", "", "Tocá la notificación para abrir el Bluetooth.")
         if (opened !is SkillResult.Partial || opened.message.isNotEmpty()) return opened
@@ -788,6 +800,40 @@ class DeviceSkill(
         }
     }
 
+    /**
+     * Conexión directa (como el «conectar» de Ajustes) por los perfiles de audio y manos libres. Es
+     * una función oculta de Android: si el teléfono no la permite, devuelve false y no pasa nada.
+     */
+    @Suppress("MissingPermission")
+    private suspend fun connectDirect(name: String): Boolean {
+        if (!btPermission()) return false
+        val adapter = btAdapter ?: return false
+        val device = runCatching { adapter.bondedDevices }.getOrNull().orEmpty().firstOrNull { d ->
+            val alias = if (Build.VERSION.SDK_INT >= 30) runCatching { d.alias }.getOrNull() else null
+            listOfNotNull(alias, runCatching { d.name }.getOrNull()).any { it.equals(name, ignoreCase = true) }
+        } ?: return false
+        var asked = false
+        for (profile in listOf(android.bluetooth.BluetoothProfile.A2DP, android.bluetooth.BluetoothProfile.HEADSET)) {
+            val proxy = withTimeoutOrNull(1_500) {
+                suspendCancellableCoroutine<android.bluetooth.BluetoothProfile?> { cont ->
+                    val ok = runCatching {
+                        adapter.getProfileProxy(context, object : android.bluetooth.BluetoothProfile.ServiceListener {
+                            override fun onServiceConnected(p: Int, proxy: android.bluetooth.BluetoothProfile) { if (cont.isActive) cont.resume(proxy) }
+                            override fun onServiceDisconnected(p: Int) = Unit
+                        }, profile)
+                    }.getOrDefault(false)
+                    if (!ok && cont.isActive) cont.resume(null)
+                }
+            } ?: continue
+            runCatching {
+                val m = proxy.javaClass.getMethod("connect", android.bluetooth.BluetoothDevice::class.java)
+                if (m.invoke(proxy, device) == true) asked = true
+            }
+            runCatching { adapter.closeProfileProxy(profile, proxy) }
+        }
+        return asked
+    }
+
     /** Prende/apaga desde Ajustes tocando el interruptor (con Accesibilidad); si no, abre la pantalla. */
     private suspend fun autoToggle(action: String, label: String, on: Boolean, isOn: () -> Boolean): SkillResult {
         if (!com.lucyremota.emisor.apps.SaraAccessibilityService.isEnabled(context)) return panel(if (label == "Wi-Fi") Settings.Panel.ACTION_WIFI else action, label)
@@ -804,7 +850,7 @@ class DeviceSkill(
         }
     }
 
-    private suspend fun waitUntil(millis: Long, condition: () -> Boolean): Boolean {
+    private suspend fun waitUntil(millis: Long, condition: suspend () -> Boolean): Boolean {
         val end = System.currentTimeMillis() + millis
         while (System.currentTimeMillis() < end) {
             if (condition()) return true
@@ -998,7 +1044,7 @@ class NotificationsSkill(private val context: Context) : Skill {
     data class Item(val key: String, val packageName: String, val app: String, val title: String, val lines: List<String>, val clearable: Boolean)
 
     override suspend fun run(action: String, args: Map<String, String>): SkillResult {
-        val listener = SaraNotificationListener.instance
+        val listener = SaraNotificationListener.instance ?: reconnectListener()
             ?: return SkillResult.NeedsPermission(PermissionKind.NOTIFICATION_ACCESS, "Necesito el acceso a notificaciones.")
         val wanted = args["app"]?.takeIf { it.isNotBlank() }
         val all = current(context, listener)
@@ -1025,6 +1071,25 @@ class NotificationsSkill(private val context: Context) : Skill {
                 SkillResult.Done("$count $spoken$more")
             }
         }
+    }
+
+    /**
+     * Con el acceso dado, Android a veces desconecta al lector (tras actualizar o cerrar la app): se
+     * le pide que lo reconecte y se espera un momento, en vez de pedir de nuevo un permiso que ya está.
+     */
+    private suspend fun reconnectListener(): android.service.notification.NotificationListenerService? {
+        val granted = androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+        if (!granted) return null
+        runCatching {
+            android.service.notification.NotificationListenerService.requestRebind(
+                android.content.ComponentName(context, SaraNotificationListener::class.java),
+            )
+        }
+        repeat(20) {
+            SaraNotificationListener.instance?.let { return it }
+            kotlinx.coroutines.delay(150)
+        }
+        return SaraNotificationListener.instance
     }
 
     companion object {

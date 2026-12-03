@@ -268,6 +268,17 @@ fun SettingsScreen(
                 settings.continuousConversation,
             ) { v -> actions.update { it.copy(continuousConversation = v) } }
             SwitchRow(
+                "Interrumpirla con su nombre",
+                "Si decís «Sara» mientras habla, se calla y te escucha (como JARVIS)",
+                settings.bargeIn,
+            ) { v -> actions.update { it.copy(bargeIn = v) } }
+            OptionChips(
+                "Personalidad",
+                listOf("amiga" to "Amiga", "formal" to "Formal (JARVIS)", "humor" to "Con humor"),
+                settings.personality,
+                subtitle = "Cómo te habla. Siempre corto y al grano.",
+            ) { v -> actions.update { it.copy(personality = v) } }
+            SwitchRow(
                 "Esfera al llamarla",
                 if (system.canOpenAppsFromBackground) "Aparece en el centro sobre cualquier pantalla, también bloqueada"
                 else "Necesita «Mostrar sobre otras apps» (Permisos › Abrir apps)",

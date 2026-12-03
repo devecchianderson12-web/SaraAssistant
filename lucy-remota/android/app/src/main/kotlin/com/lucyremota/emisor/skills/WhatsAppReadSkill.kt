@@ -22,7 +22,11 @@ import kotlinx.coroutines.withContext
  * los lee de ahí (rápido y sin marcarlos como leídos); si no, abre el chat con Accesibilidad y lee
  * los últimos mensajes de la pantalla.
  */
-class WhatsAppReadSkill(private val context: Context, private val starter: ActivityStarter) : Skill {
+class WhatsAppReadSkill(
+    private val context: Context,
+    private val starter: ActivityStarter,
+    private val memory: com.lucyremota.nucleo.memory.MemoryStore? = null,
+) : Skill {
     override val id = "whatsapp"
     override val description = "Lee los mensajes de un chat de WhatsApp."
     override val actions = listOf(
@@ -34,8 +38,10 @@ class WhatsAppReadSkill(private val context: Context, private val starter: Activ
     )
 
     override suspend fun run(action: String, args: Map<String, String>): SkillResult {
-        val chat = args["contacto"]?.trim().orEmpty()
-        if (chat.isEmpty()) return SkillResult.Failed("¿De qué chat?")
+        val asked = args["contacto"]?.trim().orEmpty()
+        if (asked.isEmpty()) return SkillResult.Failed("¿De qué chat?")
+        // Apodo aprendido al mandar mensajes («mi amor» → Miamol).
+        val chat = memory?.get(com.lucyremota.nucleo.memory.MemoryKeys.aliasKey(asked))?.substringBefore('|')?.ifBlank { null } ?: asked
         val pkg = PACKAGES.firstOrNull { runCatching { context.packageManager.getPackageInfo(it, 0) }.isSuccess }
             ?: return SkillResult.Failed("WhatsApp no está instalado.")
         fromNotifications(pkg, chat)?.let { return it }

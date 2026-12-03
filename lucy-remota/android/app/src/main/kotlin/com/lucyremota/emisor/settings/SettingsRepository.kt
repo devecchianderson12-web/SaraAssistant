@@ -59,7 +59,11 @@ data class SaraSettings(
     val confirmMessages: Boolean = false,
     val aiProvider: AiProvider = AiProvider.GOOGLE,
     /** Seguir escuchando unos segundos después de responder (charla sin repetir «Sara»). */
-    val continuousConversation: Boolean = false,
+    val continuousConversation: Boolean = true,
+    /** Interrumpirla diciendo su nombre mientras habla (se calla y escucha). */
+    val bargeIn: Boolean = true,
+    /** Personalidad: «amiga», «formal» (estilo JARVIS) o «humor». */
+    val personality: String = "amiga",
     /** Activación con «Ey Sara» (true, menos falsas activaciones) o con «Sara» sola. */
     val heySara: Boolean = false,
     /** Mostrar la esfera a pantalla completa al llamarla fuera de la app (también bloqueado). */
@@ -132,7 +136,9 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         val azureRegion = stringPreferencesKey("azure_region")
         val confirmMessages = booleanPreferencesKey("confirm_messages_v2")
         val aiProvider = stringPreferencesKey("ai_provider")
-        val continuousConversation = booleanPreferencesKey("continuous_conversation_v2")
+        val continuousConversation = booleanPreferencesKey("continuous_conversation_v3")
+        val bargeIn = booleanPreferencesKey("barge_in")
+        val personality = stringPreferencesKey("personality")
         val heySara = booleanPreferencesKey("hey_sara_v2")
         val sphereOverlay = booleanPreferencesKey("sphere_overlay")
         val micChoice = stringPreferencesKey("mic_choice")
@@ -174,6 +180,8 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
             saveHistory = this[Keys.saveHistory] ?: d.saveHistory,
             azureRegion = this[Keys.azureRegion] ?: d.azureRegion,
             confirmMessages = this[Keys.confirmMessages] ?: d.confirmMessages,
+            bargeIn = this[Keys.bargeIn] ?: d.bargeIn,
+            personality = this[Keys.personality] ?: d.personality,
             aiProvider = this[Keys.aiProvider].toEnum(d.aiProvider),
             continuousConversation = this[Keys.continuousConversation] ?: d.continuousConversation,
             heySara = this[Keys.heySara] ?: d.heySara,
@@ -213,6 +221,8 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         this[Keys.saveHistory] = s.saveHistory
         this[Keys.azureRegion] = s.azureRegion
         this[Keys.confirmMessages] = s.confirmMessages
+        this[Keys.bargeIn] = s.bargeIn
+        this[Keys.personality] = s.personality
         this[Keys.aiProvider] = s.aiProvider.name
         this[Keys.continuousConversation] = s.continuousConversation
         this[Keys.heySara] = s.heySara

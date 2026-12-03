@@ -395,6 +395,11 @@ class DefaultCommandExecutor(
                 sendMessage(intent.copy(message = answer.trim().trim('"', '«', '»').replaceFirstChar { it.uppercase() }))
             })
         }
+        // Apodo aprendido («mi amor» → Miamol): directo, sin volver a preguntar.
+        memory?.get(MemoryKeys.aliasKey(intent.contact))?.let { saved ->
+            val contact = MessageContact(saved.substringBefore('|'), saved.substringAfter('|', ""))
+            return deliver(m, contact, intent.message)
+        }
         return when (val prepared = runCatching { m.prepare(intent.contact, intent.group) }.getOrElse { return ExecutionResult(false, responses.failed(it.message ?: "error"), ErrorKind.EXECUTION_FAILED) }) {
             is MessagePrepareResult.Found -> {
                 val contact = prepared.contact
@@ -441,7 +446,11 @@ class DefaultCommandExecutor(
             val pick = com.sara.core.apps.AppMatcher.best(answer, options.map { com.sara.core.apps.InstalledApp(it.name, it.address) }, threshold = 0.45)
                 ?: options.takeIf { it.size == 1 && Regex("(?i)\\b(si|sí|dale|ese|esa|ok)\\b").containsMatchIn(answer) }?.first()?.let { com.sara.core.apps.InstalledApp(it.name, it.address) }
             if (pick == null) ExecutionResult(false, "No lo mandé: no entendí a cuál.", ErrorKind.EXECUTION_FAILED)
-            else deliver(m, MessageContact(pick.label, pick.id), message)
+            else {
+                // Se aprende: la próxima vez «mi amor» va directo a Miamol.
+                runCatching { memory?.put(MemoryKeys.aliasKey(requested), pick.label + "|" + pick.id) }
+                deliver(m, MessageContact(pick.label, pick.id), message)
+            }
         })
     }
 
@@ -598,7 +607,7 @@ class ResponseCatalog(private val random: Random = Random.Default) {
     fun notDone() = "Listo, no lo hago."
     fun done() = "Listo."
     /** Confirmación corta de una orden: Sara no repite lo que le pediste. */
-    val acknowledgement = "Okey, voy."
+    val acknowledgement: String get() = com.sara.core.model.AssistantIdentity.acknowledgement
     fun tookTooLong() = "Tardé demasiado, probá de nuevo."
     fun aiFailed() = "No pude responder ahora."
     fun confirmMessage(name: String, message: String) = "¿Le mando «$message» a $name?"

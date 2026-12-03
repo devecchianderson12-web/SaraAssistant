@@ -31,6 +31,10 @@ object MemoryKeys {
     /** «rutina: buenas noches» -> «sacá la música y cerrá las apps». */
     const val ROUTINE_PREFIX = "rutina: "
     const val NOTE_PREFIX = "dato: "
+    /** «apodo: mi amor» -> «Miamol|dirección»: el chat que elegiste cuando no lo encontré con ese nombre. */
+    const val ALIAS_PREFIX = "apodo: "
+
+    fun aliasKey(spoken: String) = ALIAS_PREFIX + TextNormalizer.normalize(spoken)
 
     fun routineKey(trigger: String) = ROUTINE_PREFIX + TextNormalizer.normalize(trigger)
 
@@ -40,6 +44,7 @@ object MemoryKeys {
         key == MUSIC_TASTE -> "lo que más escuchás es $value"
         key.startsWith(ROUTINE_PREFIX) -> "cuando decís «${key.removePrefix(ROUTINE_PREFIX)}», $value"
         key.startsWith(NOTE_PREFIX) -> value
+        key.startsWith(ALIAS_PREFIX) -> "«${key.removePrefix(ALIAS_PREFIX)}» es ${value.substringBefore('|')}"
         key.startsWith(Spelling.PREFIX) -> "«${Spelling.word(value)}» se escribe así"
         else -> "$key: $value"
     }

@@ -218,7 +218,8 @@ class SaraAccessibilityService : AccessibilityService() {
 
     /** Toca el elemento cuyo texto más se parece a [name] (baja la lista si no está a la vista). */
     private suspend fun tapLabel(name: String): String? = withContext(Dispatchers.Main) {
-        repeat(8) { round ->
+        var expanded = false
+        repeat(10) { round ->
             delay(if (round == 0) 700 else 450)
             // Primero la búsqueda del sistema por texto (no se corta en pantallas con muchos elementos,
             // como el Bluetooth de Xiaomi/HyperOS).
@@ -238,10 +239,34 @@ class SaraAccessibilityService : AccessibilityService() {
             val candidates = texts.mapIndexed { i, n -> com.lucyremota.nucleo.apps.InstalledApp(n.text.toString(), i.toString()) }
             val best = com.lucyremota.nucleo.apps.AppMatcher.best(name, candidates, threshold = 0.7)
             if (best != null && tap(texts[best.id.toInt()])) return@withContext best.label
+            // Android 13+ esconde los vinculados detrás de «Ver todo» / «Dispositivos conectados
+            // previamente» (Pixel, Motorola, Samsung): se abre esa lista una vez.
+            if (!expanded && round >= 1) {
+                activeNodes().firstOrNull { n -> n.isVisibleToUser && n.labels().any { SEE_ALL.matches(it) } }?.let { node ->
+                    if (tap(node.clickableSelfOrParent() ?: node)) { expanded = true; return@repeat }
+                }
+            }
             activeNodes().firstOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
         }
         log("No encontré «$name». En pantalla: ${activeNodes().mapNotNull { it.text?.toString() }.distinct().take(40)}")
         null
+    }
+
+    /**
+     * Acepta el cartel del sistema que pide permiso para algo que pediste vos («¿Permitir que se
+     * active el Bluetooth?»): toca «Permitir» / «Activar» / «Allow». Sólo en ventanas del sistema.
+     */
+    private suspend fun allowPrompt(timeoutMs: Long): Boolean = withContext(Dispatchers.Main) {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < end) {
+            delay(300)
+            val button = (listOfNotNull(rootInActiveWindow) + windows.mapNotNull { it.root })
+                .filter { r -> r.packageName?.toString()?.let { p -> SYSTEM_PROMPT_PKGS.any { p.startsWith(it) } } == true }
+                .flatMap { it.descendants() }
+                .firstOrNull { n -> n.isVisibleToUser && n.isEnabled && n.labels().any { ALLOW.matches(it) } }
+            if (button != null && tap(button.clickableSelfOrParent() ?: button)) return@withContext true
+        }
+        false
     }
 
     /**
@@ -479,6 +504,9 @@ class SaraAccessibilityService : AccessibilityService() {
         private val GEAR = Regex("config|ajust|detalle|setting|info|preferen")
         private val DISCONNECT = Regex("^(desconectar|disconnect|desvincular la conexion|desconectar dispositivo)$")
         private val CONFIRM = Regex("^(aceptar|ok|desconectar|disconnect|si|sí)$")
+        private val SEE_ALL = Regex("^(ver todo|ver todos|mostrar todo|see all|show all|dispositivos (conectados|vinculados) (previamente|anteriormente)|previously connected devices|dispositivos guardados|saved devices)$")
+        private val ALLOW = Regex("^(permitir|activar|allow|turn on|sí|si|aceptar|ok)$")
+        private val SYSTEM_PROMPT_PKGS = listOf("com.android.settings", "com.android.bluetooth", "com.google.android.bluetooth", "com.android.systemui", "com.samsung.android", "com.miui", "com.android.permissioncontroller", "com.google.android.permissioncontroller")
         private val FIXED_LABELS = setOf(
             "bluetooth", "wi-fi", "wifi", "nombre del dispositivo", "configuración adicional", "configuracion adicional",
             "dispositivos disponibles", "dispositivos vinculados", "vincular nuevo dispositivo", "device name", "paired devices",
@@ -515,6 +543,12 @@ class SaraAccessibilityService : AccessibilityService() {
         suspend fun tapOnScreen(context: Context, name: String): String? {
             val service = awaitInstance(context) ?: return null
             return service.tapLabel(name)
+        }
+
+        /** Toca «Permitir» en el cartel del sistema que acaba de aparecer. null = sin accesibilidad. */
+        suspend fun allowSystemPrompt(context: Context, timeoutMs: Long = 4_000): Boolean? {
+            val service = awaitInstance(context) ?: return null
+            return service.allowPrompt(timeoutMs)
         }
 
         /** Bloquea la pantalla (apaga y deja el teléfono bloqueado). null = sin accesibilidad. */
