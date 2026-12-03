@@ -35,6 +35,15 @@ class RemotoTest {
     private fun intentOf(text: String) = runBlocking { interpreter.interpret(text).intent }
 
     @Test
+    fun `servicios de musica`() {
+        assertEquals("spotify", MusicServices.parse("en Spotify"))
+        assertEquals("youtube_music", MusicServices.parse("YouTube Music"))
+        assertEquals("youtube", MusicServices.parse("youtube"))
+        assertEquals("soundcloud", MusicServices.parse("soundcloud"))
+        assertEquals(null, MusicServices.parse("no sé"))
+    }
+
+    @Test
     fun `ordenes seguidas con la computadora`() {
         val seq = intentOf("Lucy, poné música y luego bloqueá la computadora") as CommandIntent.Sequence
         assertEquals(2, seq.steps.size)

@@ -77,6 +77,11 @@ static class WinUi
 
     public static bool IsForeground(nint h) => GetForegroundWindow() == h;
 
+    [DllImport("user32.dll")] static extern bool PostMessage(nint hWnd, uint msg, nint wParam, nint lParam);
+
+    /// <summary>Cierra la ventana como con la X.</summary>
+    public static void Close(nint h) => PostMessage(h, 0x0010 /* WM_CLOSE */, 0, 0);
+
     /// <summary>Identidad de app de la ventana (la de una app web instalada: «Chrome._crx_…»).</summary>
     public static string? AppId(nint h)
     {

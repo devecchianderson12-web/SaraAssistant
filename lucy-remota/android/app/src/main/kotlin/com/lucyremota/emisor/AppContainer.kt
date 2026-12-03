@@ -155,7 +155,7 @@ class AppContainer(private val app: Application) {
     }
     @Volatile private var lastHeard = ""
     /** Música, volumen y apps a la PC conectada; todo lo demás (y sin PC) en el teléfono, como Sara. */
-    private val remoteExecutor by lazy { com.lucyremota.remoto.RemoteExecutor(link, executor, orders, { lastHeard }, phoneFallback = true) }
+    private val remoteExecutor by lazy { com.lucyremota.remoto.RemoteExecutor(link, executor, orders, { lastHeard }, phoneFallback = true, prefs = memory) }
     @Volatile private var linkStarted = false
 
     /** Abre la conexión con las PC (una sola vez) y la rehace al cambiar de red. */

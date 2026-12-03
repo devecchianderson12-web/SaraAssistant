@@ -18,7 +18,7 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
     public IReadOnlyList<IntentSpec> Intents { get; } =
     [
         new("MEDIA_PLAY", "media", "Pone música: lo que estaba sonando, o busca una canción/artista.", Risk.Change,
-            M.P(("query", new(ParamType.String, MaxLength: 120, Description: "Canción, artista o lista")), ("app", new(ParamType.Enum, Options: ["spotify", "youtube"])))),
+            M.P(("query", new(ParamType.String, MaxLength: 120, Description: "Canción, artista o lista")), ("app", new(ParamType.Enum, Options: Services)))),
         new("MEDIA_PAUSE", "media", "Pausa la música.", Risk.Change),
         new("MEDIA_RESUME", "media", "Sigue la música pausada.", Risk.Change),
         new("MEDIA_NEXT", "media", "Pasa a la siguiente canción.", Risk.Change),
@@ -78,6 +78,21 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
         return Outcome.Ok(playing ? $"Está sonando {song}." : $"Lo último que sonó fue {song}; está en pausa.", result);
     }
 
+    /// <summary>Servicios de música que se pueden pedir (el teléfono recuerda cuál preferís).</summary>
+    public static readonly string[] Services = ["youtube_music", "youtube", "spotify", "soundcloud", "deezer", "apple_music", "amazon_music", "tidal"];
+
+    static readonly Dictionary<string, (string label, string[] appNames, Func<string, string> searchUrl, string home)> ServiceInfo = new()
+    {
+        ["youtube_music"] = ("YouTube Music", ["youtube music"], q => "https://music.youtube.com/search?q=" + Uri.EscapeDataString(q), "https://music.youtube.com/"),
+        ["youtube"] = ("YouTube", [], q => "https://www.youtube.com/results?search_query=" + Uri.EscapeDataString(q), "https://www.youtube.com/"),
+        ["spotify"] = ("Spotify", ["spotify"], q => "https://open.spotify.com/search/" + Uri.EscapeDataString(q), "https://open.spotify.com/"),
+        ["soundcloud"] = ("SoundCloud", ["soundcloud"], q => "https://soundcloud.com/search?q=" + Uri.EscapeDataString(q), "https://soundcloud.com/discover"),
+        ["deezer"] = ("Deezer", ["deezer"], q => "https://www.deezer.com/search/" + Uri.EscapeDataString(q), "https://www.deezer.com/"),
+        ["apple_music"] = ("Apple Music", ["apple music"], q => "https://music.apple.com/search?term=" + Uri.EscapeDataString(q), "https://music.apple.com/"),
+        ["amazon_music"] = ("Amazon Music", ["amazon music"], q => "https://music.amazon.com/search/" + Uri.EscapeDataString(q), "https://music.amazon.com/"),
+        ["tidal"] = ("Tidal", ["tidal"], q => "https://listen.tidal.com/search?q=" + Uri.EscapeDataString(q), "https://listen.tidal.com/"),
+    };
+
     async Task<Outcome> Play(GlobalSystemMediaTransportControlsSessionManager manager, GlobalSystemMediaTransportControlsSession? session, string? app, CancellationToken ct)
     {
         if (session != null && app == null)
@@ -85,95 +100,100 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
             if (session.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing) return Outcome.Ok("Ya está sonando música.");
             if (await session.TryPlayAsync()) return Outcome.Ok("Listo, puse la música.");
         }
-        // Sin la app pedida instalada: YouTube Music en una ventana de app del navegador.
-        var music = apps.MusicApp(app) ?? AppsModule.BrowserMusic;
-        if (music.IsWebApp)
+        // Sin decir qué: lo último que pediste (o un mix).
+        var query = AppSettings.Current.LastMusicQuery is { Length: > 0 } last ? last : "mix";
+        if (app is "spotify")
         {
-            // YouTube Music instalada (sin canción pedida): en su ventana (la abierta, o se abre) se busca
-            // lo último que pediste, o un mix, y se pone. Nunca una pestaña del navegador.
-            var query = AppSettings.Current.LastMusicQuery is { Length: > 0 } last ? last : "mix";
-            var outcome = await SearchInWebApp(music, query, ct);
-            return outcome ?? Outcome.Ok($"Abrí {music.Name}.", new JsonObject { ["app"] = music.Name });
-        }
-        apps.Launch(music);
-        // Spotify sigue con lo último que escuchaste; las demás quedan abiertas para elegir.
-        if (music.Name.Contains("spotify", StringComparison.OrdinalIgnoreCase))
-        {
-            for (var i = 0; i < 20 && !ct.IsCancellationRequested; i++)
+            var spotify = apps.MusicApp("spotify");
+            if (spotify != null)
             {
-                await Task.Delay(500, ct);
-                var s = manager.GetSessions().FirstOrDefault(x => x.SourceAppUserModelId.Contains("spotify", StringComparison.OrdinalIgnoreCase));
-                if (s != null && await s.TryPlayAsync()) return Outcome.Ok("Listo, puse música en Spotify.", new JsonObject { ["app"] = music.Name });
+                apps.Launch(spotify);
+                for (var i = 0; i < 20 && !ct.IsCancellationRequested; i++)
+                {
+                    await Task.Delay(500, ct);
+                    var s = manager.GetSessions().FirstOrDefault(x => x.SourceAppUserModelId.Contains("spotify", StringComparison.OrdinalIgnoreCase));
+                    if (s != null && await s.TryPlayAsync()) return Outcome.Ok("Listo, puse música en Spotify.", new JsonObject { ["app"] = spotify.Name });
+                }
+                return Outcome.Ok("Abrí Spotify.", new JsonObject { ["app"] = spotify.Name });
             }
         }
-        return Outcome.Ok($"Abrí {music.Name}.", new JsonObject { ["app"] = music.Name });
-    }
-
-    /// <summary>La ventana de la app web: la abierta o, si no hay, la abre (como desde su ícono) y espera a que cargue.</summary>
-    async Task<(nint window, bool fresh)> OpenWebApp(InstalledApp music, CancellationToken ct)
-    {
-        var h = WebMusic.FindWindow(music);
-        if (h != 0) return (h, false);
-        apps.Launch(music);
-        h = await WebMusic.WaitWindow(() => WebMusic.FindWindow(music), TimeSpan.FromSeconds(15), ct);
-        if (h != 0) await WebMusic.WaitReadyAsync(h, TimeSpan.FromSeconds(8), ct);
-        return (h, true);
-    }
-
-    /// <summary>Busca en la ventana de la app web (la abierta, o la abre) y pone el primer resultado. null si no se abrió.</summary>
-    async Task<Outcome?> SearchInWebApp(InstalledApp music, string query, CancellationToken ct)
-    {
-        var url = "https://music.youtube.com/search?q=" + Uri.EscapeDataString(query);
-        // Cerrada: se abre directo en la búsqueda (no hay que esperar a que cargue para escribir).
-        if (WebMusic.FindWindow(music) == 0 && apps.LaunchAt(music, url))
-        {
-            var w = await WebMusic.WaitWindow(() => WebMusic.FindWindow(music), TimeSpan.FromSeconds(25), ct);
-            if (w != 0)
-            {
-                var first = await WebMusic.PlayFirstAsync(w, TimeSpan.FromSeconds(25), ct, query);
-                if (first != null) return Outcome.Ok($"Listo, pongo «{query}» en {music.Name}.", new JsonObject { ["query"] = query, ["app"] = music.Name });
-            }
-        }
-        var (h, _) = await OpenWebApp(music, ct);
-        if (h == 0) return null;
-        // Recién abierta, la página tarda en mostrar el buscador.
-        await WebMusic.WaitReadyAsync(h, TimeSpan.FromSeconds(15), ct);
-        if (!await WebMusic.SearchAsync(h, query, ct))
-            return Outcome.Fail($"Abrí {music.Name}, pero Windows no me dejó escribir en la ventana. Probá de nuevo.", "focus_denied");
-        await Task.Delay(1200, ct);
-        var played = await WebMusic.PlayFirstAsync(h, TimeSpan.FromSeconds(9), ct, query);
-        return played != null
-            ? Outcome.Ok($"Listo, pongo «{query}» en {music.Name}.", new JsonObject { ["query"] = query, ["app"] = music.Name })
-            : Outcome.Ok($"Te busqué «{query}» en {music.Name}, pero no pude ponerlo solo.", new JsonObject { ["query"] = query, ["app"] = music.Name });
+        return await Search(query, app, ct);
     }
 
     async Task<Outcome> Search(string query, string? app, CancellationToken ct)
     {
-        var music = apps.MusicApp(app) ?? AppsModule.BrowserMusic;
-        var isSpotify = music?.Name.Contains("spotify", StringComparison.OrdinalIgnoreCase) == true;
-        if (isSpotify)
+        // Servicio pedido o elegido (el teléfono manda el que preferís); si no, la app de música de la PC.
+        var service = app switch
         {
-            // Spotify no deja reproducir un resultado sin tocarlo: se abre la búsqueda (en la app abierta, si está).
-            M.ShellOpen("spotify:search:" + Uri.EscapeDataString(query));
-            return Outcome.Ok($"Te busqué «{query}» en Spotify.", new JsonObject { ["app"] = music!.Name });
+            null => null,
+            "youtube" when apps.MusicApp("youtube") != null => "youtube_music", // teléfonos viejos: «youtube» era YouTube Music
+            _ => app,
+        };
+        service ??= DefaultService();
+        var outcome = await PlayOn(service, query, ct);
+        if (outcome.Status == Status.Success)
+        {
+            var s = AppSettings.Current.Copy();
+            s.LastMusicQuery = query;
+            AppSettings.Save(s);
         }
-        if (music != null && music.IsWebApp)
+        return outcome;
+    }
+
+    /// <summary>El servicio de la app de música elegida en Ajustes o la mejor instalada.</summary>
+    string DefaultService()
+    {
+        var music = apps.MusicApp(null);
+        var name = NameMatcherNormalize(music?.Name ?? "");
+        foreach (var (id, info) in ServiceInfo)
+            if (info.appNames.Any(n => name.Contains(n))) return id;
+        return "youtube_music";
+    }
+
+    static string NameMatcherNormalize(string s) => LucyRemota.Core.Commands.NameMatcher.Normalize(s);
+
+    /// <summary>
+    /// Pone la música en el servicio: YouTube Music y YouTube abren directo la canción (sin leer ni
+    /// escribir en la ventana, que en PCs lentas dejaba YouTube Music en negro); Spotify abre su
+    /// búsqueda en la app; los demás, la búsqueda en su app o en el navegador.
+    /// </summary>
+    async Task<Outcome> PlayOn(string service, string query, CancellationToken ct)
+    {
+        var info = ServiceInfo.TryGetValue(service, out var i) ? i : ServiceInfo["youtube_music"];
+        switch (service)
         {
-            var outcome = await SearchInWebApp(music, query, ct);
-            if (outcome != null)
+            case "youtube_music":
             {
-                if (outcome.Status == Status.Success)
+                var music = apps.MusicApp("youtube") is { IsWebApp: true } installed ? installed : AppsModule.BrowserMusic;
+                var id = await FirstVideo(query, ct);
+                var url = id != null ? "https://music.youtube.com/watch?v=" + id : info.searchUrl(query);
+                // Ya abierta: se cierra y se abre en la canción (una sola ventana, sin tocar nada adentro).
+                var open = WebMusic.FindWindow(music);
+                if (open != 0)
                 {
-                    var s = AppSettings.Current.Copy();
-                    s.LastMusicQuery = query;
-                    AppSettings.Save(s);
+                    Native.WinUi.Close(open);
+                    for (var t = 0; t < 30 && WebMusic.FindWindow(music) != 0; t++) await Task.Delay(100, ct);
                 }
-                return outcome;
+                if (!apps.LaunchAt(music, url)) M.ShellOpen(url);
+                return Outcome.Ok($"Listo, pongo «{query}» en YouTube Music.", new JsonObject { ["query"] = query, ["app"] = "YouTube Music" });
+            }
+            case "youtube":
+            {
+                var id = await FirstVideo(query, ct);
+                M.ShellOpen(id != null ? "https://www.youtube.com/watch?v=" + id : info.searchUrl(query));
+                return Outcome.Ok($"Listo, pongo «{query}» en YouTube.", new JsonObject { ["query"] = query, ["app"] = "YouTube" });
+            }
+            case "spotify" when apps.MusicApp("spotify") is { } spotify:
+                // Spotify no deja reproducir un resultado sin tocarlo: se abre la búsqueda en la app.
+                M.ShellOpen("spotify:search:" + Uri.EscapeDataString(query));
+                return Outcome.Ok($"Te busqué «{query}» en Spotify.", new JsonObject { ["query"] = query, ["app"] = spotify.Name });
+            default:
+            {
+                // App instalada (si hay) con su búsqueda web; si no, en el navegador.
+                M.ShellOpen(info.searchUrl(query));
+                return Outcome.Ok($"Te busqué «{query}» en {info.label}.", new JsonObject { ["query"] = query, ["app"] = info.label });
             }
         }
-        // Nunca YouTube común: YouTube Music en una ventana de app del navegador.
-        return await SearchInWebApp(AppsModule.BrowserMusic, query, ct)
-            ?? Outcome.Fail("No pude abrir YouTube Music en el navegador.", "no_browser");
     }
 
     static async Task<string?> FirstVideo(string query, CancellationToken ct)

@@ -28,6 +28,8 @@ class RemoteExecutor(
      * Lo que nombra la computadora («bloqueá la compu») va siempre a la PC.
      */
     private val phoneFallback: Boolean = false,
+    /** Dónde se guarda el servicio de música preferido para la PC (se pregunta una sola vez). */
+    private val prefs: com.lucyremota.nucleo.memory.MemoryStore? = null,
 ) : CommandExecutor {
 
     /** Una orden para Windows: intención + parámetros con su tipo. */
@@ -44,6 +46,29 @@ class RemoteExecutor(
                 if (!r.success) return r.copy(response = said.joinToString(" "))
             }
             return ExecutionResult(true, said.joinToString(" "), informative = true)
+        }
+        // «Usá Spotify para la música» con una PC conectada: es el servicio de la PC.
+        if (intent is CommandIntent.Remember && intent.key == com.lucyremota.nucleo.memory.MemoryKeys.MUSIC_APP && prefs != null && link.state.value is com.lucyremota.protocolo.LinkState.Connected) {
+            MusicServices.parse(intent.value)?.let { service ->
+                prefs.put(MusicServices.KEY, service)
+                return ExecutionResult(true, "Listo, en la computadora la música la pongo en ${MusicServices.label(service)}.")
+            }
+        }
+        // La primera vez que se pide música para la PC: «¿Qué servicio de música preferís?».
+        if (intent is CommandIntent.PlayMusic && prefs != null && link.state.value is com.lucyremota.protocolo.LinkState.Connected &&
+            MusicServices.parse(intent.app) == null && prefs.get(MusicServices.KEY) == null
+        ) {
+            return ExecutionResult(true, "", followUp = com.lucyremota.nucleo.execution.FollowUp(
+                "¿Qué servicio de música preferís? Spotify, YouTube Music, YouTube, SoundCloud u otro.",
+            ) { answer ->
+                val service = MusicServices.parse(answer)
+                if (service == null) {
+                    ExecutionResult(false, "No conozco ese servicio. Decime, por ejemplo, Spotify o YouTube Music.", ErrorKind.EXECUTION_FAILED)
+                } else {
+                    prefs.put(MusicServices.KEY, service)
+                    execute(intent)
+                }
+            })
         }
         if (phoneFallback) {
             val forPc = intent is CommandIntent.Skill && intent.skill == PcInterpreter.PC
@@ -69,7 +94,7 @@ class RemoteExecutor(
     private fun toRemote(intent: CommandIntent): Remote? = when (intent) {
         is CommandIntent.PlayMusic -> Remote("MEDIA_PLAY", JSONObject().apply {
             intent.query?.let { put("query", it.take(120)) }
-            intent.app?.lowercase()?.let { a -> listOf("spotify", "youtube").firstOrNull { a.contains(it) }?.let { put("app", it) } }
+            (MusicServices.parse(intent.app) ?: prefs?.get(MusicServices.KEY))?.let { put("app", it) }
         })
         CommandIntent.Pause, CommandIntent.StopMusic -> Remote("MEDIA_PAUSE")
         CommandIntent.Resume -> Remote("MEDIA_RESUME")
