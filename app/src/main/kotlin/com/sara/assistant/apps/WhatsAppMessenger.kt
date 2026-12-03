@@ -46,11 +46,17 @@ class WhatsAppMessenger(
         val contacts = loadContacts()
         val best = AppMatcher.best(contact, contacts.map { InstalledApp(it.name, it.address) })
         if (best == null) {
-            return@withContext if (SaraAccessibilityService.isEnabled(context)) bySearch else MessagePrepareResult.ContactNotFound
+            if (SaraAccessibilityService.isEnabled(context)) return@withContext bySearch
+            // Sin poder buscar en WhatsApp: los contactos más parecidos, para elegir.
+            val similar = contacts.sortedByDescending { AppMatcher.score(contact, it.name) }.distinctBy { it.name }.take(3)
+                .filter { AppMatcher.score(contact, it.name) >= 0.35 }
+            return@withContext if (similar.isEmpty()) MessagePrepareResult.ContactNotFound else MessagePrepareResult.Suggest(contact, similar)
         }
         logger.d(TAG, "«$contact» -> ${best.label}")
         MessagePrepareResult.Found(MessageContact(best.label, best.id))
     }
+
+    override fun lastSuggestions(): List<String> = SaraAccessibilityService.lastChatNames
 
     override suspend fun send(contact: MessageContact, message: String): MessageSendResult {
         val pkg = whatsAppPackage() ?: return MessageSendResult.Failed("WhatsApp no está instalado")

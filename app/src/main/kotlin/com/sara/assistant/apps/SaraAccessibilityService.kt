@@ -128,6 +128,7 @@ class SaraAccessibilityService : AccessibilityService() {
         val opened = openFromList(pkg, chat) || openFromArchived(pkg, chat) || openFromSearch(pkg, chat)
         if (!opened) {
             log("No encontré «$chat». En pantalla: ${screenSummary(pkg)}")
+            rememberSimilar(pkg, chat)
             performGlobalAction(GLOBAL_ACTION_BACK)
             return@withContext ChatSendResult.ChatNotFound
         }
@@ -154,6 +155,7 @@ class SaraAccessibilityService : AccessibilityService() {
         val opened = openFromList(pkg, chat) || openFromArchived(pkg, chat) || openFromSearch(pkg, chat)
         if (!opened) {
             log("No encontré «$chat». En pantalla: ${screenSummary(pkg)}")
+            rememberSimilar(pkg, chat)
             performGlobalAction(GLOBAL_ACTION_BACK)
             return@withContext ChatReadResult.ChatNotFound
         }
@@ -295,6 +297,12 @@ class SaraAccessibilityService : AccessibilityService() {
             return true
         }
         return false
+    }
+
+    /** Los chats a la vista que más se parecen a [chat] (para ofrecerlos: «encontré Miamol, PLP…»). */
+    private fun rememberSimilar(pkg: String, chat: String) {
+        val names = chatRows(pkg).map { it.text.toString().trim() }.filter { it.isNotEmpty() }.distinct()
+        lastChatNames = names.sortedByDescending { com.sara.core.apps.AppMatcher.score(chat, it) }.take(4)
     }
 
     private fun chatRows(pkg: String): List<AccessibilityNodeInfo> =
@@ -498,6 +506,9 @@ class SaraAccessibilityService : AccessibilityService() {
         }
 
         /** Toca en pantalla el texto que mejor coincide con [name]; devuelve el texto tocado. */
+        /** Chats parecidos vistos la última vez que no se encontró el pedido. */
+        @Volatile var lastChatNames: List<String> = emptyList()
+
         /** Activada en Ajustes pero sin conectar (Android la frenó): hay que apagarla y prenderla. */
         fun isStuck(context: Context): Boolean = isEnabled(context) && instance == null
 

@@ -49,7 +49,11 @@ class WhatsAppReadSkill(private val context: Context, private val starter: Activ
             is StartOutcome.Started -> if (outcome.deviceLocked) return SkillResult.Failed("Desbloqueá el teléfono y pedímelo de nuevo.")
         }
         return when (val r = SaraAccessibilityService.readChat(context, pkg, chat)) {
-            ChatReadResult.ChatNotFound -> SkillResult.Failed("No encontré el chat $chat.")
+            ChatReadResult.ChatNotFound -> SkillResult.Failed(
+                SaraAccessibilityService.lastChatNames.takeIf { it.isNotEmpty() }
+                    ?.let { "No encontré el chat $chat. Encontré ${it.joinToString(", ")}: decime cuál." }
+                    ?: "No encontré el chat $chat.",
+            )
             is ChatReadResult.Failed -> SkillResult.Failed("No pude leer el chat: ${r.message}.")
             is ChatReadResult.Read -> {
                 if (r.lines.isEmpty()) return SkillResult.Done("El chat ${r.chat} está vacío.")

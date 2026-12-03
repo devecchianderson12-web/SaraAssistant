@@ -55,7 +55,8 @@ data class SaraSettings(
     val azureRegion: String = "",
     // Mensajes
     /** Leer el mensaje y esperar un «sí» antes de mandarlo. */
-    val confirmMessages: Boolean = true,
+    // Asistente autónomo: manda el mensaje tal como se lo pedís (sin «¿lo mando?»). Se puede activar.
+    val confirmMessages: Boolean = false,
     val aiProvider: AiProvider = AiProvider.GOOGLE,
     /** Seguir escuchando unos segundos después de responder (charla sin repetir «Sara»). */
     val continuousConversation: Boolean = false,
@@ -129,7 +130,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         val language = stringPreferencesKey("language")
         val saveHistory = booleanPreferencesKey("save_history")
         val azureRegion = stringPreferencesKey("azure_region")
-        val confirmMessages = booleanPreferencesKey("confirm_messages")
+        val confirmMessages = booleanPreferencesKey("confirm_messages_v2")
         val aiProvider = stringPreferencesKey("ai_provider")
         val continuousConversation = booleanPreferencesKey("continuous_conversation_v2")
         val heySara = booleanPreferencesKey("hey_sara_v2")

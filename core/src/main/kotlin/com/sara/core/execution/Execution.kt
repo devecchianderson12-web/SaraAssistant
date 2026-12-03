@@ -189,6 +189,8 @@ data class MessageContact(val name: String, val address: String)
 sealed interface MessagePrepareResult {
     data class Found(val contact: MessageContact) : MessagePrepareResult
     data object ContactNotFound : MessagePrepareResult
+    /** No está con ese nombre, pero hay parecidos («mi amor» → «Miamol»). */
+    data class Suggest(val requested: String, val options: List<MessageContact>) : MessagePrepareResult
     data object NoApp : MessagePrepareResult
     data class NeedsPermission(val kind: PermissionKind) : MessagePrepareResult
 }
@@ -209,6 +211,9 @@ interface Messenger {
     /** [group]: es un grupo o chat que no está en contactos; se busca dentro de WhatsApp. */
     suspend fun prepare(contact: String, group: Boolean = false): MessagePrepareResult
     suspend fun send(contact: MessageContact, message: String): MessageSendResult
+
+    /** Chats o contactos parecidos vistos en el último intento que no encontró a quien pediste. */
+    fun lastSuggestions(): List<String> = emptyList()
 }
 
 /** Planificador: resuelve pedidos que no son una orden conocida combinando habilidades. */
@@ -404,6 +409,7 @@ class DefaultCommandExecutor(
                 }
             }
             MessagePrepareResult.ContactNotFound -> ExecutionResult(false, responses.contactNotFound(intent.contact), ErrorKind.EXECUTION_FAILED)
+            is MessagePrepareResult.Suggest -> chooseAndSend(m, prepared.requested, prepared.options, intent.message)
             MessagePrepareResult.NoApp -> ExecutionResult(false, responses.noWhatsApp(), ErrorKind.EXECUTION_FAILED)
             is MessagePrepareResult.NeedsPermission ->
                 ExecutionResult(false, responses.needsPermission(prepared.kind), ErrorKind.PERMISSION_MISSING, needsPermission = prepared.kind)
@@ -418,9 +424,26 @@ class DefaultCommandExecutor(
             )
             MessageSendResult.NeedsTap -> ExecutionResult(true, responses.tapToOpen("WhatsApp"), needsPermission = PermissionKind.OVERLAY)
             MessageSendResult.DeviceLocked -> ExecutionResult(false, responses.unlockToSend(), ErrorKind.EXECUTION_FAILED)
-            MessageSendResult.ChatNotFound -> ExecutionResult(false, responses.chatNotFound(contact.name), ErrorKind.EXECUTION_FAILED)
+            MessageSendResult.ChatNotFound -> m.lastSuggestions().takeIf { it.isNotEmpty() }
+                ?.let { names -> chooseAndSend(m, contact.name, names.map { contact.copy(name = it) }, message) }
+                ?: ExecutionResult(false, responses.chatNotFound(contact.name), ErrorKind.EXECUTION_FAILED)
             is MessageSendResult.Failed -> ExecutionResult(false, responses.messageFailed(), ErrorKind.EXECUTION_FAILED)
         }
+
+    /**
+     * «No encontré a mi amor en WhatsApp. Encontré Miamol, PLP y Archivados. ¿A cuál?»: con la
+     * respuesta se manda enseguida (sin tener que repetir el mensaje).
+     */
+    private fun chooseAndSend(m: Messenger, requested: String, options: List<MessageContact>, message: String): ExecutionResult {
+        val names = options.map { it.name }.distinct().take(4)
+        val list = if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " o " + names.last()
+        return ExecutionResult(true, "", followUp = FollowUp("No encontré a $requested. Encontré $list. ¿A cuál le mando?") { answer ->
+            val pick = com.sara.core.apps.AppMatcher.best(answer, options.map { com.sara.core.apps.InstalledApp(it.name, it.address) }, threshold = 0.45)
+                ?: options.takeIf { it.size == 1 && Regex("(?i)\\b(si|sí|dale|ese|esa|ok)\\b").containsMatchIn(answer) }?.first()?.let { com.sara.core.apps.InstalledApp(it.name, it.address) }
+            if (pick == null) ExecutionResult(false, "No lo mandé: no entendí a cuál.", ErrorKind.EXECUTION_FAILED)
+            else deliver(m, MessageContact(pick.label, pick.id), message)
+        })
+    }
 
     private suspend fun closeBackgroundApps(): ExecutionResult {
         // Primero se corta la música: así queda en silencio aunque no se puedan cerrar las apps.

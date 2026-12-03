@@ -190,6 +190,11 @@ class SaraListeningService : LifecycleService() {
     /** Sacarla de Recientes: si no hay Bluetooth conectado se apaga del todo (ver [evaluate]). */
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
+        // Sólo cuenta si se cerró la app (su pantalla principal). La esfera y el desbloqueo corren en
+        // tareas propias que se cierran solas al terminar cada orden: eso NO es cerrar la app (antes
+        // eso apagaba todo en plena orden y parecía que «se cerraba sola sin hacer caso»).
+        val closedApp = rootIntent?.component?.className?.endsWith(".ui.MainActivity") == true
+        if (!closedApp) return
         container.appTaskAlive.value = false
         // La quitó la propia app (Bluetooth del auto): sigue escuchando.
         if (autoRemoved) { autoRemoved = false; evaluate(); return }

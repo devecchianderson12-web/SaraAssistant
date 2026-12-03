@@ -831,7 +831,8 @@ class CallsSkill(private val context: Context, private val starter: ActivityStar
                 Param("contacto", ParamType.STRING, "Nombre o número."),
                 Param("via", ParamType.STRING, "Cómo llamar.", required = false, options = listOf("telefono", "whatsapp", "whatsapp_video")),
             ),
-            Risk.SENSITIVE, setOf(PermissionKind.CONTACTS), "Abre la llamada en el marcador o en WhatsApp.",
+            // Llama directo (como un asistente de verdad): sin «¿Llamo a…?».
+            Risk.CHANGE, setOf(PermissionKind.CONTACTS), "Abre la llamada en el marcador o en WhatsApp.",
             confirm = {
                 when (it["via"]) {
                     "whatsapp" -> "¿Llamo a ${it["contacto"]} por WhatsApp?"
