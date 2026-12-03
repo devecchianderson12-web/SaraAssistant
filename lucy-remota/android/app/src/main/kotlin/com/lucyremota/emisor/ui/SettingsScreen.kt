@@ -267,6 +267,28 @@ fun SettingsScreen(
                 "Después de responder sigue escuchando unos segundos sin que la llames (apagado: hace la orden y se calla)",
                 settings.continuousConversation,
             ) { v -> actions.update { it.copy(continuousConversation = v) } }
+            SubHeader("Avisos por su cuenta (como VIERNES)")
+            SwitchRow(
+                "Anunciar llamadas",
+                "«Te llama Miamol. ¿Atiendo?»: contestá «sí» o «no» y atiende o rechaza (también por WhatsApp)",
+                settings.announceCalls,
+            ) { v -> actions.update { it.copy(announceCalls = v) } }
+            SwitchRow(
+                "Leer mensajes nuevos con auriculares o en el auto",
+                "Te los lee y podés responder hablando («respondele que llego en 10»). Sin auriculares no los lee en voz alta.",
+                settings.readMessages,
+            ) { v -> actions.update { it.copy(readMessages = v) } }
+            SwitchRow(
+                "Avisos",
+                "Batería baja o completa, y un evento del calendario 10 minutos antes",
+                settings.proactiveAlerts,
+            ) { v -> actions.update { it.copy(proactiveAlerts = v) } }
+            SwitchRow(
+                "Resumen de buen día",
+                "La primera vez que desbloqueás a la mañana: hora, clima, agenda, mensajes sin leer y batería. También con «buen día».",
+                settings.morningBriefing,
+            ) { v -> actions.update { it.copy(morningBriefing = v) } }
+            SubHeader("Conversación")
             SwitchRow(
                 "Interrumpirla con su nombre",
                 "Si decís «Lucy» mientras habla, se calla y te escucha (como JARVIS)",

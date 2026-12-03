@@ -236,6 +236,30 @@ class AssistantOrchestratorTest {
     }
 
     @Test
+    fun `un aviso pregunta, escucha la respuesta y la resuelve`() = runTest {
+        val offline = FakeRecognizer("vosk", false).willReturn("sí, atendé")
+        val voice = FakeVoice("tts", false)
+        val h = Harness(this, FakeEngineProvider(offline = offline, offlineVoiceEngine = voice), AssistantConfig(recognitionMode = EngineMode.OFFLINE, voiceMode = EngineMode.OFFLINE))
+        var answered: String? = null
+        assertTrue(h.orchestrator.announce("Te llama Miamol.", com.sara.core.execution.FollowUp("¿Atiendo?") { r ->
+            answered = r
+            com.sara.core.execution.ExecutionResult(true, "Atendida.", informative = true)
+        }))
+        advanceUntilIdle()
+        assertEquals("sí, atendé", answered)
+        assertEquals(listOf("Te llama Miamol. ¿Atiendo?", "Atendida."), voice.spoken)
+    }
+
+    @Test
+    fun `un aviso sin pregunta solo habla`() = runTest {
+        val voice = FakeVoice("tts", false)
+        val h = Harness(this, FakeEngineProvider(offlineVoiceEngine = voice), AssistantConfig(recognitionMode = EngineMode.OFFLINE, voiceMode = EngineMode.OFFLINE))
+        assertTrue(h.orchestrator.announce("La batería está completa."))
+        advanceUntilIdle()
+        assertEquals(listOf("La batería está completa."), voice.spoken)
+    }
+
+    @Test
     fun `activacion manual comparte el mismo flujo y libera el microfono de la deteccion`() = runTest {
         val wake = FakeWakeWord()
         val offline = FakeRecognizer("vosk", false).willReturn("subí el volumen al 50%")

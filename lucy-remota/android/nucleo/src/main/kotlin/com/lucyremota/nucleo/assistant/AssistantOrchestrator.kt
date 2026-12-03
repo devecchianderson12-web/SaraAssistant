@@ -17,6 +17,7 @@ import com.lucyremota.nucleo.engine.ConnectivityStatus
 import com.lucyremota.nucleo.engine.UnavailableReason
 import com.lucyremota.nucleo.execution.CommandExecutor
 import com.lucyremota.nucleo.execution.ExecutionResult
+import com.lucyremota.nucleo.execution.FollowUp
 import com.lucyremota.nucleo.interpreter.ConfirmationParser
 import com.lucyremota.nucleo.execution.ResponseCatalog
 import com.lucyremota.nucleo.interpreter.CommandInterpreter
@@ -182,6 +183,18 @@ class AssistantOrchestrator(
         true
     }
 
+    /**
+     * Sara habla por su cuenta (un aviso: «Te llama Miamol», «Te queda poca batería») y, si hay
+     * [followUp], escucha la respuesta y la resuelve. Devuelve false si está ocupada con otra cosa.
+     */
+    fun announce(text: String, followUp: FollowUp? = null): Boolean = synchronized(lock) {
+        if (interactionJob?.isActive == true) return false
+        val toCancel = wakeJob
+        wakeJob = null
+        launchInteractionLocked(Trigger.MANUAL, toCancel, announcement = text to followUp)
+        true
+    }
+
     /** Cancela la interacción actual; si la detección continua está activa, Sara vuelve a esperar. */
     fun cancelInteraction() {
         synchronized(lock) { interactionJob }?.cancel()
@@ -279,11 +292,15 @@ class AssistantOrchestrator(
         }
     }
 
-    private fun launchInteractionLocked(trigger: Trigger, toCancel: Job?, presetText: String? = null) {
+    private fun launchInteractionLocked(trigger: Trigger, toCancel: Job?, presetText: String? = null, announcement: Pair<String, FollowUp?>? = null) {
         interactionJob = scope.launch {
             try {
                 toCancel?.cancelAndJoin()
-                if (presetText != null) runTextInteraction(presetText) else runInteraction(trigger)
+                when {
+                    announcement != null -> runAnnouncement(announcement.first, announcement.second)
+                    presetText != null -> runTextInteraction(presetText)
+                    else -> runInteraction(trigger)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -494,6 +511,30 @@ class AssistantOrchestrator(
         _events.emit(AssistantEvent.Activated(Trigger.MANUAL))
         machine.moveTo(AssistantState.Listening())
         processText(text.trim(), "texto", cfg)
+    }
+
+    private suspend fun runAnnouncement(text: String, followUp: FollowUp?) {
+        val cfg = configProvider()
+        feedback.interactionStarted()
+        val intent = CommandIntent.Chat(text)
+        if (followUp == null) {
+            _events.emit(AssistantEvent.Responded(text, true, intent))
+            speak(text, cfg)
+            return
+        }
+        val reply = ask(listOf(text.trim(), followUp.question.trim()).filter { it.isNotEmpty() }.joinToString(" "), intent, cfg)
+        if (reply.isNullOrBlank()) return
+        machine.moveTo(AssistantState.Processing(reply))
+        var result = withTimeoutOrNull(EXECUTION_TIMEOUT_MS) { followUp.onAnswer(reply) }
+            ?: ExecutionResult(false, responses.tookTooLong(), ErrorKind.EXECUTION_FAILED)
+        // Una repregunta («¿Qué le digo?»).
+        result.followUp?.let { next ->
+            val again = ask(next.question, intent, cfg)
+            if (again.isNullOrBlank()) return
+            result = withTimeoutOrNull(EXECUTION_TIMEOUT_MS) { next.onAnswer(again) }
+                ?: ExecutionResult(false, responses.tookTooLong(), ErrorKind.EXECUTION_FAILED)
+        }
+        finish(reply, intent, result, cfg)
     }
 
     /** Interpretación -> ejecución -> historial -> respuesta hablada. Compartido por voz y texto. */

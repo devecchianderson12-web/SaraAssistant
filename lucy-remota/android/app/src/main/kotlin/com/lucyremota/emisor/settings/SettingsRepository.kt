@@ -62,6 +62,11 @@ data class SaraSettings(
     val continuousConversation: Boolean = true,
     /** Interrumpirla diciendo su nombre mientras habla (se calla y escucha). */
     val bargeIn: Boolean = true,
+    /** Avisos por su cuenta (como VIERNES). */
+    val announceCalls: Boolean = true,
+    val readMessages: Boolean = true,
+    val proactiveAlerts: Boolean = true,
+    val morningBriefing: Boolean = true,
     /** Personalidad: «amiga», «formal» (estilo JARVIS) o «humor». */
     val personality: String = "amiga",
     /** Activación con «Ey Sara» (true, menos falsas activaciones) o con «Sara» sola. */
@@ -138,6 +143,10 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         val aiProvider = stringPreferencesKey("ai_provider")
         val continuousConversation = booleanPreferencesKey("continuous_conversation_v3")
         val bargeIn = booleanPreferencesKey("barge_in")
+        val announceCalls = booleanPreferencesKey("announce_calls")
+        val readMessages = booleanPreferencesKey("read_messages")
+        val proactiveAlerts = booleanPreferencesKey("proactive_alerts")
+        val morningBriefing = booleanPreferencesKey("morning_briefing")
         val personality = stringPreferencesKey("personality")
         val heySara = booleanPreferencesKey("hey_sara_v2")
         val sphereOverlay = booleanPreferencesKey("sphere_overlay")
@@ -181,6 +190,10 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
             azureRegion = this[Keys.azureRegion] ?: d.azureRegion,
             confirmMessages = this[Keys.confirmMessages] ?: d.confirmMessages,
             bargeIn = this[Keys.bargeIn] ?: d.bargeIn,
+            announceCalls = this[Keys.announceCalls] ?: d.announceCalls,
+            readMessages = this[Keys.readMessages] ?: d.readMessages,
+            proactiveAlerts = this[Keys.proactiveAlerts] ?: d.proactiveAlerts,
+            morningBriefing = this[Keys.morningBriefing] ?: d.morningBriefing,
             personality = this[Keys.personality] ?: d.personality,
             aiProvider = this[Keys.aiProvider].toEnum(d.aiProvider),
             continuousConversation = this[Keys.continuousConversation] ?: d.continuousConversation,
@@ -222,6 +235,10 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         this[Keys.azureRegion] = s.azureRegion
         this[Keys.confirmMessages] = s.confirmMessages
         this[Keys.bargeIn] = s.bargeIn
+        this[Keys.announceCalls] = s.announceCalls
+        this[Keys.readMessages] = s.readMessages
+        this[Keys.proactiveAlerts] = s.proactiveAlerts
+        this[Keys.morningBriefing] = s.morningBriefing
         this[Keys.personality] = s.personality
         this[Keys.aiProvider] = s.aiProvider.name
         this[Keys.continuousConversation] = s.continuousConversation

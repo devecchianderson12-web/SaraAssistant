@@ -136,6 +136,7 @@ class AppContainer(private val app: Application) {
                 com.lucyremota.emisor.skills.GoogleSkill(ai),
                 com.lucyremota.emisor.skills.TranslatorSkill(ai),
                 com.lucyremota.emisor.skills.SmartHomeSkill(app, activityStarter),
+                com.lucyremota.emisor.proactive.BriefingSkill { proactive },
                 com.lucyremota.emisor.skills.DiagnosticsSkill(
                     missing = { com.lucyremota.emisor.permissions.PermissionCenter.missing(app).filter { it in com.lucyremota.emisor.permissions.PermissionCenter.ESSENTIAL } },
                     describe = { com.lucyremota.emisor.permissions.PermissionCenter.info(it).title.lowercase() },
@@ -174,6 +175,22 @@ class AppContainer(private val app: Application) {
                 override fun onLost(network: android.net.Network) { link.networkChanged() }
             })
         }.onFailure { logger.w("Enlace", "Sin aviso de cambios de red", it) }
+    }
+
+    /** Avisos por su cuenta (llamadas, mensajes, batería, agenda, buen día). */
+    val proactive: com.lucyremota.emisor.proactive.ProactiveCenter by lazy {
+        com.lucyremota.emisor.proactive.ProactiveCenter(
+            app, orchestrator,
+            options = {
+                settings.settings.value.let {
+                    com.lucyremota.emisor.proactive.ProactiveCenter.Options(it.announceCalls, it.readMessages, it.proactiveAlerts, it.morningBriefing, enabled = true)
+                }
+            },
+            weather = { skills.skill("clima") },
+            calendar = { skills.skill("calendario") },
+            bluetoothAudio = { micRouter.bluetoothAudioConnected() },
+            logger = logger, scope = scope,
+        )
     }
 
     private val executor: DefaultCommandExecutor by lazy {

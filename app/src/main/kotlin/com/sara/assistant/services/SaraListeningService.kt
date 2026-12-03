@@ -145,6 +145,7 @@ class SaraListeningService : LifecycleService() {
     private fun startWatching() {
         if (watching) return
         watching = true
+        runCatching { container.proactive.start() }
         registerReceiver(conditionsReceiver, android.content.IntentFilter().apply {
             addAction(android.bluetooth.BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED)
         })
@@ -303,6 +304,7 @@ class SaraListeningService : LifecycleService() {
     }
 
     override fun onDestroy() {
+        runCatching { container.proactive.stop() }
         if (receiverRegistered) runCatching { unregisterReceiver(conditionsReceiver) }
         runCatching { getSystemService(android.media.AudioManager::class.java).unregisterAudioDeviceCallback(audioDevices) }
         _running.value = false

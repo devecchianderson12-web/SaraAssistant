@@ -73,6 +73,9 @@ class SkillRegistry(
 
     fun find(skill: String, action: String): SkillAction? = byId[skill]?.actions?.firstOrNull { it.name == action }
 
+    /** La habilidad con ese id (para usarla directo, por ejemplo en el resumen del día). */
+    fun skill(id: String): Skill? = byId[id]
+
     /** Devuelve un mensaje de error si los parámetros no sirven (faltan o tienen otro tipo). */
     fun validate(action: SkillAction, args: Map<String, String>): String? {
         for (p in action.params) {

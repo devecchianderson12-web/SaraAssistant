@@ -43,6 +43,11 @@ class SaraNotificationListener : NotificationListenerService() {
             private set
     }
 
+    override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) {
+        sbn ?: return
+        runCatching { com.sara.assistant.proactive.ProactiveCenter.instance?.onPosted(sbn) }
+    }
+
     override fun onListenerConnected() {
         instance = this
         // Recién concedido el acceso: empezar a aprender qué app de música se usa más.

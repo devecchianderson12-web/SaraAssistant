@@ -136,6 +136,7 @@ class AppContainer(private val app: Application) {
                 com.sara.assistant.skills.GoogleSkill(ai),
                 com.sara.assistant.skills.TranslatorSkill(ai),
                 com.sara.assistant.skills.SmartHomeSkill(app, activityStarter),
+                com.sara.assistant.proactive.BriefingSkill { proactive },
                 com.sara.assistant.skills.DiagnosticsSkill(
                     missing = { com.sara.assistant.permissions.PermissionCenter.missing(app).filter { it in com.sara.assistant.permissions.PermissionCenter.ESSENTIAL } },
                     describe = { com.sara.assistant.permissions.PermissionCenter.info(it).title.lowercase() },
@@ -143,6 +144,22 @@ class AppContainer(private val app: Application) {
                 ),
             ),
             isGranted = { com.sara.assistant.permissions.PermissionCenter.isGranted(app, it) },
+        )
+    }
+
+    /** Avisos por su cuenta (llamadas, mensajes, batería, agenda, buen día). */
+    val proactive: com.sara.assistant.proactive.ProactiveCenter by lazy {
+        com.sara.assistant.proactive.ProactiveCenter(
+            app, orchestrator,
+            options = {
+                settings.settings.value.let {
+                    com.sara.assistant.proactive.ProactiveCenter.Options(it.announceCalls, it.readMessages, it.proactiveAlerts, it.morningBriefing, enabled = true)
+                }
+            },
+            weather = { skills.skill("clima") },
+            calendar = { skills.skill("calendario") },
+            bluetoothAudio = { micRouter.bluetoothAudioConnected() },
+            logger = logger, scope = scope,
         )
     }
 

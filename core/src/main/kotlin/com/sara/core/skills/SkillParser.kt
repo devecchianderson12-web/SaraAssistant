@@ -29,6 +29,11 @@ object SkillParser {
         // «Anotá …» siempre es una nota (aunque el texto hable de alarmas, Wi-Fi, etc.).
         if (Regex("^(anota|anotame|toma nota|apunta)\\b").containsMatchIn(n)) listIntent(text, n, p)?.let { return it }
 
+        // ---------------------------------------------------------- Resumen del día («buen día»)
+        if (Regex("^(buen dia|buenos dias|buen dia sara|buenos dias sara|buen dia lucy|buenos dias lucy)$").matches(n) ||
+            has("resumen del dia", "resumen de hoy", "como viene el dia", "como viene mi dia")
+        ) return skill("resumen", "dia")
+
         // ---------------------------------------------------------- Alarmas y temporizadores
         if (has("temporizador", "timer", "cuenta regresiva", "cronometro")) {
             val seconds = TimeParser.duration(text) ?: return skill("alarma", "ver_temporizadores")
