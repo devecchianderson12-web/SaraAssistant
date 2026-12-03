@@ -49,6 +49,7 @@ static class Program
         var apps = new AppsModule();
         var registry = new CommandRegistry([new AudioModule(), new MediaModule(apps), apps, new SystemModule(), new InfoModule()]);
         registry.Logged += history.Add;
+        MusicTaste.Start();
         if (oldExe != null) Updater.FinishReplace(oldExe);
         var link = new PcLink(store, registry, Log.Write);
         void ApplyRelay()

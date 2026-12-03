@@ -100,8 +100,9 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
             if (session.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing) return Outcome.Ok("Ya está sonando música.");
             if (await session.TryPlayAsync()) return Outcome.Ok("Listo, puse la música.");
         }
-        // Sin decir qué: lo último que pediste (o un mix).
-        var query = AppSettings.Current.LastMusicQuery is { Length: > 0 } last ? last : "mix";
+        // Sin decir qué: uno de tus artistas más escuchados (al azar, distinto cada vez) en modo radio,
+        // así siguen canciones parecidas y no la misma de siempre.
+        var query = MusicTaste.Pick() ?? "mix éxitos del momento";
         if (app is "spotify")
         {
             var spotify = apps.MusicApp("spotify");
@@ -117,10 +118,10 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                 return Outcome.Ok("Abrí Spotify.", new JsonObject { ["app"] = spotify.Name });
             }
         }
-        return await Search(query, app, ct);
+        return await Search(query, app, ct, radio: true);
     }
 
-    async Task<Outcome> Search(string query, string? app, CancellationToken ct)
+    async Task<Outcome> Search(string query, string? app, CancellationToken ct, bool radio = false)
     {
         // Servicio pedido o elegido (el teléfono manda el que preferís); si no, la app de música de la PC.
         var service = app switch
@@ -130,14 +131,7 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
             _ => app,
         };
         service ??= DefaultService();
-        var outcome = await PlayOn(service, query, ct);
-        if (outcome.Status == Status.Success)
-        {
-            var s = AppSettings.Current.Copy();
-            s.LastMusicQuery = query;
-            AppSettings.Save(s);
-        }
-        return outcome;
+        return await PlayOn(service, query, ct, radio);
     }
 
     /// <summary>El servicio de la app de música elegida en Ajustes o la mejor instalada.</summary>
@@ -157,7 +151,7 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
     /// escribir en la ventana, que en PCs lentas dejaba YouTube Music en negro); Spotify abre su
     /// búsqueda en la app; los demás, la búsqueda en su app o en el navegador.
     /// </summary>
-    async Task<Outcome> PlayOn(string service, string query, CancellationToken ct)
+    async Task<Outcome> PlayOn(string service, string query, CancellationToken ct, bool radio = false)
     {
         var info = ServiceInfo.TryGetValue(service, out var i) ? i : ServiceInfo["youtube_music"];
         switch (service)
@@ -166,7 +160,7 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
             {
                 var music = apps.MusicApp("youtube") is { IsWebApp: true } installed ? installed : AppsModule.BrowserMusic;
                 var id = await FirstVideo(query, ct);
-                var url = id != null ? "https://music.youtube.com/watch?v=" + id : info.searchUrl(query);
+                var url = id != null ? "https://music.youtube.com/watch?v=" + id + (radio ? "&list=RDAMVM" + id : "") : info.searchUrl(query);
                 // Ya abierta: se cierra y se abre en la canción (una sola ventana, sin tocar nada adentro).
                 var open = WebMusic.FindWindow(music);
                 if (open != 0)
@@ -175,12 +169,12 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                     for (var t = 0; t < 30 && WebMusic.FindWindow(music) != 0; t++) await Task.Delay(100, ct);
                 }
                 if (!apps.LaunchAt(music, url)) M.ShellOpen(url);
-                return Outcome.Ok($"Listo, pongo «{query}» en YouTube Music.", new JsonObject { ["query"] = query, ["app"] = "YouTube Music" });
+                return Outcome.Ok(radio ? $"Listo, te pongo música de {query} en YouTube Music." : $"Listo, pongo «{query}» en YouTube Music.", new JsonObject { ["query"] = query, ["app"] = "YouTube Music" });
             }
             case "youtube":
             {
                 var id = await FirstVideo(query, ct);
-                M.ShellOpen(id != null ? "https://www.youtube.com/watch?v=" + id : info.searchUrl(query));
+                M.ShellOpen(id != null ? "https://www.youtube.com/watch?v=" + id + (radio ? "&list=RD" + id : "") : info.searchUrl(query));
                 return Outcome.Ok($"Listo, pongo «{query}» en YouTube.", new JsonObject { ["query"] = query, ["app"] = "YouTube" });
             }
             case "spotify" when apps.MusicApp("spotify") is { } spotify:
