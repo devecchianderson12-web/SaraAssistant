@@ -1,0 +1,142 @@
+# Auditoría técnica — Sara (Android) y Lucy (Android + Windows)
+
+Fecha: 04/12/2026 · Versiones auditadas: Sara 1.6.5, Lucy Android 1.6.7, Lucy PC 1.5.9, Lucy Local 1.5.2.
+Fuentes: el código del repositorio y el registro real de Sara 1.6.3 en el teléfono (Xiaomi, Android 16, 03–04/12).
+Etapa 1: sólo lectura y diagnóstico, sin cambios en el código.
+
+## 1. Mapa del proyecto
+
+| Módulo | Qué es | Tamaño |
+|---|---|---|
+| `core/` | Cerebro compartido: intérprete, ejecutor, orquestador, skills, memoria, IA (Gemini/Claude), planificador | ~5.700 líneas + 156 pruebas |
+| `app/` | Sara Android: voz, servicios, accesibilidad, música, notificaciones, interfaz | ~10.700 líneas |
+| `lucy-remota/android/nucleo` | Copia de `core` (paquete `com.lucyremota.nucleo`) | idéntica a `core` (verificado) |
+| `lucy-remota/android/app` | Lucy Android = Sara + manejo de la PC | ~11.100 líneas |
+| `lucy-remota/android/remoto`, `protocolo` | Órdenes para la PC, vinculación por QR y cifrado | ~1.700 líneas |
+| `lucy-remota/windows` | Lucy PC (.NET): receptor de órdenes, música, apps, sistema, esfera, actualizador | ~5.900 líneas + 11 pruebas |
+| `desktop/` | «Lucy en esta PC» (Kotlin, usa `core`): Lucy completa sin teléfono | ~4.800 líneas |
+| `lucy-remota/relay` | Relé en la nube (Cloudflare) para conectar teléfono y PC | — |
+
+Recorrido de una orden (Android):
+`Vosk (palabra «Sara»)` → `Orchestrator.runInteraction` → `listen` (SpeechRecognizer de Android + «respuesta rápida» por resultados parciales) → `CommandInterpreter` (reglas) / `SkillParser` / si no entiende → `Plan` (Gemini con herramientas) → `DefaultCommandExecutor` → `SkillRegistry` / `AndroidMediaControl` / etc. → `finish` (historial + voz).
+
+## 2. Hallazgos (ordenados por gravedad)
+
+### C1 — El registro no guarda el resultado de las órdenes (crítico para diagnosticar)
+Evidencia: en el registro hay 40 órdenes y **ninguna línea dice qué pasó**. Sólo queda «"texto" -> intención».
+No se sabe si la música sonó, si se leyeron las notificaciones ni qué contestó Sara.
+El historial (pestaña Historial) sí guarda la respuesta, pero no el detalle técnico: app elegida, tiempo, excepción ni etapa.
+Por eso un fallo silencioso no se puede distinguir de un éxito. **Hay que arreglar esto antes que nada.**
+
+### C2 — El micrófono se vuelve a abrir solo después de cada orden (charla continua activada por defecto)
+`continuousConversation = true` y `chatFollowUp = true` vienen activados por defecto. Con eso, después de cada orden Sara sigue escuchando unos segundos sin que digas «Sara».
+Esto va en contra de lo que pediste: «al terminar, cerrar el micrófono».
+Evidencia en el registro:
+- «Léeme las notificaciones» (14:40:53) se escuchó sin palabra de activación, en la escucha de seguimiento.
+- «emisora» (14:00:20) era ruido de la radio del auto. Igual se mandó a la IA como si fuera un pedido.
+- «sí» (14:25:52) se tomó como un pedido nuevo para la IA.
+- «ponele Poner música poner algo de bachi» (14:46:00) llegó en la escucha de seguimiento. Probablemente es la frase repetida porque no veías respuesta, pegada por el reconocedor de Android.
+
+Esto también explica parte de los reconocimientos raros: el micrófono queda abierto en momentos en que no le estás hablando a Sara.
+
+### C3 — La IA (planificador) ejecuta acciones repetidas y puede dejar a Sara «Ejecutando» hasta 60 s
+Lo que no entienden las reglas va a Gemini con herramientas (`planLoop`): hasta 8 rondas, y cada ronda es un pedido por Internet de 1 a 10 s.
+Todo eso corre bajo un único límite de 60 s, sin aviso intermedio.
+Evidencia: «Mariposa traicionera de Maná» → la IA pidió **dos veces** la misma búsqueda de música (14:25:27 y 14:25:36) e hizo 3 consultas a Gemini.
+- No hay protección contra llamadas duplicadas.
+- No hay límite de tiempo por ronda.
+- El ruido también entra al planificador («emisora»).
+
+Esta es la causa más probable del «Ejecutando… no pasa nada… tardó demasiado».
+
+### C4 — La música dice «listo» aunque no suene nada (corregido a medias en 1.6.5)
+- Hasta 1.6.4, si la app no sabía buscar (BitChord), Sara la abría y devolvía «hecho». No comprobaba que sonara. Evidencia: 8 pedidos seguidos «Buscar … en BitChord» sin resultado.
+- En 1.6.5 agregué el cambio a una app que sí busca y la comprobación de que suena.
+- **Lo que sigue mal:** si alguna vez le enseñaste «cada vez que te pida música abrí BitChord», esa preferencia guardada se pasa como «app pedida». En ese caso **el arreglo de 1.6.5 no se aplica** (`Execution.kt:253`).
+- No se puede elegir el reproductor desde Ajustes. Tampoco se distingue «preferencia explícita» de «aprendida».
+- No se registra qué camino se usó: sesión, búsqueda o sólo abrir.
+
+### C5 — Sara se mata a sí misma cuando el sistema saca su tarea de Recientes
+`SaraListeningService.onTaskRemoved` → `shutDownCompletely()` → `Process.killProcess` a los 400 ms. No mira si hay una orden en curso.
+La limpieza de Xiaomi (registro: «motivo 13 OneKeyClean») y otros cierres de la tarea disparan ese camino. A las 13:55:01 y 14:01:13 Sara se cerró del todo así: la segunda vez, 9 s después de una orden de desconectar.
+La lógica de «apagado» además se pisa con el Bluetooth. A las 13:35:43 dice «se apaga del todo» y a los 3 s detecta «Sara» de nuevo: el estado quedó incoherente.
+En 1.6.5 agregué una espera de 45 s para el Bluetooth, pero el `killProcess` en medio de una orden sigue.
+
+### C6 — «Respuesta rápida» corta órdenes por la mitad
+Si el texto parcial ya parece una orden completa, Sara no espera el final de la frase.
+Evidencia: «conéctate al bluetooth y» se ejecutó cortado (13:36:58), sin el «…al auto».
+Hay reglas para casos puntuales, pero no una detección general de órdenes que terminan en «y / de / al / en».
+
+### M1 — Lectura de notificaciones: el código es correcto, pero no hay evidencia de que haya funcionado
+El código (`NotificationsSkill`) lee las notificaciones activas con el permiso oficial e incluye los mensajes de WhatsApp.
+Pediste 3 veces «leeme las notificaciones» y el registro no dice qué respondió (ver C1).
+Causas posibles, sin poder confirmarlas todavía:
+- el lector de notificaciones desconectado (Xiaomi lo corta al limpiar la memoria);
+- Android devolviendo la lista vacía;
+- la respuesta hablada pisada por la escucha de seguimiento (C2).
+
+Faltan las frases «¿quién me escribió?», «¿tengo mensajes de WhatsApp?» y «¿qué pasó mientras no estaba?». Tampoco se distinguen las notificaciones nuevas de las ya leídas.
+
+### M2 — Desconectar del auto: el aviso de Xiaomi no se confirmaba
+Evidencia (14:01:04): en pantalla estaba «¿desconectar dispositivo? / aceptar». Sara buscaba un botón «Desconectar».
+Corregido en 1.6.5. No está probado en el teléfono.
+
+### M3 — «Okey, voy» se dice al terminar, no al recibir la orden
+`finish()` dice «Okey, voy» después de ejecutar. Lo que pediste es: «Okey, voy» → hacerlo → silencio.
+Con acciones lentas (Bluetooth, IA), Sara se queda muda varios segundos mostrando «Ejecutando».
+
+### M4 — Lucy PC: YouTube Music cierra la ventana abierta y la vuelve a abrir, y dice «listo» sin comprobar
+`MediaModule.PlayOn`:
+- si YouTube Music ya está abierto, **lo cierra y lo reabre** (en contra de «usar la misma instancia»);
+- devuelve «Listo, pongo…» sin comprobar que suene;
+- si no hay app de YouTube Music instalada, o se pide otro servicio, abre el **navegador** (`ShellOpen` de una URL);
+- Spotify sólo abre la búsqueda (lo dice con honestidad: «Te busqué»).
+
+### M5 — Las pruebas «de punta a punta» del CI no comprueban nada
+En el emulador se mandan órdenes con `|| true` y se mira el logcat, pero **ninguna verificación hace fallar la compilación**. Una versión puede publicarse aunque no lea notificaciones ni ponga música.
+Las 156 pruebas de Kotlin cubren el intérprete y el ejecutor con dobles de prueba, no Android real.
+
+### M6 — Vincular varias PCs: existe, sin verificar en uso real
+Lo que existe:
+- lista de PCs guardadas y PC activa (`PcScreen`, `phoneStore.active`);
+- «olvidar» una PC;
+- identidad por PC (`pcId` + clave pública);
+- cifrado con handshake autenticado (`protocolo/Crypto.kt`, pruebas en Windows `CryptoTests`).
+
+No lo probé con dos PCs reales.
+
+## 3. Lo que funciona según el registro
+- La palabra «Sara» (Vosk) se detecta bien y abre el micrófono en 10–35 ms.
+- El intérprete entiende bien las órdenes comunes: Bluetooth, rutinas («conectate al auto» → rutina), notificaciones, música con título.
+- La IA responde (Gemini flash-lite) y en sus búsquedas se quedó con el nombre de la canción: «El muelle de San Blas Maná».
+- La conexión al Bluetooth del auto por rutina funcionó (el sistema detectó la conexión a los 2 s).
+
+## 4. Lo que no se pudo verificar en esta auditoría
+- **Nada se probó en un teléfono real.** No hay un teléfono conectado a esta sesión, y la conexión con tu PC (Remote Control) figura como «no disponible».
+- No se probó Lucy PC en un Windows real (sólo compila y corre su autoprueba en el CI).
+- Sin un registro con resultados (C1), las fallas de notificaciones y música no se pueden reproducir con certeza.
+
+## 5. Plan propuesto (por etapas, cambios chicos y con prueba de regresión cada uno)
+
+**Etapa 2 — Estabilidad y trazabilidad** (primero, porque sin esto no se puede verificar el resto)
+1. Registro por orden: texto oído → normalizado → intención y parámetros → skill o app elegida → resultado → tiempo → excepción y etapa.
+2. Estados de la operación: recibida / interpretada / en ejecución / esperando / completada / fallida / cancelada / expirada. Límite de tiempo por skill y por ronda de IA. Aviso hablado si tarda más de 4 s.
+3. Planificador: no repetir la misma herramienta con los mismos datos, como máximo 4 rondas, 12 s por ronda y 30 s en total. El ruido de 1–2 palabras sin sentido no va a la IA.
+4. No matar el proceso con una orden en curso. Un solo lugar decide «apagado», con estado coherente.
+5. «Okey, voy» al recibir una orden ejecutable, no al terminar.
+
+**Etapa 3 — Reconocimiento**
+6. Charla continua **apagada por defecto**: el micrófono se cierra al terminar (respetando lo que pediste). Queda como opción en Ajustes.
+7. «Respuesta rápida»: no cortar si la frase termina en «y / de / al / en / con / que». Eliminar las repeticiones pegadas («ponele poner…»).
+8. Responder con contexto a «sí / no» y no mandarlo como un pedido nuevo.
+
+**Etapa 4 — Música**
+9. Preferencia explícita (Ajustes + voz) por encima de la aprendida. Si la preferida no sabe buscar, avisarlo una vez y usar una que sepa, sin mentir.
+10. Registrar el camino usado (sesión / búsqueda / abrir) y confirmar que suena antes de decir «listo».
+11. Lucy PC: no cerrar YouTube Music si ya está abierto, verificar la reproducción por la sesión multimedia de Windows y no abrir el navegador si hay app instalada.
+
+**Etapas 5–8** — Notificaciones (frases nuevas, nuevas vs. ya leídas), WhatsApp (sólo pruebas en «Notas»), memoria (explícita vs. aprendida), Lucy PC y vinculación múltiple.
+
+**Etapa 9 — Validación**: que las pruebas del emulador fallen de verdad si una orden no se cumple (quitar los `|| true` y comprobar resultados), y no publicar si fallan.
+
+Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compilación de Sara y Lucy, y recién ahí la versión.
