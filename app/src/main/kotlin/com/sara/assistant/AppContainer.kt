@@ -153,13 +153,15 @@ class AppContainer(private val app: Application) {
             app, orchestrator,
             options = {
                 settings.settings.value.let {
-                    com.sara.assistant.proactive.ProactiveCenter.Options(it.announceCalls, it.readMessages, it.proactiveAlerts, it.morningBriefing, enabled = true)
+                    com.sara.assistant.proactive.ProactiveCenter.Options(it.announceCalls, it.readMessages, it.proactiveAlerts, it.morningBriefing, enabled = true, carMode = it.carMode)
                 }
             },
             weather = { skills.skill("clima") },
             calendar = { skills.skill("calendario") },
             bluetoothAudio = { micRouter.bluetoothAudioConnected() },
             logger = logger, scope = scope,
+            playMusic = { executor.execute(com.sara.core.model.CommandIntent.PlayMusic()) },
+            hasCarRoutine = { memory.get(com.sara.core.memory.MemoryKeys.routineKey("modo auto")) != null },
         )
     }
 

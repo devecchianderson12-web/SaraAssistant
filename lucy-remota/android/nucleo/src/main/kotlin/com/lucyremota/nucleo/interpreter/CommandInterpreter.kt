@@ -30,7 +30,10 @@ class CompositeCommandInterpreter(
     override suspend fun interpret(spoken: String): InterpretationResult {
         // Nombres que el reconocimiento escribe mal y que le enseñaste («Yessi», no «Jessi»).
         val text = com.lucyremota.nucleo.memory.Spelling.apply(SpokenForms.rewrite(spoken), memory)
-        val routine = memory?.get(MemoryKeys.routineKey(text.trim().replace(Regex("^(?i)(?:${com.lucyremota.nucleo.model.AssistantIdentity.NAMES})\\b"), "").trim(' ', ',')))
+        val spokenTrigger = text.trim().replace(Regex("^(?i)(?:${com.lucyremota.nucleo.model.AssistantIdentity.NAMES})\\b"), "").trim(' ', ',')
+        // «Protocolo noche», «activá el protocolo noche», «modo auto»: la misma rutina.
+        val routine = memory?.get(MemoryKeys.routineKey(spokenTrigger))
+            ?: memory?.get(MemoryKeys.routineKey(spokenTrigger.replace(ACTIVATE, "")))
         // Una rutina puede tener varias órdenes («sacá la música y cerrá las apps»).
         if (routine != null) return (splitCompound(routine) ?: rules.interpret(routine)).copy(ruleId = "routine")
         splitCompound(text)?.let { return it }
@@ -52,6 +55,8 @@ class CompositeCommandInterpreter(
         return if (remote.intent is CommandIntent.Unknown) local else remote
     }
 }
+
+private val ACTIVATE = Regex("^(?i)(?:activ[aá]|activar|inici[aá]|ejecut[aá]|corr[eé]|arranc[aá]|pon[eé]|empez[aá])\\s+(?:el\\s+|la\\s+)?")
 
 /** Órdenes que se pueden encadenar (no preguntas ni charla). */
 private fun CommandIntent.isAction() = this !is CommandIntent.Unknown && this !is CommandIntent.Chat && this !is CommandIntent.Plan &&

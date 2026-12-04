@@ -93,6 +93,8 @@ object MemoryParser {
         val head = if (clitic.isNotEmpty()) stem + clitic.lowercase() else stem.dropLast(1) + ACCENTED.getValue(stem.last())
         return head + rest
     }
+    /** «Creá el protocolo noche: silenciá el teléfono y apagá la compu» (como los de JARVIS). */
+    private val PROTOCOL = Regex("^(?:cre[aá]|arm[aá]|hac[eé]|agreg[aá]|guard[aá]|nuevo)\\s+(?:un\\s+|el\\s+)?(protocolo|modo)\\s+[\"«“]?([\\p{L}0-9]+(?:\\s+[\\p{L}0-9]+)?)[\"»”]?\\s*(?::|,|que\\s+(?:haga|sea)|con|para)\\s*(.+)$")
     private val NOTE = Regex("^(?:acordate|record[aá]|record[aá]te|anot[aá]|guard[aá])\\s+(?:de\\s+)?que\\s+(.+)$")
     private val FORGET_MUSIC = Regex("(?:olvid|borr|sac|quit)[a-záéíóú]*.*(?:app|aplicaci[oó]n).*m[uú]sica|m[uú]sica.*(?:por defecto|predeterminad|de siempre)")
     private val CHANGE_MUSIC = Regex("^cambi[aá]\\s+(?:la\\s+)?(?:app|aplicaci[oó]n)\\s+(?:de\\s+(?:la\\s+)?)?m[uú]sica\\s+(?:a|por)\\s+(?:la\\s+)?(?:app\\s+(?:de\\s+)?)?(.+)$")
@@ -108,6 +110,10 @@ object MemoryParser {
         if (RECALL.containsMatchIn(body)) return CommandIntent.RecallMemory
         // «Yesica se escribe con y griega», «cuando digo Ceci me refiero a Yessi».
         Spelling.parse(text)?.let { return it }
+        PROTOCOL.find(body)?.let { m ->
+            val trigger = m.groupValues[1] + " " + clean(m.groupValues[2])
+            return CommandIntent.Remember(MemoryKeys.routineKey(trigger), simplify(toOrder(clean(m.groupValues[3]))))
+        }
         (ROUTINE.find(body) ?: ROUTINE_QUOTED.find(body))?.takeUnless { MUSIC.containsMatchIn(it.groupValues[1]) }?.let { m ->
             return CommandIntent.Remember(MemoryKeys.routineKey(clean(m.groupValues[1])), simplify(toOrder(clean(m.groupValues[2]))))
         }

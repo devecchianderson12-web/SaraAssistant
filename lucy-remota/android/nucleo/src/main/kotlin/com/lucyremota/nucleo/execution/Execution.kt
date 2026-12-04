@@ -382,10 +382,28 @@ class DefaultCommandExecutor(
 
     private suspend fun chatAnswer(text: String): ExecutionResult {
         SmallTalk.answer(text)?.let { return ExecutionResult(true, it) }
+        noteAnswer(text)?.let { return ExecutionResult(true, it) }
         val ai = assistant?.takeIf { it.canAnswer(text) }
             ?: return ExecutionResult(false, responses.needsAi(), ErrorKind.EXECUTION_FAILED, needsPermission = PermissionKind.AI_KEY)
         return runCatching { ExecutionResult(true, ai.reply(text)) }
             .getOrElse { ExecutionResult(false, it.message ?: responses.aiFailed(), ErrorKind.EXECUTION_FAILED) }
+    }
+
+    /**
+     * «¿Dónde estacioné?» con «acordate que estacioné en el piso 3» guardado: lo responde el recuerdo
+     * (coinciden las palabras importantes), sin IA ni Internet.
+     */
+    private fun noteAnswer(question: String): String? {
+        val notes = memory?.all().orEmpty().filterKeys { it.startsWith(MemoryKeys.NOTE_PREFIX) }
+        if (notes.isEmpty()) return null
+        val n = TextNormalizer.normalize(question)
+        if (!Regex("^(donde|que|cual|cuando|a que|como|quien|cuanto|me acordas|te acordas)\\b").containsMatchIn(n)) return null
+        fun stems(t: String) = TextNormalizer.tokens(TextNormalizer.normalize(t)).filter { it.length >= 4 && it !in NOTE_STOP }.map { it.take(5) }.toSet()
+        val asked = stems(question)
+        if (asked.isEmpty()) return null
+        val best = notes.values.maxByOrNull { (stems(it) intersect asked).size } ?: return null
+        if ((stems(best) intersect asked).isEmpty()) return null
+        return "Me dijiste: «$best»."
     }
 
     private suspend fun sendMessage(intent: CommandIntent.SendMessage): ExecutionResult {
@@ -643,3 +661,6 @@ class ResponseCatalog(private val random: Random = Random.Default) {
     fun volumeFixed() = "Este dispositivo no permite cambiar el volumen."
     fun volumeRejected() = "El sistema no me dejó cambiar el volumen. Revisá el modo No molestar."
 }
+
+/** Palabras que no sirven para encontrar un recuerdo («¿dónde dejé…?»). */
+private val NOTE_STOP = setOf("donde", "cuando", "cual", "cuales", "quien", "cuanto", "como", "acordas", "acuerdas", "dije", "deje", "estaba", "esta", "tengo", "tenia", "sobre", "para", "porque", "hace", "dijiste")

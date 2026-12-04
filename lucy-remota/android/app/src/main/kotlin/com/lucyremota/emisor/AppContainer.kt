@@ -183,13 +183,15 @@ class AppContainer(private val app: Application) {
             app, orchestrator,
             options = {
                 settings.settings.value.let {
-                    com.lucyremota.emisor.proactive.ProactiveCenter.Options(it.announceCalls, it.readMessages, it.proactiveAlerts, it.morningBriefing, enabled = true)
+                    com.lucyremota.emisor.proactive.ProactiveCenter.Options(it.announceCalls, it.readMessages, it.proactiveAlerts, it.morningBriefing, enabled = true, carMode = it.carMode)
                 }
             },
             weather = { skills.skill("clima") },
             calendar = { skills.skill("calendario") },
             bluetoothAudio = { micRouter.bluetoothAudioConnected() },
             logger = logger, scope = scope,
+            playMusic = { executor.execute(com.lucyremota.nucleo.model.CommandIntent.PlayMusic()) },
+            hasCarRoutine = { memory.get(com.lucyremota.nucleo.memory.MemoryKeys.routineKey("modo auto")) != null },
         )
     }
 

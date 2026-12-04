@@ -48,8 +48,15 @@ class ProactiveCenter(
     private val bluetoothAudio: () -> Boolean,
     private val logger: SaraLogger,
     private val scope: CoroutineScope,
+    /** «Poné música» (tus gustos), para el modo auto. */
+    private val playMusic: suspend () -> ExecutionResult = { ExecutionResult(false, "") },
+    /** Hay una rutina «modo auto» guardada (entonces se hace esa). */
+    private val hasCarRoutine: () -> Boolean = { false },
 ) {
-    data class Options(val calls: Boolean, val messages: Boolean, val alerts: Boolean, val morning: Boolean, val enabled: Boolean)
+    data class Options(
+        val calls: Boolean, val messages: Boolean, val alerts: Boolean, val morning: Boolean, val enabled: Boolean,
+        val carMode: Boolean = true,
+    )
 
     private val prefs = context.getSharedPreferences("proactivo", Context.MODE_PRIVATE)
     private val audio = context.getSystemService(AudioManager::class.java)
@@ -65,6 +72,7 @@ class ProactiveCenter(
             when (intent.action) {
                 Intent.ACTION_BATTERY_CHANGED -> onBattery(intent)
                 Intent.ACTION_USER_PRESENT -> onUnlocked()
+                android.bluetooth.BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED -> onCarAudio(intent)
             }
         }
     }
@@ -74,7 +82,9 @@ class ProactiveCenter(
         if (started) return
         started = true
         runCatching {
-            val filter = IntentFilter().apply { addAction(Intent.ACTION_BATTERY_CHANGED); addAction(Intent.ACTION_USER_PRESENT) }
+            val filter = IntentFilter().apply { addAction(Intent.ACTION_BATTERY_CHANGED); addAction(Intent.ACTION_USER_PRESENT)
+                addAction(android.bluetooth.BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+            }
             if (android.os.Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
             else context.registerReceiver(receiver, filter)
         }.onFailure { logger.w(TAG, "No pude escuchar batería y desbloqueo", it) }
@@ -238,6 +248,39 @@ class ProactiveCenter(
                 if (!announcedEvents.add(id)) continue
                 val title = c.getString(1)?.ifBlank { null } ?: "un evento"
                 orchestrator.announce("En 10 minutos tenés $title.")
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ Modo auto
+
+    private var lastCar = 0L
+
+    /**
+     * Te subiste al auto (se conectó un equipo de auto o manos libres): hace tu rutina «modo auto»
+     * si la creaste; si no, ofrece tu música. Los mensajes nuevos ya se leen solos con el Bluetooth.
+     */
+    @Suppress("MissingPermission", "DEPRECATION")
+    private fun onCarAudio(intent: Intent) {
+        val o = options()
+        if (!o.enabled || !o.carMode) return
+        if (intent.getIntExtra(android.bluetooth.BluetoothProfile.EXTRA_STATE, -1) != android.bluetooth.BluetoothProfile.STATE_CONNECTED) return
+        val device = intent.getParcelableExtra<android.bluetooth.BluetoothDevice>(android.bluetooth.BluetoothDevice.EXTRA_DEVICE) ?: return
+        val cls = runCatching { device.bluetoothClass?.deviceClass }.getOrNull()
+        if (cls != android.bluetooth.BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO && cls != android.bluetooth.BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE) return
+        val now = System.currentTimeMillis()
+        if (now - lastCar < 10 * 60_000) return // reconexiones del mismo viaje
+        lastCar = now
+        scope.launch {
+            delay(4_000) // que termine de conectarse el audio (y arranque la música si el auto la pide sola)
+            when {
+                hasCarRoutine() -> orchestrator.submitText("modo auto")
+                audio.isMusicActive -> Unit
+                else -> orchestrator.announce("Listo, conectada al auto.", FollowUp("¿Pongo tu música?") { reply ->
+                    val r = TextNormalizer.normalize(reply)
+                    if (YES.containsMatchIn(r) || Regex("\\b(pone|ponela|musica)\\b").containsMatchIn(r)) playMusic()
+                    else ExecutionResult(true, "Okey, buen viaje.")
+                })
             }
         }
     }

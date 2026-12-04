@@ -67,6 +67,7 @@ data class SaraSettings(
     val readMessages: Boolean = true,
     val proactiveAlerts: Boolean = true,
     val morningBriefing: Boolean = true,
+    val carMode: Boolean = true,
     /** Personalidad: «amiga», «formal» (estilo JARVIS) o «humor». */
     val personality: String = "amiga",
     /** Activación con «Ey Sara» (true, menos falsas activaciones) o con «Sara» sola. */
@@ -147,6 +148,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         val readMessages = booleanPreferencesKey("read_messages")
         val proactiveAlerts = booleanPreferencesKey("proactive_alerts")
         val morningBriefing = booleanPreferencesKey("morning_briefing")
+        val carMode = booleanPreferencesKey("car_mode")
         val personality = stringPreferencesKey("personality")
         val heySara = booleanPreferencesKey("hey_sara_v2")
         val sphereOverlay = booleanPreferencesKey("sphere_overlay")
@@ -194,6 +196,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
             readMessages = this[Keys.readMessages] ?: d.readMessages,
             proactiveAlerts = this[Keys.proactiveAlerts] ?: d.proactiveAlerts,
             morningBriefing = this[Keys.morningBriefing] ?: d.morningBriefing,
+            carMode = this[Keys.carMode] ?: d.carMode,
             personality = this[Keys.personality] ?: d.personality,
             aiProvider = this[Keys.aiProvider].toEnum(d.aiProvider),
             continuousConversation = this[Keys.continuousConversation] ?: d.continuousConversation,
@@ -239,6 +242,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         this[Keys.readMessages] = s.readMessages
         this[Keys.proactiveAlerts] = s.proactiveAlerts
         this[Keys.morningBriefing] = s.morningBriefing
+        this[Keys.carMode] = s.carMode
         this[Keys.personality] = s.personality
         this[Keys.aiProvider] = s.aiProvider.name
         this[Keys.continuousConversation] = s.continuousConversation

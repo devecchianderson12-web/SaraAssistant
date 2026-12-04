@@ -288,6 +288,11 @@ fun SettingsScreen(
                 "La primera vez que desbloqueás a la mañana: hora, clima, agenda, mensajes sin leer y batería. También con «buen día».",
                 settings.morningBriefing,
             ) { v -> actions.update { it.copy(morningBriefing = v) } }
+            SwitchRow(
+                "Modo auto",
+                "Al conectarte al auto ofrece tu música. Si creás un protocolo «modo auto» («creá el modo auto: poné música y navegá a casa»), hace ese.",
+                settings.carMode,
+            ) { v -> actions.update { it.copy(carMode = v) } }
             SubHeader("Conversación")
             SwitchRow(
                 "Interrumpirla con su nombre",
