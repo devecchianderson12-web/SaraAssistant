@@ -27,7 +27,7 @@ private const val MISSING_MODEL =
 
 /**
  * Palabra de activación con Vosk, en dos etapas y 100 % local:
- * 1. Reconocimiento continuo con gramática restringida a ["sara", "[unk]"]. Reacciona a los
+ * 1. Reconocimiento continuo con gramática restringida a ["lucy", "[unk]"]. Reacciona a los
  *    resultados parciales (sin esperar silencio), así responde rápido y funciona con música.
  * 2. Ante un candidato, los últimos 2,4 s se transcriben con vocabulario libre y sólo se acepta si
  *    aparece «Sara»; con música también vale ganarle a palabras parecidas («para», «cara»…).
@@ -53,6 +53,8 @@ class VoskWakeWordEngine(
             // Si empieza o termina la música se reabre el micrófono con la fuente adecuada.
             val echoCancellation = microphone.echoCancellationWanted()
             val recognizer = Recognizer(model, MicrophoneSource.SAMPLE_RATE.toFloat(), if (config.requirePrefix) PREFIXED_GRAMMAR else GRAMMAR).apply { setWords(true) }
+            // Verificador rápido, creado una vez (no por cada candidato): gramática chica de palabras parecidas.
+            val quick = Recognizer(model, MicrophoneSource.SAMPLE_RATE.toFloat(), if (config.requirePrefix) PREFIXED_COMPETITORS else COMPETITORS)
             val gate = WakeWordGate(config.sensitivity)
             val energy = EnergyGate()
             // Últimos ~2,4 s de audio, sólo en memoria.
@@ -84,13 +86,24 @@ class VoskWakeWordEngine(
                         }
                     }
                     val chunk = WakeWordTuning.applyGain(raw, length, gain)
+                    var sure = false
                     val candidate = if (recognizer.acceptWaveForm(chunk, chunk.size)) {
-                        gate.onFinal(parseWords(recognizer.result))
+                        val words = parseWords(recognizer.result)
+                        // «Sara» dicha sola y clara: el reconocedor la da con buena confianza; se acepta
+                        // al toque, sin la segunda verificación (que con «Sara» suelta fallaba seguido).
+                        sure = !config.requirePrefix && words.size <= 3 && words.any { it.first == WakeWordTuning.profile.keyword && it.second >= SURE_CONFIDENCE }
+                        gate.onFinal(words) || sure
                     } else {
                         gate.onPartial(JSONObject(recognizer.partialResult).optString("partial").split(' '))
                     }
-                    if (candidate) {
-                        if (verify(model, window, echoCancellation, config.sensitivity, config.requirePrefix)) {
+                    if (candidate && sure) {
+                        logger.d(TAG, "«${WakeWordTuning.profile.keyword}» clara: acepto sin verificar")
+                        detected = true
+                    } else if (candidate) {
+                        val t0 = System.currentTimeMillis()
+                        val ok = verify(model, quick, window, config.sensitivity, config.requirePrefix)
+                        logger.d(TAG, "Verificación ${if (ok) "aceptada" else "rechazada"} en ${System.currentTimeMillis() - t0} ms")
+                        if (ok) {
                             detected = true
                         } else {
                             gate.rejected()
@@ -111,30 +124,34 @@ class VoskWakeWordEngine(
                 }
             } finally {
                 recognizer.close()
+                quick.close()
             }
         }
     }
 
     /**
-     * Segunda etapa sobre la ventana de audio: transcripción libre (estricta). Con música, como la
-     * transcripción libre se confunde, también vale ganarle a palabras parecidas («para», «cara»…).
+     * Segunda etapa, pensada para que Sara conteste al toque aun en teléfonos lentos: sólo el último
+     * segundo y medio de audio, y primero la gramática chica de palabras parecidas («luz», «lucas»,
+     * «luego»…), que se decodifica en milisegundos. Sólo si ahí no gana «Sara» se prueba la
+     * transcripción libre (más lenta, pero rescata los «Sara» dichos raro).
      */
-    private fun verify(model: Model, window: ArrayDeque<ByteArray>, musicPlaying: Boolean, sensitivity: Float, requirePrefix: Boolean): Boolean {
-        val raw = ByteArrayOutputStream(window.sumOf { it.size }).apply { window.forEach { write(it) } }.toByteArray()
+    private fun verify(model: Model, quick: Recognizer, window: ArrayDeque<ByteArray>, sensitivity: Float, requirePrefix: Boolean): Boolean {
+        val recent = window.toList().takeLast(VERIFY_CHUNKS)
+        val raw = ByteArrayOutputStream(recent.sumOf { it.size }).apply { recent.forEach { write(it) } }.toByteArray()
         val audio = WakeWordTuning.applyGain(raw, raw.size, WakeWordTuning.gainFor(WakeWordTuning.peakOf(raw, raw.size)))
-        val free = transcribe(model, audio, null)
+        val fast = runCatching {
+            quick.reset()
+            quick.acceptWaveForm(audio, audio.size)
+            JSONObject(quick.finalResult).optString("text")
+        }.getOrDefault("")
         if (requirePrefix) {
-            // «Ey Sara»: el llamado tiene que estar justo antes del nombre. El modelo chico casi nunca
-            // escribe «ey», así que también vale que «y/e/hay sara» le gane a las palabras parecidas.
-            if (WakeWordTuning.verifiedWithPrefix(free)) return true
-            if (sensitivity < 0.3f) return false
-            return WakeWordTuning.verifiedWithPrefix(transcribe(model, audio, PREFIXED_COMPETITORS))
+            if (WakeWordTuning.verifiedWithPrefix(fast)) return true
+        } else if (fast.split(' ').any { it in WakeWordTuning.KEYWORD_ALIASES }) {
+            return true
         }
-        if (WakeWordTuning.verifiedByTranscript(free)) return true
-        // La transcripción libre del modelo chico falla seguido con «Sara» dicha rápido o bajo:
-        // si «Sara» le gana a las palabras parecidas («para», «cara»…), se acepta.
         if (sensitivity < 0.3f) return false
-        return WakeWordTuning.profile.keyword in transcribe(model, audio, COMPETITORS).split(' ')
+        val free = transcribe(model, audio, null)
+        return if (requirePrefix) WakeWordTuning.verifiedWithPrefix(free) else WakeWordTuning.verifiedByTranscript(free)
     }
 
     private fun parseWords(json: String): List<Pair<String, Float>> {
@@ -163,14 +180,19 @@ class VoskWakeWordEngine(
 
     private companion object {
         const val TAG = "VoskWake"
-        const val GRAMMAR = "[\"sara\", \"[unk]\"]"
+        /** Cómo escribe el modelo en español el nombre («luci» para Lucy). */
+        val GRAMMAR: String get() = "[\"${WakeWordTuning.profile.keyword}\", \"[unk]\"]"
         const val WINDOW_CHUNKS = 24 // 2,4 s
         const val PREROLL_CHUNKS = 5
+        /** Lo que se vuelve a mirar para confirmar el nombre: el último segundo y medio. */
+        const val VERIFY_CHUNKS = 15
+        /** Confianza con la que «Sara» dicha sola se acepta sin segunda verificación. */
+        const val SURE_CONFIDENCE = 0.7f
         const val MUSIC_CHECK_CHUNKS = 20 // cada 2 s
-        val COMPETITORS: String = WakeWordTuning.COMPETITOR_GRAMMAR.joinToString(",", "[", "]") { "\"$it\"" }
+        val COMPETITORS: String get() = WakeWordTuning.COMPETITOR_GRAMMAR.joinToString(",", "[", "]") { "\"$it\"" }
         /** Primera etapa de «Ey Sara»: el nombre solo o con el llamado delante. */
-        val PREFIXED_GRAMMAR: String = (WakeWordTuning.PREFIXED_PHRASES + listOf("sara", "[unk]")).joinToString(",", "[", "]") { "\"$it\"" }
-        val PREFIXED_COMPETITORS: String = (WakeWordTuning.PREFIXED_PHRASES + WakeWordTuning.COMPETITOR_GRAMMAR).joinToString(",", "[", "]") { "\"$it\"" }
+        val PREFIXED_GRAMMAR: String get() = (WakeWordTuning.PREFIXED_PHRASES + listOf(WakeWordTuning.profile.keyword, "[unk]")).joinToString(",", "[", "]") { "\"$it\"" }
+        val PREFIXED_COMPETITORS: String get() = (WakeWordTuning.PREFIXED_PHRASES + WakeWordTuning.COMPETITOR_GRAMMAR).joinToString(",", "[", "]") { "\"$it\"" }
     }
 }
 

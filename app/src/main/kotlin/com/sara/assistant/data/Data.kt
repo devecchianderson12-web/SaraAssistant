@@ -102,11 +102,22 @@ class ConnectivityMonitor(context: Context) : ConnectivityStatus {
     }
 }
 
-/** Log del sistema + registro en memoria para la pantalla de diagnóstico (no se guarda en disco). */
-class DiagnosticsLog : SaraLogger {
+/**
+ * Log del sistema + registro para la pantalla de diagnóstico. Se guarda también en un archivo
+ * privado («registro.txt», sólo texto de lo que hace la app, nunca audio) para que sobreviva a un
+ * cierre y se pueda compartir con «Compartir registro».
+ */
+class DiagnosticsLog(context: Context? = null) : SaraLogger {
     private val _lines = MutableStateFlow<List<String>>(emptyList())
     val lines: StateFlow<List<String>> = _lines.asStateFlow()
-    private val format = SimpleDateFormat("HH:mm:ss", Locale.ROOT)
+    private val format = SimpleDateFormat("dd/MM HH:mm:ss", Locale.ROOT)
+    val file: File? = context?.let { File(it.filesDir, "registro.txt") }
+
+    init {
+        file?.let { f ->
+            runCatching { if (f.exists()) _lines.value = f.readLines().takeLast(150) }
+        }
+    }
 
     override fun d(tag: String, message: String) {
         Log.d("Sara/$tag", message)
@@ -120,11 +131,23 @@ class DiagnosticsLog : SaraLogger {
 
     @Synchronized
     private fun append(line: String) {
-        _lines.value = (_lines.value + "${format.format(Date())} $line").takeLast(150)
+        val stamped = "${format.format(Date())} $line"
+        _lines.value = (_lines.value + stamped).takeLast(150)
+        file?.let { f ->
+            runCatching {
+                f.appendText(stamped + "\n")
+                // Hasta ~300 KB: se queda con la mitad más nueva.
+                if (f.length() > 300_000) f.writeText(f.readLines().takeLast(1500).joinToString("\n", postfix = "\n"))
+            }
+        }
     }
+
+    /** Todo el registro guardado (para compartir). */
+    fun fullText(): String = file?.takeIf { it.exists() }?.let { runCatching { it.readText() }.getOrNull() } ?: _lines.value.joinToString("\n")
 
     fun clear() {
         _lines.value = emptyList()
+        file?.let { runCatching { it.delete() } }
     }
 }
 

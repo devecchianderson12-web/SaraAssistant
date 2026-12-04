@@ -65,7 +65,7 @@ class AppContainer(private val app: Application) {
 
     /** La app está abierta o en Recientes (para la escucha «con la app abierta»). */
     val appTaskAlive = kotlinx.coroutines.flow.MutableStateFlow(false)
-    val logger = DiagnosticsLog()
+    val logger = DiagnosticsLog(app)
     val levels = AudioLevelMeter()
     val settings = SettingsRepository(app, scope)
     val secrets = SecretStore(app)
@@ -373,6 +373,31 @@ class SaraApp : Application() {
     lateinit var container: AppContainer
         private set
 
+    /** Por qué terminó la vez anterior (Android 11+): cerrada por el sistema, por memoria, error, etc. */
+    private fun logLastExit() {
+        if (android.os.Build.VERSION.SDK_INT < 30) return
+        runCatching {
+            val am = getSystemService(android.app.ActivityManager::class.java)
+            val last = am.getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull() ?: return
+            val why = when (last.reason) {
+                android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "Android la cerró por falta de memoria"
+                android.app.ApplicationExitInfo.REASON_CRASH, android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "se cerró por un error"
+                android.app.ApplicationExitInfo.REASON_ANR -> "se trabó (no respondía) y Android la cerró"
+                android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "la cerraste (o se forzó la detención)"
+                android.app.ApplicationExitInfo.REASON_USER_STOPPED -> "se forzó la detención"
+                android.app.ApplicationExitInfo.REASON_EXIT_SELF -> "se cerró sola (apagado normal)"
+                android.app.ApplicationExitInfo.REASON_SIGNALED -> "Android la terminó"
+                android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "Android la cerró por usar mucha batería o CPU"
+                android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "se cerró porque otra parte del sistema se cayó"
+                android.app.ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "se cerró por un cambio de permisos"
+                android.app.ApplicationExitInfo.REASON_PACKAGE_UPDATED -> "se actualizó"
+                else -> "motivo ${last.reason}"
+            }
+            val at = java.text.SimpleDateFormat("dd/MM HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date(last.timestamp))
+            container.logger.d("Inicio", "La vez anterior ($at) $why. ${last.description.orEmpty()}".trim())
+        }
+    }
+
     companion object {
         fun containerOrNull(context: Context): AppContainer? =
             (context.applicationContext as? SaraApp)?.takeIf { it::container.isInitialized }?.container
@@ -381,6 +406,13 @@ class SaraApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // Si se cierra por un error, queda anotado en el registro (para saber por qué).
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching { container.logger.w("CIERRE", "Error que cerró la app en ${thread.name}: ${error.stackTraceToString().take(3000)}", null) }
+            previous?.uncaughtException(thread, error)
+        }
+        logLastExit()
         com.sara.assistant.services.SaraNotifications.createChannels(this)
     }
 }

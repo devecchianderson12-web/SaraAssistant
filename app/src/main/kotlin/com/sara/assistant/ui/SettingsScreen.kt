@@ -76,6 +76,7 @@ class SettingsActions(
     val openBatterySettings: () -> Unit,
     val clearHistory: () -> Unit,
     val clearDiagnostics: () -> Unit,
+    val shareDiagnostics: () -> Unit = {},
     val refresh: () -> Unit,
     val checkUpdates: () -> Unit,
     val openOverlaySettings: () -> Unit,
@@ -614,8 +615,10 @@ fun SettingsScreen(
             Hint("Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}) · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · v${BuildConfig.VERSION_NAME}")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ActionButton("Actualizar estado", onClick = actions.refresh)
-                ActionButton("Limpiar registro", color = SaraColors.Muted, onClick = actions.clearDiagnostics)
+                ActionButton("Compartir registro", onClick = actions.shareDiagnostics)
+                ActionButton("Limpiar", color = SaraColors.Muted, onClick = actions.clearDiagnostics)
             }
+            Hint("Si algo falla o se cierra, tocá «Compartir registro» y mandalo: ahí queda qué pasó y por qué se cerró la última vez.")
             Text(
                 diagnostics.takeLast(40).joinToString("\n").ifBlank { "Sin eventos" },
                 fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = SaraColors.Muted,

@@ -32,7 +32,8 @@ data class SaraSettings(
     val manualActivationEnabled: Boolean = true,
     val wakeEngine: WakeEngineType = WakeEngineType.VOSK,
     val sensitivity: Float = WakeWordTuning.DEFAULT_SENSITIVITY,
-    val acknowledgement: Acknowledgement = Acknowledgement.VOICE,
+    // Contesta al toque: sólo una señal (decir «Decime» antes de escuchar demoraba y se perdía lo que decías).
+    val acknowledgement: Acknowledgement = Acknowledgement.CHIME,
     val echoCancellation: Boolean = true,
     /** Silencio tolerado dentro de una orden (pausas al hablar). */
     val speechPauseMillis: Int = 1_700,
@@ -79,7 +80,7 @@ data class SaraSettings(
     /** Amplificar la voz baja al reconocer la orden. */
     val voiceBoost: Boolean = true,
     /** Potenciador del micrófono (×1, ×2, ×3…): sube la señal para que «Sara» se oiga aunque hables bajo o lejos. */
-    val micBoost: Int = 1,
+    val micBoost: Int = 2,
     /** Música mientras Sara escucha: bajarla, o pausarla (con Bluetooth o siempre). */
     val musicWhileListening: com.sara.assistant.audio.MusicWhileListening = com.sara.assistant.audio.MusicWhileListening.PAUSE_BLUETOOTH,
     /** Con Bluetooth conectado, entender las órdenes con Google aunque el modo sea Offline. */
@@ -123,7 +124,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         val manualActivation = booleanPreferencesKey("manual_enabled")
         val wakeEngine = stringPreferencesKey("wake_engine")
         val sensitivity = floatPreferencesKey("sensitivity")
-        val acknowledgement = stringPreferencesKey("ack")
+        val acknowledgement = stringPreferencesKey("ack_v2")
         val echoCancellation = booleanPreferencesKey("echo_cancellation")
         val speechPause = androidx.datastore.preferences.core.intPreferencesKey("speech_pause_ms")
         val voiceMode = stringPreferencesKey("voice_mode")
@@ -153,7 +154,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         val sphereOverlay = booleanPreferencesKey("sphere_overlay")
         val micChoice = stringPreferencesKey("mic_choice")
         val voiceBoost = booleanPreferencesKey("voice_boost")
-        val micBoost = intPreferencesKey("mic_boost")
+        val micBoost = intPreferencesKey("mic_boost_v2")
         val musicWhileListening = stringPreferencesKey("music_while_listening")
         val onlineInCar = booleanPreferencesKey("online_in_car")
         val quickResponse = booleanPreferencesKey("quick_response")
