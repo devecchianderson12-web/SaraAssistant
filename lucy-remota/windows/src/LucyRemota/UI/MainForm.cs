@@ -153,6 +153,16 @@ sealed class MainForm : LucyForm
         menu.Items.Add("Abrir", null, (_, _) => ShowFromTray());
         menu.Items.Add("Vincular teléfono", null, (_, _) => { ShowFromTray(); OpenPairing(); });
         menu.Items.Add("Ajustes", null, (_, _) => { ShowFromTray(); OpenSettings(); });
+        // Con el teléfono por USB: todos los permisos para Sara y Lucy de una vez (y que no los pierdan).
+        menu.Items.Add("Dar todos los permisos al teléfono (USB)", null, async (_, _) =>
+        {
+            tray.ShowBalloonTip(4000, "Lucy Remota", "Dando permisos al teléfono… dejalo conectado.", ToolTipIcon.Info);
+            string result;
+            try { result = await Task.Run(() => PhoneSetup.GrantAllAsync(m => Log.Write("Permisos: " + m))); }
+            catch (Exception e) { result = "No pude terminar: " + e.Message; Log.Write("Permisos: " + e); }
+            Log.Write("Permisos: " + result.Replace('\n', ' '));
+            MessageBox.Show(result, "Permisos para Sara y Lucy", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        });
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Lucy en esta PC: abrir", null, async (_, _) => { if (local.IsRunning) local.Show(); else await local.StartAsync(showWindow: true); });
         menu.Items.Add("Lucy en esta PC: hablar", null, (_, _) => local.Talk());

@@ -177,6 +177,7 @@ class AppContainer(private val app: Application) {
     /** Lo que el diagnóstico revisa además de los permisos. */
     private suspend fun diagnosticChecks(): List<String> = buildList {
         if (!connectivity.isOnline()) add("no hay conexión a Internet")
+        if (!com.sara.assistant.permissions.SystemAccess.canWriteSecure(app)) add("falta el acceso total: conectá el teléfono por USB a la PC y en Lucy Remota tocá «Dar todos los permisos al teléfono (USB)»")
         if (!ai.isAvailable()) add("no hay clave de IA cargada (sólo funciones locales)")
         if (com.sara.assistant.apps.SaraAccessibilityService.isEnabled(app) && !com.sara.assistant.apps.SaraAccessibilityService.isWorking(app)) {
             add("la accesibilidad está activada pero trabada: apagala y prendela")
@@ -416,6 +417,13 @@ class SaraApp : Application() {
             previous?.uncaughtException(thread, error)
         }
         logLastExit()
+        // Acceso total: vuelve a prender la Accesibilidad y las notificaciones si el teléfono las apagó.
+        if (com.sara.assistant.permissions.SystemAccess.canWriteSecure(this)) {
+            val fixed = com.sara.assistant.permissions.SystemAccess.heal(this)
+            container.logger.d("Permisos", "Acceso total activo" + if (fixed.isNotEmpty()) ". Volví a prender: ${fixed.joinToString()}" else "")
+        } else {
+            container.logger.d("Permisos", "Sin acceso total: dalo una vez desde Lucy PC (teléfono por USB) para que no vuelva a pedir permisos.")
+        }
         com.sara.assistant.services.SaraNotifications.createChannels(this)
     }
 }

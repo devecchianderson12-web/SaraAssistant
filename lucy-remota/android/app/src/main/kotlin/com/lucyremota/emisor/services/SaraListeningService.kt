@@ -353,6 +353,10 @@ class BootReceiver : BroadcastReceiver() {
         val c = context.container
         c.scope.launch {
             try {
+                // Al actualizar, Xiaomi/POCO apaga la Accesibilidad: con acceso total se vuelve a prender.
+                com.lucyremota.emisor.permissions.SystemAccess.heal(context).takeIf { it.isNotEmpty() }?.let {
+                    c.logger.d("Permisos", "Volví a prender: ${it.joinToString()}")
+                }
                 // Sin notificaciones con la app cerrada (tampoco la de «se actualizó»).
             } finally {
                 pending.finish()

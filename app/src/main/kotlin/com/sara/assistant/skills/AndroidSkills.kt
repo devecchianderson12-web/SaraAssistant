@@ -738,6 +738,10 @@ class DeviceSkill(
             ?: connected.firstOrNull()
             ?: return SkillResult.Done("No hay nada conectado por Bluetooth.")
         if (connected.isNotEmpty() && connected.none { it.equals(name, true) }) return SkillResult.Done("No estás conectado a $name.")
+        // Sin pantallas: se le pide directo al equipo que se desconecte (como el «desconectar» de Ajustes).
+        if (profileCall(name, "disconnect") && waitUntil(5_000) { isConnectedTo(name) == false }) {
+            return SkillResult.Done("Desconectado de $name. El Bluetooth sigue prendido.")
+        }
         if (!com.sara.assistant.apps.SaraAccessibilityService.isEnabled(context)) {
             return SkillResult.NeedsPermission(PermissionKind.ACCESSIBILITY, "Para desconectarme sola necesito Accesibilidad. Te dejé el botón.")
         }
@@ -823,8 +827,11 @@ class DeviceSkill(
      * Conexión directa (como el «conectar» de Ajustes) por los perfiles de audio y manos libres. Es
      * una función oculta de Android: si el teléfono no la permite, devuelve false y no pasa nada.
      */
+    private suspend fun connectDirect(name: String): Boolean = profileCall(name, "connect")
+
+    /** «connect» / «disconnect» directo en los perfiles de audio y manos libres (función oculta de Android). */
     @Suppress("MissingPermission")
-    private suspend fun connectDirect(name: String): Boolean {
+    private suspend fun profileCall(name: String, method: String): Boolean {
         if (!btPermission()) return false
         val adapter = btAdapter ?: return false
         val device = runCatching { adapter.bondedDevices }.getOrNull().orEmpty().firstOrNull { d ->
@@ -845,7 +852,7 @@ class DeviceSkill(
                 }
             } ?: continue
             runCatching {
-                val m = proxy.javaClass.getMethod("connect", android.bluetooth.BluetoothDevice::class.java)
+                val m = proxy.javaClass.getMethod(method, android.bluetooth.BluetoothDevice::class.java)
                 if (m.invoke(proxy, device) == true) asked = true
             }
             runCatching { adapter.closeProfileProxy(profile, proxy) }

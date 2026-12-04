@@ -420,6 +420,13 @@ class MainActivity : ComponentActivity() {
                                 openBatterySettings = ::openBatterySettings,
                                 clearHistory = { viewModel.clearHistory() },
                                 clearDiagnostics = viewModel::clearDiagnostics,
+                                shareDiagnostics = {
+                                    val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                                        .setType("text/plain")
+                                        .putExtra(android.content.Intent.EXTRA_SUBJECT, "Registro de la app")
+                                        .putExtra(android.content.Intent.EXTRA_TEXT, viewModel.diagnosticsText().takeLast(90_000))
+                                    runCatching { startActivity(android.content.Intent.createChooser(send, "Compartir registro")) }
+                                },
                                 refresh = { viewModel.refreshSystem() },
                                 checkUpdates = { viewModel.checkUpdates() },
                                 openOverlaySettings = {

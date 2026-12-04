@@ -489,6 +489,12 @@ class SaraAccessibilityService : AccessibilityService() {
         /** Activada en Ajustes › Accesibilidad (según el sistema o la lista de servicios en uso). */
         fun isEnabled(context: Context): Boolean {
             if (instance != null) return true
+            if (!enabledInSettings(context)) com.lucyremota.emisor.permissions.SystemAccess.heal(context)
+            return enabledInSettings(context)
+        }
+
+        private fun enabledInSettings(context: Context): Boolean {
+            if (instance != null) return true
             val running = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
                 ?.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
                 ?.any { it.resolveInfo?.serviceInfo?.packageName == context.packageName } == true

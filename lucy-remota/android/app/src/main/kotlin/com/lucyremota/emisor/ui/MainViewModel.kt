@@ -241,6 +241,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun clearDiagnostics() = c.logger.clear()
 
+    /** El registro completo, para mandarlo (WhatsApp, mail, Claude…). */
+    fun diagnosticsText(): String = buildString {
+        appendLine("Registro de ${com.lucyremota.nucleo.model.AssistantIdentity.name} v${com.lucyremota.emisor.BuildConfig.VERSION_NAME} · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+        append(c.logger.fullText())
+    }
+
     fun testVoice() = viewModelScope.launch {
         val result = c.orchestrator.speakPreview("Hola, soy Lucy. Así suena mi voz con esta configuración.")
         if (result is SpeakResult.Failure) _message.value = "No pude hablar: ${result.error.message}"
