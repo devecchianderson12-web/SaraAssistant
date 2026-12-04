@@ -26,7 +26,7 @@ class GeminiAssistant(
     private val memory: MemoryStore,
     private val logger: SaraLogger,
     private val support: PlannerSupport? = null,
-) : ConversationalAssistant, com.lucyremota.nucleo.execution.Planner, VisionAssistant {
+) : ConversationalAssistant, com.lucyremota.nucleo.execution.Planner, VisionAssistant, Translator {
     private val history = mutableListOf<JSONObject>()
     private var lastTurnAt = 0L
     /** Modelo que respondió bien la última vez (si el alias deja de existir, se elige otro de la lista). */
@@ -174,6 +174,16 @@ class GeminiAssistant(
             logger.w(TAG, "Sin conexión con Google", e)
             "No tengo conexión."
         }
+    }
+
+    /** Traducción de una frase hablada (modo intérprete): sólo el texto traducido. */
+    override suspend fun translate(text: String, language: String): String? = withContext(Dispatchers.IO) {
+        val key = apiKey()?.takeIf { it.isNotBlank() } ?: return@withContext null
+        val prompt = "Traducí al $language esta frase dicha en voz alta, de forma natural y coloquial. Respondé sólo con la traducción, sin comillas ni explicaciones:\n$text"
+        runCatching {
+            val response = generateWithFallback(key, JSONArray().put(userTurn(prompt)), searchWanted = false)
+            response.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts").texts().trim().trim('"', '«', '»')
+        }.onFailure { logger.w(TAG, "No pude traducir", it) }.getOrNull()?.ifBlank { null }
     }
 
     /** Mira una imagen (pantalla de la PC, cámara) y contesta [question] en pocas palabras. */

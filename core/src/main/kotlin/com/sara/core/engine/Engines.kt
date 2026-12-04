@@ -141,4 +141,6 @@ interface EngineProvider {
     fun offlineRecognizer(): SpeechRecognitionEngine?
     fun onlineVoice(): VoiceEngine?
     fun offlineVoice(): VoiceEngine?
+    /** Voz que habla otros idiomas (inglés, portugués…) para el modo intérprete. */
+    fun foreignVoice(): VoiceEngine? = null
 }

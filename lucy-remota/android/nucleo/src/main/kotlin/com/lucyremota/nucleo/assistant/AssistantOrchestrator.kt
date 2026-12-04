@@ -552,13 +552,18 @@ class AssistantOrchestrator(
         }
         var result = withTimeoutOrNull(EXECUTION_TIMEOUT_MS) { executor.execute(intent) }
             ?: ExecutionResult(false, responses.tookTooLong(), ErrorKind.EXECUTION_FAILED)
-        // Preguntas de seguimiento: «¿Qué le digo?» y «¿Le mando a Mi Amor: …?».
-        repeat(MAX_FOLLOW_UPS) {
+        // Preguntas de seguimiento: «¿Qué le digo?» y «¿Le mando a Mi Amor: …?». El modo intérprete
+        // sigue mientras le hables (las vueltas «sin fin» no cuentan, con un tope por seguridad).
+        var counted = 0
+        var total = 0
+        while (counted < MAX_FOLLOW_UPS && total < MAX_ENDLESS_TURNS) {
             val followUp = result.followUp
             val confirmation = result.confirmation
+            total++
+            if (followUp?.endless != true) counted++
             result = when {
                 followUp != null -> {
-                    val reply = ask(followUp.question, intent, cfg)
+                    val reply = ask(followUp.question, intent, cfg, followUp.language)
                     if (reply.isNullOrBlank()) ExecutionResult(false, responses.didNotHear(), ErrorKind.NO_SPEECH)
                     else {
                         machine.moveTo(AssistantState.Executing(intent))
@@ -584,9 +589,11 @@ class AssistantOrchestrator(
     }
 
     /** Sara pregunta algo y escucha la respuesta (null si no escuchó nada). */
-    private suspend fun ask(question: String, intent: CommandIntent, cfg: AssistantConfig): String? {
-        _events.emit(AssistantEvent.Responded(question, true, intent))
-        speak(question, cfg)
+    private suspend fun ask(question: String, intent: CommandIntent, cfg: AssistantConfig, language: String? = null): String? {
+        if (question.isNotBlank()) {
+            _events.emit(AssistantEvent.Responded(question, true, intent))
+            speak(question, cfg, language = language)
+        }
         machine.moveTo(AssistantState.Listening())
         val answer = listen(cfg) as? RecognitionResult.Success ?: return null
         val reply = answer.text.trim()
@@ -644,10 +651,13 @@ class AssistantOrchestrator(
         }
     }
 
-    private suspend fun speak(text: String, cfg: AssistantConfig, showErrors: Boolean = true, cacheable: Boolean = false) {
+    private suspend fun speak(text: String, cfg: AssistantConfig, showErrors: Boolean = true, cacheable: Boolean = false, language: String? = null) {
         machine.moveTo(AssistantState.Speaking(text))
+        // Otro idioma (modo intérprete): la voz del sistema en ese idioma; si no hay, la de siempre.
+        val foreign = language?.takeIf { !it.startsWith("es") }?.let { engines.foreignVoice() }
         val say: suspend () -> SpeakResult = {
-            voiceRouter.speak(
+            foreign?.speak(text, cfg.offlineVoice.copy(voiceId = null, languageTag = language!!, cacheable = false))?.takeIf { it !is SpeakResult.Failure }
+                ?: voiceRouter.speak(
                 cfg.voiceMode, engines.onlineVoice(), engines.offlineVoice(), text,
                 cfg.onlineVoice.copy(cacheable = cacheable), cfg.offlineVoice.copy(cacheable = cacheable),
             )
@@ -717,6 +727,7 @@ class AssistantOrchestrator(
         /** Silencio mínimo antes de mirar si la orden está completa. */
         const val QUICK_MIN_STABLE_MS = 300L
         const val MAX_FOLLOW_UPS = 3
+        const val MAX_ENDLESS_TURNS = 200
         const val BARGE_IN_MIN_CHARS = 40
         const val BARGE_IN_DELAY_MS = 700L
         const val MAX_CONVERSATION_TURNS = 6

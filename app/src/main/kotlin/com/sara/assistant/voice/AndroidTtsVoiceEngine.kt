@@ -194,6 +194,14 @@ class AndroidTtsVoiceEngine(
         .filter { it.isNetworkConnectionRequired == networkVoices }
 
     private fun chooseVoice(tts: TextToSpeech, params: VoiceParams): Voice? {
+        val preferredLocale = Locale.forLanguageTag(params.languageTag)
+        // Otro idioma (modo intérprete): la mejor voz instalada de ese idioma, local primero.
+        if (preferredLocale.language != "es") {
+            return runCatching { tts.voices.orEmpty() }.getOrDefault(emptySet())
+                .filter { it.locale.language == preferredLocale.language && !it.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) }
+                .sortedWith(compareBy({ if (it.locale.country.equals(preferredLocale.country, true)) 0 else 1 }, { it.isNetworkConnectionRequired }, { -it.quality }))
+                .firstOrNull()
+        }
         val voices = spanishVoices(tts)
         params.voiceId?.let { wanted -> voices.firstOrNull { it.name == wanted }?.let { return it } }
         val preferred = Locale.forLanguageTag(params.languageTag)

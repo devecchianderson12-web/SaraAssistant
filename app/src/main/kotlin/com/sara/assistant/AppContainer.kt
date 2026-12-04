@@ -137,6 +137,7 @@ class AppContainer(private val app: Application) {
                 com.sara.assistant.skills.TranslatorSkill(ai),
                 com.sara.assistant.skills.SmartHomeSkill(app, activityStarter),
                 com.sara.assistant.proactive.BriefingSkill { proactive },
+                com.sara.assistant.camera.CameraSkill(app, activityStarter) { gemini },
                 com.sara.assistant.skills.DiagnosticsSkill(
                     missing = { com.sara.assistant.permissions.PermissionCenter.missing(app).filter { it in com.sara.assistant.permissions.PermissionCenter.ESSENTIAL } },
                     describe = { com.sara.assistant.permissions.PermissionCenter.info(it).title.lowercase() },
@@ -169,7 +170,7 @@ class AppContainer(private val app: Application) {
         DefaultCommandExecutor(
             mediaControl, AndroidVolumeControl(app), hasMediaSessionAccess = mediaControl::hasNotificationAccess, apps = appLauncher,
             messenger = messenger, confirmMessages = { settings.settings.value.confirmMessages },
-            memory = memory, assistant = com.sara.core.ai.FastKnowledgeAssistant(ai, com.sara.core.ai.Wikipedia(logger)), skills = skills, planner = ai,
+            memory = memory, assistant = com.sara.core.ai.FastKnowledgeAssistant(ai, com.sara.core.ai.Wikipedia(logger)), skills = skills, planner = ai, translator = gemini,
         )
     }
 
@@ -237,6 +238,8 @@ class AppContainer(private val app: Application) {
         }
 
         override fun offlineVoice(): VoiceEngine = if (s.usePiper) piperVoice else offlineTts
+
+        override fun foreignVoice(): VoiceEngine = offlineTts
     }
 
     val orchestrator = AssistantOrchestrator(

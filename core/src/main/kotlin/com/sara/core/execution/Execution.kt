@@ -175,6 +175,10 @@ data class ExecutionResult(
 
 class FollowUp(
     val question: String,
+    /** Idioma en que se dice [question] (modo intérprete: «en-US»); null = el de siempre. */
+    val language: String? = null,
+    /** Sigue sin límite de vueltas (modo intérprete) hasta que el usuario lo corta. */
+    val endless: Boolean = false,
     val onAnswer: suspend (String) -> ExecutionResult,
 )
 
@@ -240,6 +244,8 @@ class DefaultCommandExecutor(
     private val assistant: ConversationalAssistant? = null,
     private val skills: com.sara.core.skills.SkillRegistry? = null,
     private val planner: Planner? = null,
+    /** Traductor para el modo intérprete. */
+    private val translator: com.sara.core.ai.Translator? = null,
 ) : CommandExecutor {
 
     override suspend fun execute(intent: CommandIntent): ExecutionResult = when (intent) {
@@ -314,6 +320,7 @@ class DefaultCommandExecutor(
 
     /** Acción de una habilidad; las sensibles (mensajes, llamadas, borrar) piden confirmación antes. */
     private suspend fun runSkill(intent: CommandIntent.Skill): ExecutionResult {
+        if (intent.skill == com.sara.core.ai.Interpreter.SKILL) return com.sara.core.ai.Interpreter.start(translator, intent.args["idioma"])
         val registry = skills ?: return ExecutionResult(false, responses.cannotDoThat(), ErrorKind.EXECUTION_FAILED)
         val action = registry.find(intent.skill, intent.action)
             ?: return ExecutionResult(false, responses.cannotDoThat(), ErrorKind.EXECUTION_FAILED)

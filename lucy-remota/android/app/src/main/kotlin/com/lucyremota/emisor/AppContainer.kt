@@ -137,6 +137,7 @@ class AppContainer(private val app: Application) {
                 com.lucyremota.emisor.skills.TranslatorSkill(ai),
                 com.lucyremota.emisor.skills.SmartHomeSkill(app, activityStarter),
                 com.lucyremota.emisor.proactive.BriefingSkill { proactive },
+                com.lucyremota.emisor.camera.CameraSkill(app, activityStarter) { gemini },
                 com.lucyremota.emisor.skills.DiagnosticsSkill(
                     missing = { com.lucyremota.emisor.permissions.PermissionCenter.missing(app).filter { it in com.lucyremota.emisor.permissions.PermissionCenter.ESSENTIAL } },
                     describe = { com.lucyremota.emisor.permissions.PermissionCenter.info(it).title.lowercase() },
@@ -217,7 +218,7 @@ class AppContainer(private val app: Application) {
         DefaultCommandExecutor(
             mediaControl, AndroidVolumeControl(app), hasMediaSessionAccess = mediaControl::hasNotificationAccess, apps = appLauncher,
             messenger = messenger, confirmMessages = { settings.settings.value.confirmMessages },
-            memory = memory, assistant = com.lucyremota.nucleo.ai.FastKnowledgeAssistant(ai, com.lucyremota.nucleo.ai.Wikipedia(logger)), skills = skills, planner = ai,
+            memory = memory, assistant = com.lucyremota.nucleo.ai.FastKnowledgeAssistant(ai, com.lucyremota.nucleo.ai.Wikipedia(logger)), skills = skills, planner = ai, translator = gemini,
         )
     }
 
@@ -285,6 +286,8 @@ class AppContainer(private val app: Application) {
         }
 
         override fun offlineVoice(): VoiceEngine = if (s.usePiper) piperVoice else offlineTts
+
+        override fun foreignVoice(): VoiceEngine = offlineTts
     }
 
     val orchestrator = AssistantOrchestrator(

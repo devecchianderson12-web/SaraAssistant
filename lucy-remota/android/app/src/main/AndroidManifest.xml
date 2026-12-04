@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- «¿Qué estoy viendo?»: una foto que mira la IA y no se guarda. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -144,6 +147,14 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:taskAffinity="com.lucyremota.emisor.unlock"
+            android:theme="@style/Theme.Sara.Sphere" />
+
+        <activity
+            android:name=".camera.CameraLookActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="com.lucyremota.emisor.camara"
             android:theme="@style/Theme.Sara.Sphere" />
 
         <service

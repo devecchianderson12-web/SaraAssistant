@@ -34,6 +34,19 @@ object SkillParser {
             has("resumen del dia", "resumen de hoy", "como viene el dia", "como viene mi dia")
         ) return skill("resumen", "dia")
 
+        // ---------------------------------------------------------- Modo intérprete y cámara (fase 6)
+        val body = n.replace(Regex("^(ey |hey |oye )?(sara|lucy) "), "")
+        val langs = com.lucyremota.nucleo.ai.Interpreter.LANGUAGES.keys.joinToString("|")
+        Regex("^(?:(?:activa|pone|poneme|inicia|arranca|entra en|empeza|abri)(?: el| en)? )?(?:modo )?(?:interprete|traductor|traduccion)(?: simultanea| simultaneo)?(?: (?:al|en|a|de) ($langs))?$").find(body)?.let {
+            return skill(com.lucyremota.nucleo.ai.Interpreter.SKILL, "iniciar", "idioma" to it.groupValues[1].ifBlank { "ingles" })
+        }
+        Regex("^(?:traducime|traduci|traducilo|deci|decilo|hablale|hablale|interpreta) (?:todo |lo que (?:digo|diga|hablo) )?(?:al|en) ($langs)$").find(body)?.let {
+            return skill(com.lucyremota.nucleo.ai.Interpreter.SKILL, "iniciar", "idioma" to it.groupValues[1])
+        }
+        if (Regex("^(que (estoy viendo|tengo (aca )?(adelante|enfrente|en la mano)|ves|es esto|es eso|dice (esto|aca|este cartel|esta etiqueta|el cartel))|mira (esto|lo que tengo)|leeme (esto|lo que tengo|el cartel|la etiqueta)|describime (lo que ves|esto|lo que tengo adelante)|fijate (que es esto|esto))\\b").containsMatchIn(body) &&
+            !has("pantalla", "compu", "computadora", "pc", "monitor")
+        ) return skill("camara", "mirar", "pregunta" to text.trim())
+
         // ---------------------------------------------------------- Alarmas y temporizadores
         if (has("temporizador", "timer", "cuenta regresiva", "cronometro")) {
             val seconds = TimeParser.duration(text) ?: return skill("alarma", "ver_temporizadores")
