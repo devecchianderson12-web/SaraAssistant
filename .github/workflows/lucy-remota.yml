@@ -252,7 +252,7 @@ jobs:
   publicar:
     name: Publicar en el release SaraAssistant
     needs: [receptor, emisor, emisor-emulador]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:
       group: release-saraassistant
