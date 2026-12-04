@@ -55,6 +55,9 @@ class MusicUsageTracker(
         }
     }
 
+    /** Artista que más escucha, o null si todavía no aprendió. */
+    fun topArtist(): String? = runCatching { taste.top(System.currentTimeMillis(), 1).firstOrNull() }.getOrNull()
+
     /** App de música más usada (paquete), o null si todavía no aprendió. */
     fun favorite(isInstalled: (String) -> Boolean): String? {
         flushPlaying()

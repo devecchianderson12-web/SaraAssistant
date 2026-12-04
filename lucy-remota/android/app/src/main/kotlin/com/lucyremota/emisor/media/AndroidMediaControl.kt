@@ -102,17 +102,27 @@ class AndroidMediaControl(
         val playingApp = if (appName == null) {
             withContext(Dispatchers.Main) { activeControllers()?.firstOrNull { it.isPlaying() }?.packageName }
         } else null
-        val target = when {
+        var target = when {
             appName != null -> apps.find(appName) ?: return MediaActionResult.Failed("No encontré la app $appName.")
             playingApp != null -> apps.installedApps().firstOrNull { it.id == playingApp }
             else -> preferredMusicApp()
+        }
+        // La app de siempre no sabe buscar (p. ej. BitChord): para «poné X» se usa una que sí.
+        if (appName == null && query != null && target != null && !canSearch(target.id)) {
+            val other = searchCapableApp()
+            logger.d(TAG, "${target.label} no sabe buscar; uso ${other?.label ?: "la búsqueda general"}")
+            target = other
         }
         logger.d(TAG, "Buscar «$query» en ${target?.label ?: "cualquier app"}")
         val result = withContext(Dispatchers.Main) {
             val session = activeControllers()?.firstOrNull { target == null || it.packageName == target.id }
             if (session != null && query != null && session.supports(PlaybackState.ACTION_PLAY_FROM_SEARCH)) {
+                val before = session.metadata?.description?.title
                 session.transportControls.playFromSearch(query, Bundle())
-                return@withContext confirm(session, appName(session)) { it.isPlaying() }
+                val r = confirm(session, appName(session), tries = 24) { it.isPlaying() && it.metadata?.description?.title != before }
+                if (r is MediaActionResult.Done) return@withContext r
+                logger.d(TAG, "La sesión no puso «$query»; pruebo abriendo la búsqueda")
+                return@withContext null
             }
             if (session != null && query == null) {
                 session.transportControls.play()
@@ -122,22 +132,57 @@ class AndroidMediaControl(
         }
         if (result != null) return result
         val pm = context.packageManager
-        val candidates = buildList {
-            if (query != null) {
-                add(Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtra(SearchManager.QUERY, query)
-                    .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*"))
-                add(Intent(Intent.ACTION_SEARCH).putExtra(SearchManager.QUERY, query))
-            }
-        }.map { intent -> target?.let { intent.setPackage(it.id) } ?: intent }
-        val intent = candidates.firstOrNull { it.resolveActivity(pm) != null }
+        val searchIntent = if (query != null) {
+            listOf(
+                Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtra(SearchManager.QUERY, query)
+                    .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*"),
+                Intent(Intent.ACTION_SEARCH).putExtra(SearchManager.QUERY, query),
+            ).map { intent -> target?.let { intent.setPackage(it.id) } ?: intent }
+                .firstOrNull { it.resolveActivity(pm) != null }
+        } else null
+        val intent = searchIntent
             ?: target?.let { pm.getLaunchIntentForPackage(it.id) }
             ?: return MediaActionResult.NoMediaApp
         val label = target?.label ?: appName
         return when (withContext(Dispatchers.Main) { starter.start(intent, label ?: "la música") }) {
-            is StartOutcome.Started -> MediaActionResult.Done(label)
+            is StartOutcome.Started -> waitForMusic(label, pressPlay = searchIntent == null || intent.action == Intent.ACTION_SEARCH)
             StartOutcome.NeedsTap -> MediaActionResult.NeedsTap(label)
             is StartOutcome.Failed -> MediaActionResult.Failed("No pude abrir ${label ?: "la app de música"}.")
         }
+    }
+
+    /** ¿La app puede poner algo buscado? (sesión que acepta búsquedas o la búsqueda de Android). */
+    private suspend fun canSearch(pkg: String): Boolean {
+        val session = withContext(Dispatchers.Main) { activeControllers()?.firstOrNull { it.packageName == pkg } }
+        val state = session?.playbackState
+        if (state != null && state.actions and PlaybackState.ACTION_PLAY_FROM_SEARCH != 0L) return true
+        val intent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).setPackage(pkg)
+        return intent.resolveActivity(context.packageManager) != null
+    }
+
+    /** Primera app de música conocida instalada que sabe buscar y poner sola. */
+    private suspend fun searchCapableApp(): InstalledApp? {
+        val installed = apps.installedApps().associateBy { it.id }
+        return MusicUsage.KNOWN_MUSIC_APPS.mapNotNull { installed[it] }.firstOrNull { canSearch(it.id) }
+    }
+
+    /**
+     * Después de abrir la app: espera a que suene. Si sólo se abrió (sin búsqueda), le da «play».
+     * Devuelve «no confirmado» si no sonó nada, para no decir «listo» en falso.
+     */
+    private suspend fun waitForMusic(label: String?, pressPlay: Boolean): MediaActionResult {
+        repeat(40) { i ->
+            delay(200)
+            withContext(Dispatchers.Main) { activeControllers()?.firstOrNull { it.isPlaying() } }?.let { return MediaActionResult.Done(appName(it) ?: label) }
+            if (pressPlay && i == 15) {
+                withContext(Dispatchers.Main) {
+                    activeControllers()?.firstOrNull()?.transportControls?.play() ?: dispatchKey(KeyEvent.KEYCODE_MEDIA_PLAY)
+                }
+            }
+        }
+        if (audioManager.isMusicActive) return MediaActionResult.Done(label)
+        logger.d(TAG, "Abrí ${label ?: "la app"} pero no empezó a sonar")
+        return MediaActionResult.NotConfirmed(label)
     }
 
     private suspend fun performOnSessions(action: MediaAction): MediaActionResult = withContext(Dispatchers.Main) {
@@ -252,10 +297,17 @@ class AndroidMediaControl(
                 .takeIf { it.resolveActivity(pm) != null }
                 ?: pm.getLaunchIntentForPackage(preferred.id)
             if (intent != null) {
-                return when (starter.start(intent, preferred.label)) {
-                    is StartOutcome.Started -> MediaActionResult.Done(preferred.label)
-                    StartOutcome.NeedsTap -> MediaActionResult.NeedsTap(preferred.label)
-                    is StartOutcome.Failed -> MediaActionResult.Failed("No pude abrir ${preferred.label}.")
+                when (starter.start(intent, preferred.label)) {
+                    is StartOutcome.Started -> {
+                        val r = waitForMusic(preferred.label, pressPlay = true)
+                        if (r is MediaActionResult.Done) return r
+                        // La app se abrió pero no puso nada: buscar lo que más escucha en una que sepa.
+                        val artist = usage.topArtist()
+                        logger.d(TAG, "${preferred.label} no arrancó; busco «${artist ?: "música"}» en otra app")
+                        return playSearch(artist ?: "música", null)
+                    }
+                    StartOutcome.NeedsTap -> return MediaActionResult.NeedsTap(preferred.label)
+                    is StartOutcome.Failed -> return MediaActionResult.Failed("No pude abrir ${preferred.label}.")
                 }
             }
         }
@@ -296,8 +348,8 @@ class AndroidMediaControl(
         return starter.start(intent, "la música") is StartOutcome.Started
     }
 
-    private suspend fun confirm(controller: MediaController, app: String?, condition: (MediaController) -> Boolean): MediaActionResult {
-        repeat(12) {
+    private suspend fun confirm(controller: MediaController, app: String?, tries: Int = 12, condition: (MediaController) -> Boolean): MediaActionResult {
+        repeat(tries) {
             delay(125)
             if (condition(controller)) return MediaActionResult.Done(app)
         }

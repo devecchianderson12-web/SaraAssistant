@@ -302,12 +302,31 @@ class SaraAccessibilityService : AccessibilityService() {
         if (!(gear?.let { tap(it) } ?: tap(row ?: label))) return@withContext false
         repeat(8) {
             delay(400)
-            activeNodes().firstOrNull { n -> n.isVisibleToUser && n.labels().any { DISCONNECT.matches(it) } }?.let { button ->
+            // Xiaomi muestra directamente «¿Desconectar dispositivo?» con «Aceptar».
+            val visible = activeNodes().filter { it.isVisibleToUser }
+            if (visible.any { n -> n.labels().any { it.contains("?") && (it.contains("desconect") || it.contains("disconnect")) } }) {
+                visible.firstOrNull { n -> n.labels().any { CONFIRM.matches(it) } }?.let { ok ->
+                    val tapped = tap(ok.clickableSelfOrParent() ?: ok)
+                    log("Desconectar: confirmé «${ok.labels().firstOrNull()}» ($tapped)")
+                    if (tapped) return@withContext true
+                }
+            }
+            visible.firstOrNull { n -> n.labels().any { DISCONNECT.matches(it) } }?.let { button ->
                 val target = button.clickableSelfOrParent() ?: button
                 if (tap(target)) {
-                    delay(500)
-                    // Algunos teléfonos preguntan «¿Desconectar?»: se confirma.
-                    activeNodes().firstOrNull { n -> n.isVisibleToUser && n.isClickable && n.labels().any { CONFIRM.matches(it) } }?.let { tap(it) }
+                    // Algunos teléfonos (Xiaomi) preguntan «¿Desconectar dispositivo?»: se toca «Aceptar».
+                    repeat(8) {
+                        delay(350)
+                        val nodes = activeNodes().filter { it.isVisibleToUser }
+                        val asking = nodes.any { n -> n.labels().any { it.contains("?") } }
+                        val ok = nodes.firstOrNull { n -> n.labels().any { CONFIRM.matches(it) } }
+                            ?: if (asking) nodes.lastOrNull { n -> n.labels().any { DISCONNECT.matches(it) } } else null
+                        if (ok != null) {
+                            val tapped = tap(ok.clickableSelfOrParent() ?: ok)
+                            log("Desconectar: confirmé «${ok.labels().firstOrNull()}» ($tapped)")
+                            return@withContext true
+                        }
+                    }
                     return@withContext true
                 }
             }
@@ -518,7 +537,7 @@ class SaraAccessibilityService : AccessibilityService() {
 
         private val GEAR = Regex("config|ajust|detalle|setting|info|preferen")
         private val DISCONNECT = Regex("^(desconectar|disconnect|desvincular la conexion|desconectar dispositivo)$")
-        private val CONFIRM = Regex("^(aceptar|ok|desconectar|disconnect|si|sí)$")
+        private val CONFIRM = Regex("^(aceptar|ok|okay|confirmar|si|sí|yes)$")
         private val SEE_ALL = Regex("^(ver todo|ver todos|mostrar todo|see all|show all|dispositivos (conectados|vinculados) (previamente|anteriormente)|previously connected devices|dispositivos guardados|saved devices)$")
         private val ALLOW = Regex("^(permitir|activar|allow|turn on|sí|si|aceptar|ok)$")
         private val PROMPT_TEXT = Regex("(?i)(quiere activar|quiere usar|wants to turn on|activar (la conexión )?bluetooth|activar el bluetooth)")

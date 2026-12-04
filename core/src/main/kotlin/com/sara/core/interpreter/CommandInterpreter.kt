@@ -302,8 +302,8 @@ class RuleBasedCommandInterpreter : CommandInterpreter {
             app = it.groupValues[1]
             rest = rest.substring(0, it.range.first).trim()
         }
-        rest = rest.replace(PLAY_PREFIX, "").trim()
-        repeat(3) { rest = rest.replace(PLAY_FILLER, "").trim() }
+        // «ponele poner música poner algo de bachi» -> «bachi»: saca verbos y relleno repetidos.
+        repeat(6) { rest = rest.replace(PLAY_PREFIX, "").trim().replace(PLAY_FILLER, "").trim() }
         if (rest in MUSIC_APPS && app == null) return null to rest
         if (rest.isEmpty() || rest in GENERIC_MUSIC || rest.split(' ').first() in QUERY_STOPWORDS) return null to app
         return rest to app
@@ -358,15 +358,16 @@ class RuleBasedCommandInterpreter : CommandInterpreter {
         val MUSIC_APP_SUFFIX = Regex(" (?:en|por|con|desde) (?:la app |la aplicacion |el )?(${MUSIC_APPS.joinToString("|")})$")
         val SEARCH_VERB = Regex("pon|pone|poneme|ponme|poner|reproduc[a-z]*|busc[a-z]*|toca|tocame|escuch[a-z]*|tirame|mandame")
         val PLAY_PREFIX = Regex(
-            "^(?:(?:quiero|quisiera|me gustaria|tengo ganas de|podes|podrias) )?" +
-                "(?:pon|pone|poneme|ponme|poner|reproduci|reproducime|reproduce|reproducir|busca|buscame|buscar|toca|tocame|" +
+            "^(?:(?:quiero|quisiera|me gustaria|tengo ganas de|podes|podrias|puedes|puede|por favor|dale|che) )?" +
+                "(?:pon|pone|ponele|ponelo|ponela|poneme|ponme|poner|pongas|reproduci|reproducime|reproduce|reproducir|busca|buscame|buscar|toca|tocame|" +
                 "tirame|tira|mandame|manda|larga|meteme|mete|escuchar|escucha)\\b",
         )
         val PLAY_FILLER = Regex(
-            "^(?:la cancion de|una cancion de|un tema de|canciones de|temas de|musica de|algo de|la musica|la cancion|el tema|" +
-                "el album|el disco|la playlist|la lista|musica|algo|una cancion|un tema|canciones|temas|un poco de|de|la|el)\\b",
+            "^(?:alguna musica de|alguna cancion de|algun tema de|algunas canciones de|algunos temas de|una musica de|unas canciones de|" +
+                "unos temas de|la cancion de|una cancion de|un tema de|canciones de|temas de|musica de|algo de|la musica|la cancion|el tema|" +
+                "el album|el disco|la playlist|la lista|alguna musica|alguna cancion|algun tema|una musica|musica|algo|una cancion|un tema|canciones|temas|un poco de|de|la|el)\\b",
         )
-        val GENERIC_MUSIC = setOf("", "musica", "algo", "algo lindo", "cualquier cosa", "lo que sea", "algo para escuchar", "otra", "otra cosa")
+        val GENERIC_MUSIC = setOf("", "musica", "algo", "algo lindo", "cualquier cosa", "lo que sea", "algo para escuchar", "otra", "otra cosa", "alguna", "algun", "una", "un", "buena", "linda")
         val CLOSE_VERB = Regex("cerr[a-z]*|cierr[a-z]*|limpi[a-z]*|mat[a-z]*|elimin[a-z]*|borr[a-z]*|quit[a-z]*|sac[a-z]*")
         val APPS_NOUN = Regex("apps?|aplicaciones|aplicacion|aplicaciones|ventanas|recientes|pestanas|programas")
         val OPEN_APP = Regex("^(?:abri|abre|abrime|abrir|abrila|abrilo|ejecuta|ejecutame|lanza|entra a|entra en|anda a|abri la app|abri la aplicacion)\\s+(.+)$")

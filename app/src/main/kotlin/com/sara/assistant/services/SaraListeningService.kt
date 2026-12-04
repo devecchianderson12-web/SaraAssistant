@@ -127,9 +127,20 @@ class SaraListeningService : LifecycleService() {
             runCatching { getSystemService(android.app.ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() } }
         }
         lastBluetooth = bluetooth
+        if (bluetooth || c.appTaskAlive.value) pendingOff?.let { handler.removeCallbacks(it); pendingOff = null }
         if (!c.appTaskAlive.value && !bluetooth) {
             // Si está en plena orden o charla, se apaga al terminar.
             if (c.orchestrator.isInteractionActive) return
+            // El Bluetooth del auto «parpadea» al conectarse (cambia de perfil): sólo se apaga si
+            // sigue sin Bluetooth un rato (antes se apagaba a los 6 s de conectarse al auto).
+            if (!confirmedOff) {
+                if (pendingOff == null) {
+                    val check = Runnable { pendingOff = null; confirmedOff = true; evaluate(); confirmedOff = false }
+                    pendingOff = check
+                    handler.postDelayed(check, OFF_GRACE_MS)
+                }
+                return
+            }
             c.logger.d(TAG, "Sin la app abierta ni Bluetooth: Sara se apaga del todo")
             c.orchestrator.setWakeWordEnabled(false)
             runCatching { androidx.core.app.NotificationManagerCompat.from(this).cancelAll() }
@@ -221,6 +232,10 @@ class SaraListeningService : LifecycleService() {
     /** La app se sacó sola de Recientes (al conectarse al Bluetooth): no es un cierre. */
     @Volatile private var autoRemoved = false
 
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var pendingOff: Runnable? = null
+    private var confirmedOff = false
+
     private var observing = false
 
     private fun enterForeground(): Boolean {
@@ -304,6 +319,7 @@ class SaraListeningService : LifecycleService() {
     }
 
     override fun onDestroy() {
+        pendingOff?.let { handler.removeCallbacks(it) }
         runCatching { container.proactive.stop() }
         if (receiverRegistered) runCatching { unregisterReceiver(conditionsReceiver) }
         runCatching { getSystemService(android.media.AudioManager::class.java).unregisterAudioDeviceCallback(audioDevices) }
@@ -314,6 +330,7 @@ class SaraListeningService : LifecycleService() {
 
     companion object {
         private const val TAG = "ListeningService"
+        private const val OFF_GRACE_MS = 45_000L
         const val ACTION_START = "com.sara.assistant.START"
         const val ACTION_START_FROM_NOTIFICATION = "com.sara.assistant.START_FROM_NOTIFICATION"
         const val ACTION_STOP = "com.sara.assistant.STOP"
