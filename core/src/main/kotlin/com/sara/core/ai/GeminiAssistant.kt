@@ -26,7 +26,7 @@ class GeminiAssistant(
     private val memory: MemoryStore,
     private val logger: SaraLogger,
     private val support: PlannerSupport? = null,
-) : ConversationalAssistant, com.sara.core.execution.Planner {
+) : ConversationalAssistant, com.sara.core.execution.Planner, VisionAssistant {
     private val history = mutableListOf<JSONObject>()
     private var lastTurnAt = 0L
     /** Modelo que respondió bien la última vez (si el alias deja de existir, se elige otro de la lista). */
@@ -172,6 +172,27 @@ class GeminiAssistant(
         } catch (e: IOException) {
             reset()
             logger.w(TAG, "Sin conexión con Google", e)
+            "No tengo conexión."
+        }
+    }
+
+    /** Mira una imagen (pantalla de la PC, cámara) y contesta [question] en pocas palabras. */
+    override suspend fun see(image: ByteArray, mime: String, question: String): String = withContext(Dispatchers.IO) {
+        val key = apiKey()?.takeIf { it.isNotBlank() } ?: return@withContext "Para ver imágenes activá la IA en Ajustes."
+        val ask = question.trim().ifBlank { "¿Qué hay en esta imagen?" }
+        val parts = JSONArray()
+            .put(JSONObject().put("inline_data", JSONObject().put("mime_type", mime).put("data", java.util.Base64.getEncoder().encodeToString(image))))
+            .put(JSONObject().put("text", "$VISION_PROMPT\nPregunta: $ask"))
+        try {
+            val response = generateWithFallback(key, JSONArray().put(JSONObject().put("role", "user").put("parts", parts)), searchWanted = false)
+            val content = response.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")
+                ?: return@withContext blockedReply(response)
+            content.optJSONArray("parts").texts().trim().ifBlank { "No pude ver bien la imagen." }
+        } catch (e: ApiError) {
+            logger.w(TAG, "Gemini (imagen) ${e.code}: ${e.message}")
+            if (e.code == 429) "Llegué al límite gratis, probá en un rato." else "No pude mirar la imagen ahora."
+        } catch (e: IOException) {
+            logger.w(TAG, "Sin conexión con Google (imagen)", e)
             "No tengo conexión."
         }
     }
@@ -331,6 +352,9 @@ class GeminiAssistant(
         /** 429 (sin cuota para ese modelo o la búsqueda), 404 (modelo inexistente), 400 (herramienta no admitida). */
         val RETRYABLE = setOf(400, 404, 429)
         const val MAX_MODEL_TRIES = 4
+        /** Para imágenes: se lee en voz alta, así que nada de listas ni markdown. */
+        const val VISION_PROMPT = "Mirá la imagen y contestá la pregunta en 1 a 3 oraciones cortas, para leer en voz alta (sin listas, sin asteriscos, sin markdown). " +
+            "Si hay texto importante (un error, un mensaje, un título), decilo. Si es una pantalla de computadora, decí qué programa o página está abierta y qué se ve."
         val FALLBACK_MODELS = listOf("gemini-flash-lite-latest", "gemini-flash-latest")
         val SYSTEM_PROMPT: String get() = """
             Sos ${com.sara.core.model.AssistantIdentity.name}, una asistente de voz en ${com.sara.core.model.AssistantIdentity.platform}. Hablás en español rioplatense, con voseo. ${com.sara.core.model.AssistantIdentity.personalityPrompt}

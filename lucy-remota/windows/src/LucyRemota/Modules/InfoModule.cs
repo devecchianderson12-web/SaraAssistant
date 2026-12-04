@@ -16,16 +16,72 @@ sealed class InfoModule : ISkillModule
         new("GET_TIME", "info", "Dice la hora de la computadora.", Risk.Info),
         new("GET_SYSTEM_INFO", "info", "Batería, disco y memoria de la computadora.", Risk.Info),
         new("TAKE_SCREENSHOT", "capture", "Saca una captura de toda la pantalla (se guarda en Imágenes › Lucy Remota).", Risk.Change),
+        new("GET_SCREEN", "capture", "Manda al teléfono una imagen de la pantalla (para que Lucy te diga qué hay o la guarde).", Risk.Info),
+        new("NOTIFY", "info", "Muestra un aviso del teléfono en la computadora (por ejemplo, quién te llama).", Risk.Change,
+            M.P(("text", new(ParamType.String, Required: true, MaxLength: 200)), ("title", new(ParamType.String, MaxLength: 60)), ("pause_media", new(ParamType.Bool)))),
         new("WEB_SEARCH", "web", "Busca algo en Google en el navegador.", Risk.Change, M.P(("query", new(ParamType.String, Required: true, MaxLength: 200)))),
     ];
 
-    public Task<Outcome> ExecuteAsync(string intent, Params p, CancellationToken ct) => Task.Run(() => intent switch
+    public async Task<Outcome> ExecuteAsync(string intent, Params p, CancellationToken ct)
     {
-        "GET_TIME" => Time(),
-        "GET_SYSTEM_INFO" => SystemInfo(),
-        "TAKE_SCREENSHOT" => Screenshot(),
-        _ => Search(p.Str("query")!),
-    }, ct);
+        if (intent == "NOTIFY") return await Notify(p);
+        return await Task.Run(() => intent switch
+        {
+            "GET_TIME" => Time(),
+            "GET_SYSTEM_INFO" => SystemInfo(),
+            "TAKE_SCREENSHOT" => Screenshot(),
+            "GET_SCREEN" => Screen(),
+            _ => Search(p.Str("query")!),
+        }, ct);
+    }
+
+    /// <summary>Aviso en la bandeja; con pause_media, además pausa lo que suene (te están llamando).</summary>
+    static async Task<Outcome> Notify(Params p)
+    {
+        var paused = false;
+        if (p.Bool("pause_media") == true)
+        {
+            try
+            {
+                var manager = await Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+                var session = manager.GetCurrentSession();
+                if (session != null && session.GetPlaybackInfo().PlaybackStatus == Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+                    paused = await session.TryPauseAsync();
+            }
+            catch (Exception) { }
+        }
+        var shown = PcNotices.Show(p.Str("title") ?? "Lucy", p.Str("text")!);
+        return Outcome.Ok(shown ? "Avisé en la computadora." : "Listo.", new JsonObject { ["paused"] = paused });
+    }
+
+    /// <summary>
+    /// La pantalla en JPEG chico (cabe en un mensaje del enlace, máx. ~170 KB). No se guarda en la PC.
+    /// </summary>
+    static Outcome Screen()
+    {
+        var bounds = System.Windows.Forms.Screen.PrimaryScreen?.Bounds ?? System.Windows.Forms.SystemInformation.VirtualScreen;
+        using var full = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format24bppRgb);
+        using (var g = Graphics.FromImage(full)) g.CopyFromScreen(bounds.Left, bounds.Top, 0, 0, bounds.Size);
+        var jpeg = ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid);
+        foreach (var (width, quality) in new[] { (1600, 60L), (1280, 55L), (1024, 50L), (800, 45L), (640, 40L) })
+        {
+            var w = Math.Min(width, full.Width);
+            var h = (int)Math.Round(full.Height * (w / (double)full.Width));
+            using var small = new Bitmap(w, h, PixelFormat.Format24bppRgb);
+            using (var g = Graphics.FromImage(small))
+            {
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                g.DrawImage(full, 0, 0, w, h);
+            }
+            using var ms = new MemoryStream();
+            using var ep = new EncoderParameters(1);
+            ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, quality);
+            small.Save(ms, jpeg, ep);
+            if (ms.Length <= 170_000)
+                return Outcome.Ok("Te mando la pantalla.", new JsonObject { ["image"] = Convert.ToBase64String(ms.ToArray()), ["mime"] = "image/jpeg", ["width"] = w, ["height"] = h });
+        }
+        return Outcome.Fail("La pantalla no entró en un mensaje.", "too_big");
+    }
 
     static Outcome Time()
     {

@@ -52,6 +52,8 @@ class ProactiveCenter(
     private val playMusic: suspend () -> ExecutionResult = { ExecutionResult(false, "") },
     /** Hay una rutina «modo auto» guardada (entonces se hace esa). */
     private val hasCarRoutine: () -> Boolean = { false },
+    /** Entra una llamada (Lucy la avisa también en la computadora y pausa la música de ahí). */
+    private val onIncomingCall: (caller: String) -> Unit = {},
 ) {
     data class Options(
         val calls: Boolean, val messages: Boolean, val alerts: Boolean, val morning: Boolean, val enabled: Boolean,
@@ -131,6 +133,7 @@ class ProactiveCenter(
         if (lastSpoken[key] == caller) return
         lastSpoken[key] = caller
         val app = if (sbn.packageName.contains("whatsapp")) " por WhatsApp" else ""
+        runCatching { onIncomingCall(caller + app) }
         orchestrator.announce("Te llama $caller$app.", FollowUp("¿Atiendo?") { reply ->
             val r = TextNormalizer.normalize(reply)
             when {

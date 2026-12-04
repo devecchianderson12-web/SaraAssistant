@@ -30,7 +30,19 @@ class RemoteExecutor(
     private val phoneFallback: Boolean = false,
     /** Dónde se guarda el servicio de música preferido para la PC (se pregunta una sola vez). */
     private val prefs: com.lucyremota.nucleo.memory.MemoryStore? = null,
+    /** Qué hacer con la pantalla de la PC en el teléfono (mirarla con la IA o guardarla). */
+    private val screen: ScreenHandler? = null,
+    /** Qué suena en el teléfono (para pasar la música a la PC). */
+    private val phoneNowPlaying: suspend () -> com.lucyremota.nucleo.execution.NowPlayingInfo? = { null },
 ) : CommandExecutor {
+
+    /** La pantalla de la PC llegó al teléfono. */
+    interface ScreenHandler {
+        /** Respuesta para decir en voz alta (la IA mira la imagen). */
+        suspend fun describe(image: ByteArray, mime: String, question: String): String
+        /** La guarda en la galería; devuelve lo que se dice. */
+        suspend fun save(image: ByteArray, mime: String): String
+    }
 
     /** Una orden para Windows: intención + parámetros con su tipo. */
     data class Remote(val intent: String, val params: JSONObject = JSONObject())
@@ -69,6 +81,13 @@ class RemoteExecutor(
                     execute(intent)
                 }
             })
+        }
+        if (intent is CommandIntent.Skill && intent.skill == PcInterpreter.PC) {
+            when (intent.action) {
+                "GET_SCREEN" -> return screenToPhone(intent.args[PcInterpreter.QUESTION], save = intent.args[PcInterpreter.SAVE] != null)
+                PcInterpreter.HANDOFF_TO_PC -> return handoffToPc()
+                PcInterpreter.HANDOFF_TO_PHONE -> return handoffToPhone()
+            }
         }
         if (phoneFallback) {
             val forPc = intent is CommandIntent.Skill && intent.skill == PcInterpreter.PC
@@ -111,7 +130,7 @@ class RemoteExecutor(
         }
         is CommandIntent.OpenApp -> Remote("OPEN_APPLICATION", JSONObject().put("name", intent.name.take(80)))
         is CommandIntent.Skill -> when {
-            intent.skill == PcInterpreter.PC -> Remote(intent.action, JSONObject(intent.args as Map<*, *>))
+            intent.skill == PcInterpreter.PC -> Remote(intent.action, typed(intent.args))
             intent.skill == "dispositivo" && intent.action == "bloquear" -> Remote("LOCK_SESSION")
             intent.skill == "dispositivo" && intent.action in setOf("bateria", "info") -> Remote("GET_SYSTEM_INFO")
             intent.skill == "dispositivo" && intent.action == "brillo" -> {
@@ -126,6 +145,74 @@ class RemoteExecutor(
             else -> null
         }
         else -> null
+    }
+
+    /** Los parámetros del intérprete vienen como texto: los números y sí/no van con su tipo. */
+    private fun typed(args: Map<String, String>): JSONObject = JSONObject().apply {
+        args.forEach { (k, v) ->
+            when {
+                k == PcInterpreter.QUESTION || k == PcInterpreter.SAVE -> Unit
+                v.toIntOrNull() != null && k in NUMERIC -> put(k, v.toInt())
+                v == "true" || v == "false" -> put(k, v.toBoolean())
+                else -> put(k, v)
+            }
+        }
+    }
+
+    private fun connected() = link.state.value is com.lucyremota.protocolo.LinkState.Connected
+
+    /** Una orden que pide un dato: el estado final con su resultado. */
+    private suspend fun ask(intent: String, params: JSONObject = JSONObject()): CommandStatus {
+        val heard = lastHeard()
+        return link.send(intent, params, expiresMs = 15_000) { st ->
+            orders.upsert(SentOrder(st.commandId, System.currentTimeMillis(), heard, intent, st.status, st.message))
+        }
+    }
+
+    /** «¿Qué hay en mi pantalla?» / «mandame la pantalla»: la PC manda la imagen y el teléfono la mira o la guarda. */
+    private suspend fun screenToPhone(question: String?, save: Boolean): ExecutionResult {
+        val handler = screen ?: return ExecutionResult(false, "Eso todavía no lo hago.", ErrorKind.EXECUTION_FAILED)
+        if (link.catalog.value.isNotEmpty() && link.catalog.value.none { it.name == "GET_SCREEN" }) {
+            return ExecutionResult(false, "Para eso actualizá Lucy Remota en la computadora.", ErrorKind.EXECUTION_FAILED, informative = true)
+        }
+        val st = ask("GET_SCREEN")
+        if (st.status == CommandStatus.NOT_CONNECTED) return ExecutionResult(false, "No encuentro la computadora.", ErrorKind.NETWORK, informative = true)
+        val data = st.result?.optString("image").orEmpty()
+        if (st.status != CommandStatus.SUCCESS || data.isEmpty()) {
+            return ExecutionResult(false, st.message.ifBlank { "No pude ver la pantalla de la computadora." }, ErrorKind.EXECUTION_FAILED, informative = true)
+        }
+        val image = runCatching { java.util.Base64.getDecoder().decode(data) }.getOrNull()
+            ?: return ExecutionResult(false, "La imagen llegó rota.", ErrorKind.EXECUTION_FAILED, informative = true)
+        val mime = st.result?.optString("mime")?.ifBlank { null } ?: "image/jpeg"
+        return if (save) ExecutionResult(true, handler.save(image, mime), informative = true)
+        else ExecutionResult(true, handler.describe(image, mime, question ?: "¿Qué hay en la pantalla?"), informative = true)
+    }
+
+    /** «Pasá la música a la compu»: lo que suena en el teléfono sigue en la PC. */
+    private suspend fun handoffToPc(): ExecutionResult {
+        if (!connected()) return ExecutionResult(false, "No encuentro la computadora.", ErrorKind.NETWORK, informative = true)
+        val now = phoneNowPlaying()
+        val query = listOfNotNull(now?.title, now?.artist).filter { it.isNotBlank() }.joinToString(" ")
+        if (now == null || query.isBlank()) return execute(CommandIntent.PlayMusic())
+        local.execute(CommandIntent.Pause)
+        val r = send(Remote("MEDIA_PLAY", JSONObject().apply {
+            put("query", query.take(120))
+            prefs?.get(MusicServices.KEY)?.let { put("app", it) }
+        }), confirmed = false)
+        return if (r.success) ExecutionResult(true, "Listo, sigue en la computadora.") else r
+    }
+
+    /** «Pasá la música al celu»: lo que suena en la PC sigue en el teléfono. */
+    private suspend fun handoffToPhone(): ExecutionResult {
+        if (!connected()) return ExecutionResult(false, "No encuentro la computadora.", ErrorKind.NETWORK, informative = true)
+        val st = ask("MEDIA_NOW_PLAYING")
+        val title = st.result?.optString("title").orEmpty()
+        val artist = st.result?.optString("artist").orEmpty()
+        val query = listOf(title, artist).filter { it.isNotBlank() }.joinToString(" ")
+        if (query.isBlank()) return ExecutionResult(false, "No está sonando nada en la computadora.", ErrorKind.EXECUTION_FAILED, informative = true)
+        link.send("MEDIA_PAUSE", returnWhenReceived = true)
+        val r = local.execute(CommandIntent.PlayMusic(query = query))
+        return if (r.success) ExecutionResult(true, "Listo, sigue en el teléfono.") else r
     }
 
     private suspend fun send(remote: Remote, confirmed: Boolean): ExecutionResult {
@@ -166,6 +253,8 @@ class RemoteExecutor(
 
     companion object {
         /** Órdenes que piden un dato: su respuesta se dice entera. */
+        /** Parámetros numéricos de las órdenes de la PC. */
+        private val NUMERIC = setOf("minutes", "level", "delta")
         private val INFO_INTENTS = setOf("MEDIA_NOW_PLAYING", "GET_TIME", "GET_SYSTEM_INFO", "GET_VOLUME", "LIST_APPLICATIONS")
 
         /** Para el historial: «Volumen al 70 %» en vez de SET_VOLUME. */

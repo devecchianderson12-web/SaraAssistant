@@ -156,7 +156,24 @@ class AppContainer(private val app: Application) {
     }
     @Volatile private var lastHeard = ""
     /** Música, volumen y apps a la PC conectada; todo lo demás (y sin PC) en el teléfono, como Sara. */
-    private val remoteExecutor by lazy { com.lucyremota.remoto.RemoteExecutor(link, executor, orders, { lastHeard }, phoneFallback = true, prefs = memory) }
+    private val remoteExecutor by lazy {
+        com.lucyremota.remoto.RemoteExecutor(
+            link, executor, orders, { lastHeard }, phoneFallback = true, prefs = memory,
+            screen = com.lucyremota.emisor.pc.ScreenToPhone(app, gemini),
+            phoneNowPlaying = { mediaControl.nowPlaying() },
+        )
+    }
+
+    /** Te llaman al teléfono: aviso en la computadora conectada (y pausa lo que suene ahí). */
+    private fun callOnPc(caller: String) {
+        if (link.state.value !is com.lucyremota.protocolo.LinkState.Connected) return
+        if (link.catalog.value.none { it.name == "NOTIFY" }) return
+        scope.launch {
+            runCatching {
+                link.send("NOTIFY", org.json.JSONObject().put("title", "Lucy").put("text", "Te llama $caller").put("pause_media", true), returnWhenReceived = true)
+            }
+        }
+    }
     @Volatile private var linkStarted = false
 
     /** Abre la conexión con las PC (una sola vez) y la rehace al cambiar de red. */
@@ -192,6 +209,7 @@ class AppContainer(private val app: Application) {
             logger = logger, scope = scope,
             playMusic = { executor.execute(com.lucyremota.nucleo.model.CommandIntent.PlayMusic()) },
             hasCarRoutine = { memory.get(com.lucyremota.nucleo.memory.MemoryKeys.routineKey("modo auto")) != null },
+            onIncomingCall = ::callOnPc,
         )
     }
 

@@ -66,6 +66,24 @@ class PcInterpreter(private val fallback: CommandInterpreter) : CommandInterpret
             fun has(vararg w: String) = w.any { p.contains(" $it ") }
             fun re(r: String) = Regex(r).containsMatchIn(n)
 
+            // La pantalla al teléfono: «mandame la pantalla», «¿qué hay en mi pantalla?», «leeme el error de la compu».
+            val toPhone = has("al celu", "al celular", "al telefono", "a mi celu", "a mi telefono", "aca", "por aca")
+            if ((re("^(mandame|pasame|enviame|manda|pasa|envia)\\b") && has("pantalla", "captura", "pantallazo", "screenshot")) ||
+                (has("captura", "pantallazo", "screenshot") && toPhone)
+            ) return "GET_SCREEN" to mapOf(SAVE to "si")
+            if (has("pantalla", "monitor") && !re("^(apaga|apagame|apagar|prende|bloquea)\\b") &&
+                (re("^(que|qué|leeme|lee|leer|mira|mirame|fijate|describi|describime|decime|contame|explicame|ayudame)\\b") || has("que hay", "que dice", "que estoy viendo", "que se ve", "que tengo"))
+            ) return "GET_SCREEN" to mapOf(QUESTION to original.trim())
+            if (re(COMPUTER) && (has("que estoy viendo", "que hay abierto", "que tengo abierto", "que se ve") || re("^(mira|fijate|leeme)\\b.*(error|mensaje)"))) {
+                return "GET_SCREEN" to mapOf(QUESTION to original.trim())
+            }
+
+            // Pasar la música entre la PC y el teléfono.
+            if (re("^(pasa|pasame|pasala|mueve|move|segui|seguila|continua|lleva|llevate)\\b") && has("musica", "cancion", "tema", "esto", "lo que suena", "pasala", "seguila", "llevala")) {
+                if (re(COMPUTER) && !toPhone) return HANDOFF_TO_PC to emptyMap()
+                if (toPhone || has("el celu", "el telefono", "en el celu", "en el telefono")) return HANDOFF_TO_PHONE to emptyMap()
+            }
+
             // Capturas, ventanas y pantalla.
             if (has("captura", "capturas", "screenshot", "pantallazo", "captura de pantalla")) return "TAKE_SCREENSHOT" to emptyMap()
             if (re("^(minimiza|minimizame|minimizar|minimizalas|minimizalo)\\b") || has("mostra el escritorio", "mostrame el escritorio", "anda al escritorio", "ir al escritorio", "ver el escritorio")) {
@@ -83,8 +101,9 @@ class PcInterpreter(private val fallback: CommandInterpreter) : CommandInterpret
             if (re("^(cancela|cancelame|cancelar|frena|para)\\s+(el |la )?(apagado|reinicio|apagada)") || has("no apagues", "no la apagues", "no reinicies")) {
                 return "CANCEL_SHUTDOWN" to emptyMap()
             }
-            if (re("^(apaga|apagame|apagar)\\s+$COMPUTER")) return "SHUTDOWN" to emptyMap()
-            if (re("^(reinicia|reiniciame|reiniciar)\\s+$COMPUTER") || re("^(reinicia|reiniciar)$")) return "RESTART" to emptyMap()
+            if (re("^(apaga|apagame|apagar)\\s+$COMPUTER")) return "SHUTDOWN" to delay(n)
+            if (re("^(reinicia|reiniciame|reiniciar)\\s+$COMPUTER") || re("^(reinicia|reiniciar)$")) return "RESTART" to delay(n)
+            if (re("^en .+ (apaga|apagame) $COMPUTER$")) return "SHUTDOWN" to delay(n)
             if (re("^(suspende|suspendeme|suspender)\\s+$COMPUTER") || re("^(pone|poner)\\s+a dormir\\s+$COMPUTER") || has("modo suspension")) return "SLEEP" to emptyMap()
 
             // Configuración y carpetas.
@@ -126,6 +145,21 @@ class PcInterpreter(private val fallback: CommandInterpreter) : CommandInterpret
         }
 
         private fun page(id: String) = "OPEN_SYSTEM_PAGE" to mapOf("page" to id)
+
+        /** Parámetros que se usan en el teléfono (no viajan a la PC). */
+        const val QUESTION = "pregunta"
+        const val SAVE = "guardar"
+        /** Órdenes que arma el teléfono con varias de la PC. */
+        const val HANDOFF_TO_PC = "HANDOFF_TO_PC"
+        const val HANDOFF_TO_PHONE = "HANDOFF_TO_PHONE"
+
+        /** «… en 20 minutos», «en media hora», «en una hora»: minutos de espera (sin tiempo, la PC usa 30 s). */
+        private fun delay(n: String): Map<String, String> {
+            val tail = Regex("\\ben (.+)$").findAll(n).lastOrNull()?.groupValues?.get(1) ?: Regex("^en (.+?) (apaga|apagame)").find(n)?.groupValues?.get(1) ?: return emptyMap()
+            val seconds = if (Regex("\\bmedia hora\\b").containsMatchIn(tail)) 1800L else com.lucyremota.nucleo.skills.TimeParser.duration(tail) ?: return emptyMap()
+            if (seconds < 60) return emptyMap()
+            return mapOf("minutes" to ((seconds + 59) / 60).coerceAtMost(1440).toString())
+        }
 
         /** El final del texto original (con mayúsculas y tildes) que corresponde a [normalizedTail]. */
         private fun originalTail(text: String, normalizedTail: String): String {

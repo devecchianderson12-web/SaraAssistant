@@ -3,6 +3,19 @@ using LucyRemota.Core.Commands;
 
 namespace LucyRemota.Modules;
 
+/// <summary>Avisos que el teléfono manda para mostrar en la PC (la ventana los muestra en la bandeja).</summary>
+static class PcNotices
+{
+    public static event Action<string, string>? Shown;
+    public static bool Show(string title, string text)
+    {
+        var h = Shown;
+        if (h == null) return false;
+        h(title, text);
+        return true;
+    }
+}
+
 /// <summary>Atajos para declarar intenciones y abrir cosas de forma controlada.</summary>
 static class M
 {

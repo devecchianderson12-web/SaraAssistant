@@ -54,6 +54,26 @@ class RemotoTest {
     private fun pc(text: String): Pair<String, Map<String, String>>? = (intentOf(text) as? CommandIntent.Skill)?.takeIf { it.skill == "pc" }?.let { it.action to it.args }
 
     @Test
+    fun `fase 5 pantalla, apagado programado y pasar la musica`() {
+        assertEquals("GET_SCREEN", pc("Lucy, ¿qué hay en mi pantalla?")?.first)
+        assertEquals("GET_SCREEN", pc("leeme lo que dice la pantalla")?.first)
+        assertEquals("GET_SCREEN", pc("fijate qué estoy viendo en la compu")?.first)
+        assertEquals("si", pc("mandame la pantalla al celu")?.second?.get(PcInterpreter.SAVE))
+        assertEquals("si", pc("pasame una captura al teléfono")?.second?.get(PcInterpreter.SAVE))
+        assertEquals("TAKE_SCREENSHOT", pc("sacá una captura")?.first)
+        assertEquals("SCREEN_OFF", pc("apagá la pantalla")?.first)
+        assertEquals("SHUTDOWN" to mapOf("minutes" to "20"), pc("apagá la compu en 20 minutos"))
+        assertEquals("SHUTDOWN" to mapOf("minutes" to "30"), pc("apagá la computadora en media hora"))
+        assertEquals("SHUTDOWN" to mapOf("minutes" to "60"), pc("apagá la pc en una hora"))
+        assertEquals("SHUTDOWN" to emptyMap<String, String>(), pc("apagá la compu"))
+        assertEquals("RESTART" to mapOf("minutes" to "5"), pc("reiniciá la compu en 5 minutos"))
+        assertEquals(PcInterpreter.HANDOFF_TO_PC, pc("pasá la música a la compu")?.first)
+        assertEquals(PcInterpreter.HANDOFF_TO_PC, pc("seguí la música en la computadora")?.first)
+        assertEquals(PcInterpreter.HANDOFF_TO_PHONE, pc("pasá la música al celu")?.first)
+        assertEquals(PcInterpreter.HANDOFF_TO_PHONE, pc("pasame la música al teléfono")?.first)
+    }
+
+    @Test
     fun `entiende las ordenes de la computadora`() {
         assertEquals("TAKE_SCREENSHOT", pc("Lucy, sacá una captura de pantalla")?.first)
         assertEquals("MINIMIZE_WINDOWS", pc("Minimizá todas las ventanas")?.first)

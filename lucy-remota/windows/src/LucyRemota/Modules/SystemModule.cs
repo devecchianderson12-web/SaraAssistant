@@ -53,8 +53,8 @@ sealed class SystemModule : ISkillModule
         new("MINIMIZE_WINDOWS", "windows", "Minimiza todas las ventanas (muestra el escritorio).", Risk.Change),
         new("RESTORE_WINDOWS", "windows", "Vuelve a mostrar las ventanas minimizadas.", Risk.Change),
         new("SLEEP", "system", "¿Suspendo la computadora?", Risk.Sensitive),
-        new("SHUTDOWN", "system", "¿Apago la computadora? (en 30 segundos)", Risk.Sensitive),
-        new("RESTART", "system", "¿Reinicio la computadora? (en 30 segundos)", Risk.Sensitive),
+        new("SHUTDOWN", "system", "¿Apago la computadora?", Risk.Sensitive, M.P(("minutes", new(ParamType.Int, Min: 1, Max: 1440)))),
+        new("RESTART", "system", "¿Reinicio la computadora?", Risk.Sensitive, M.P(("minutes", new(ParamType.Int, Min: 1, Max: 1440)))),
         new("CANCEL_SHUTDOWN", "system", "Cancela un apagado o reinicio pendiente.", Risk.Change),
     ];
 
@@ -88,9 +88,14 @@ sealed class SystemModule : ISkillModule
                 _ = Task.Run(async () => { await Task.Delay(1500); Win32.SetSuspendState(false, false, false); });
                 return Outcome.Ok("Suspendo la computadora.");
             case "SHUTDOWN":
-                return Shutdown("/s /t 30", "Apago la computadora en 30 segundos. Si te arrepentís, decime «cancelá el apagado».");
             case "RESTART":
-                return Shutdown("/r /t 30", "Reinicio la computadora en 30 segundos. Si te arrepentís, decime «cancelá el apagado».");
+                var minutes = p.Int("minutes");
+                var seconds = minutes is { } m ? m * 60 : 30;
+                var when = minutes switch { null => "30 segundos", 1 => "un minuto", 60 => "una hora", { } x when x % 60 == 0 => $"{x / 60} horas", { } x => $"{x} minutos" };
+                var verb = intent == "SHUTDOWN" ? "Apago" : "Reinicio";
+                // Con tiempo largo, Windows avisa en pantalla; si ya había uno pendiente se reemplaza.
+                if (minutes != null) Shutdown("/a", "");
+                return Shutdown($"{(intent == "SHUTDOWN" ? "/s" : "/r")} /t {seconds}", $"{verb} la computadora en {when}. Si te arrepentís, decime «cancelá el apagado».");
             default:
                 return Shutdown("/a", "Listo, cancelé el apagado.");
         }

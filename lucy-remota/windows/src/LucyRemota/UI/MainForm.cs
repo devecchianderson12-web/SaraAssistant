@@ -45,7 +45,7 @@ sealed class MainForm : LucyForm
         ["OPEN_SYSTEM_PAGE"] = "Abrir", ["LOCK_SESSION"] = "Bloquear", ["SCREEN_OFF"] = "Apagar pantalla", ["SET_BRIGHTNESS"] = "Brillo",
         ["MINIMIZE_WINDOWS"] = "Minimizar todo", ["RESTORE_WINDOWS"] = "Mostrar ventanas", ["SLEEP"] = "Suspender", ["SHUTDOWN"] = "Apagar",
         ["RESTART"] = "Reiniciar", ["CANCEL_SHUTDOWN"] = "Cancelar apagado", ["GET_TIME"] = "Hora", ["GET_SYSTEM_INFO"] = "Estado de la PC",
-        ["TAKE_SCREENSHOT"] = "Captura", ["WEB_SEARCH"] = "Buscar en Google",
+        ["TAKE_SCREENSHOT"] = "Captura", ["GET_SCREEN"] = "Pantalla al teléfono", ["NOTIFY"] = "Aviso del teléfono", ["WEB_SEARCH"] = "Buscar en Google",
     };
 
     internal static readonly Dictionary<string, (string text, Color color)> StatusText = new()
@@ -170,6 +170,8 @@ sealed class MainForm : LucyForm
             tray.ShowBalloonTip(3000, "Lucy Remota", $"Vinculada con {d.Name}.", ToolTipIcon.Info);
             RefreshStatus();
         });
+        // Avisos del teléfono («Te llama Mamá»): siempre se muestran, aunque los avisos de órdenes estén apagados.
+        LucyRemota.Modules.PcNotices.Shown += (title, text) => Ui(() => tray.ShowBalloonTip(6000, title, text, ToolTipIcon.Info));
         history.Added += r => Ui(() =>
         {
             sphere.Pulse();

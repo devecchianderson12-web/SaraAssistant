@@ -23,6 +23,7 @@ static class SelfTest
     static void Ok(string name, string detail = "") => Line($"OK   {name} {detail}");
     static void Fail(string name, string detail) { failures++; Line($"FAIL {name} {detail}"); }
     static void Info(string name, string detail) => Line($"INFO {name} {detail}");
+    static string? Short(string? s) => s is { Length: > 300 } ? s[..300] + "…" : s;
 
     public static int Run(string dir)
     {
@@ -66,7 +67,7 @@ static class SelfTest
             var list = await phone.CommandAsync(intent, p, id);
             var final = list[^1];
             var st = final.Str("status");
-            var detail = $"{st} «{final.Str("message")}» ({sw.ElapsedMilliseconds} ms) {final["result"]?.ToJsonString()}";
+            var detail = $"{st} «{final.Str("message")}» ({sw.ElapsedMilliseconds} ms) {Short(final["result"]?.ToJsonString())}";
             if (st == expect) Ok(intent, detail);
             else if (optional) Info(intent, detail);
             else Fail(intent, detail);
@@ -84,6 +85,12 @@ static class SelfTest
         await Cmd("MEDIA_NOW_PLAYING");
         var shot = await Cmd("TAKE_SCREENSHOT");
         if (shot["result"]?["path"]?.GetValue<string>() is { } path && File.Exists(path)) Ok("captura guardada", path); else Fail("captura guardada", "no está el archivo");
+        var screenOut = await Cmd("GET_SCREEN");
+        if (screenOut["result"]?["image"]?.GetValue<string>() is { } img && Convert.FromBase64String(img).Length is > 1000 and <= 170_000)
+            Ok("pantalla al teléfono", $"{Convert.FromBase64String(img).Length / 1024} KB, {screenOut["result"]!["width"]}×{screenOut["result"]!["height"]}");
+        else Fail("pantalla al teléfono", "sin imagen");
+        await Cmd("NOTIFY", new JsonObject { ["text"] = "Te llama Prueba", ["title"] = "Lucy", ["pause_media"] = true });
+        await Cmd("SHUTDOWN", new JsonObject { ["minutes"] = 20 }, expect: Status.NeedsConfirmation);
         await Cmd("MINIMIZE_WINDOWS");
         await Cmd("RESTORE_WINDOWS");
         await Cmd("OPEN_APPLICATION", new JsonObject { ["name"] = "bloc de notas" }, optional: true);
