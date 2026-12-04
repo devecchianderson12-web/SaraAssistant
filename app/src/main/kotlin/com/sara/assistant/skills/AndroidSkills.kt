@@ -417,6 +417,8 @@ class DeviceSkill(
                 Param("dispositivo", ParamType.STRING, "Nombre del dispositivo para «conectar».", required = false),
             ),
             Risk.CHANGE, verification = "Relee el estado del Bluetooth y si hay un dispositivo de audio conectado.",
+            // Prender + esperar el «Permitir» + conectar: más que los 20 s de siempre.
+            timeoutMillis = 50_000,
         ),
         SkillAction("no_molestar", "Modo No molestar.", listOf(state), Risk.CHANGE, setOf(), "Relee el filtro de interrupciones."),
         SkillAction("bateria", "Nivel de batería y si está cargando."),
@@ -712,15 +714,20 @@ class DeviceSkill(
         if (Build.VERSION.SDK_INT < 33 && btPermission() && runCatching { btAdapter?.enable() }.getOrNull() == true) {
             if (waitUntil(8_000) { btEnabled() == true }) return SkillResult.Done("Bluetooth prendido.")
         }
-        if (com.sara.assistant.apps.SaraAccessibilityService.isEnabled(context)) {
+        val ask = open(starter, Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE), "Bluetooth", "", "Tocá la notificación para prender el Bluetooth.")
+        if (ask !is SkillResult.Partial || ask.message.isNotEmpty()) return ask
+        // El cartel «SaraAssistant quiere activar la conexión Bluetooth» lo acepta Sara sola (se lo pediste vos).
+        val accessibility = com.sara.assistant.apps.SaraAccessibilityService.isEnabled(context)
+        if (accessibility) com.sara.assistant.apps.SaraAccessibilityService.allowSystemPrompt(context, 8_000)
+        if (waitUntil(if (accessibility) 6_000 else 15_000) { btEnabled() == true }) return SkillResult.Done("Bluetooth prendido.")
+        // Respaldo: el interruptor de Ajustes › Bluetooth.
+        if (accessibility) {
+            com.sara.assistant.apps.SaraAccessibilityService.back(context)
             val r = autoToggle(Settings.ACTION_BLUETOOTH_SETTINGS, "Bluetooth", true) { btEnabled() == true }
             if (r is SkillResult.Done) return r
         }
-        val ask = open(starter, Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE), "Bluetooth", "", "Tocá la notificación para prender el Bluetooth.")
-        if (ask !is SkillResult.Partial || ask.message.isNotEmpty()) return ask
-        // El cartel «¿Permitir que se active el Bluetooth?» lo acepta Sara sola (se lo pediste vos).
-        com.sara.assistant.apps.SaraAccessibilityService.allowSystemPrompt(context)
-        return if (waitUntil(15_000) { btEnabled() == true }) SkillResult.Done("Bluetooth prendido.") else SkillResult.Failed("No se prendió el Bluetooth.")
+        return if (accessibility) SkillResult.Failed("No se prendió el Bluetooth.")
+        else SkillResult.NeedsPermission(PermissionKind.ACCESSIBILITY, "Tocá «Permitir» para prender el Bluetooth. Con Accesibilidad lo acepto yo.")
     }
 
     /** Se desconecta de [device] (o del que esté conectado) y deja el Bluetooth prendido. */
@@ -750,6 +757,18 @@ class DeviceSkill(
 
     private suspend fun connect(device: String): SkillResult {
         val clean = device.replace(Regex("(?i)\\b(bluetooth|blutu|los|las|el|la|mis|mi|de|al|a)\\b"), " ").replace(Regex("\\s+"), " ").trim().ifBlank { device }
+        // Con el Bluetooth apagado Android no muestra los vinculados: primero se prende.
+        if (btPermission() && btEnabled() != true && bonded().isEmpty()) {
+            val on = bluetooth("prender", null)
+            if (on is SkillResult.Failed || on is SkillResult.NeedsPermission) return on
+            waitUntil(2_000) { bonded().isNotEmpty() }
+        }
+        // «Al auto»: si Android no marca ningún equipo como auto, el auto suele conectarse solo al prender.
+        val carWord = Regex("\\b(auto|coche|carro|radio|estereo|stereo|camioneta)\\b").containsMatchIn(AppMatcher.normalize(clean))
+        if (carWord && bondedName(clean) == null && btEnabled() == true) {
+            if (waitUntil(10_000) { audioConnected() == true }) return SkillResult.Done("Conectado${connectedAudioNames()?.firstOrNull()?.let { " a $it" } ?: ""}.")
+            return SkillResult.Failed("Prendí el Bluetooth pero el auto no se conectó. ¿Cuál es? Tenés: ${devicesList()}.")
+        }
         // Sólo se toca un dispositivo que existe: si no lo reconozco, digo cuáles hay (no adivino).
         val name = bondedName(clean) ?: bondedName(device)
             ?: return if (btPermission()) SkillResult.Failed("No encontré «$clean» entre tus dispositivos. Tenés: ${devicesList()}.")

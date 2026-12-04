@@ -39,6 +39,8 @@ data class SkillAction(
     val verification: String = "",
     /** Pregunta de confirmación para acciones [Risk.SENSITIVE]. */
     val confirm: ((Map<String, String>) -> String)? = null,
+    /** Tiempo máximo propio (null = el del registro). */
+    val timeoutMillis: Long? = null,
 )
 
 sealed interface SkillResult {
@@ -109,7 +111,7 @@ class SkillRegistry(
         var last: SkillResult = SkillResult.Failed("No pude hacerlo.")
         repeat(attempts) {
             last = try {
-                withTimeoutOrNull(timeoutMillis) { skill.run(actionName, args) }
+                withTimeoutOrNull(action.timeoutMillis ?: timeoutMillis) { skill.run(actionName, args) }
                     ?: SkillResult.Failed("Tardó demasiado.", retryable = true)
             } catch (e: CancellationException) {
                 throw e

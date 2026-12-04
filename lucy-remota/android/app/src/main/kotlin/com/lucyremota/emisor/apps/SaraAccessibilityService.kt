@@ -260,12 +260,21 @@ class SaraAccessibilityService : AccessibilityService() {
         val end = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < end) {
             delay(300)
-            val button = (listOfNotNull(rootInActiveWindow) + windows.mapNotNull { it.root })
-                .filter { r -> r.packageName?.toString()?.let { p -> SYSTEM_PROMPT_PKGS.any { p.startsWith(it) } } == true }
+            val roots = (listOfNotNull(rootInActiveWindow) + windows.mapNotNull { it.root }).filter { it.packageName?.toString() != packageName }
+            // Ventanas del sistema, o (capas de cada marca: HyperOS, One UI…) el cartel que nombra a esta app y al Bluetooth.
+            val button = roots
+                .filter { r ->
+                    r.packageName?.toString()?.let { p -> SYSTEM_PROMPT_PKGS.any { p.startsWith(it) } } == true ||
+                        r.descendants().any { n -> n.labels().any { PROMPT_TEXT.containsMatchIn(it) } }
+                }
                 .flatMap { it.descendants() }
                 .firstOrNull { n -> n.isVisibleToUser && n.isEnabled && n.labels().any { ALLOW.matches(it) } }
             if (button != null && tap(button.clickableSelfOrParent() ?: button)) return@withContext true
         }
+        // Para el registro: qué ventanas había (así se ve en qué app estaba el cartel).
+        val seen = (listOfNotNull(rootInActiveWindow) + windows.mapNotNull { it.root })
+            .joinToString { r -> "${r.packageName}: ${r.descendants().flatMap { it.labels() }.distinct().take(8)}" }
+        log("No encontré «Permitir». Ventanas: $seen")
         false
     }
 
@@ -506,7 +515,8 @@ class SaraAccessibilityService : AccessibilityService() {
         private val CONFIRM = Regex("^(aceptar|ok|desconectar|disconnect|si|sí)$")
         private val SEE_ALL = Regex("^(ver todo|ver todos|mostrar todo|see all|show all|dispositivos (conectados|vinculados) (previamente|anteriormente)|previously connected devices|dispositivos guardados|saved devices)$")
         private val ALLOW = Regex("^(permitir|activar|allow|turn on|sí|si|aceptar|ok)$")
-        private val SYSTEM_PROMPT_PKGS = listOf("com.android.settings", "com.android.bluetooth", "com.google.android.bluetooth", "com.android.systemui", "com.samsung.android", "com.miui", "com.android.permissioncontroller", "com.google.android.permissioncontroller")
+        private val PROMPT_TEXT = Regex("(?i)(quiere activar|quiere usar|wants to turn on|activar (la conexión )?bluetooth|activar el bluetooth)")
+        private val SYSTEM_PROMPT_PKGS = listOf("com.android.settings", "com.android.bluetooth", "com.google.android.bluetooth", "com.android.systemui", "com.samsung.android", "com.miui", "com.android.permissioncontroller", "com.google.android.permissioncontroller", "com.xiaomi", "com.oplus", "com.coloros", "com.huawei", "com.motorola")
         private val FIXED_LABELS = setOf(
             "bluetooth", "wi-fi", "wifi", "nombre del dispositivo", "configuración adicional", "configuracion adicional",
             "dispositivos disponibles", "dispositivos vinculados", "vincular nuevo dispositivo", "device name", "paired devices",

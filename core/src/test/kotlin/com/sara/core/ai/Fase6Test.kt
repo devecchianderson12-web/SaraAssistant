@@ -21,6 +21,13 @@ class Fase6Test {
     }
 
     @Test
+    fun `bluetooth cortado con «y» al final no busca un dispositivo «y»`() {
+        assertEquals(CommandIntent.Skill("dispositivo", "bluetooth", mapOf("estado" to "conectar")), skill("conéctate al bluetooth y"))
+        assertEquals("Auto", skill("conectate al Auto y")?.args?.get("dispositivo"))
+        assertEquals("Gol G3", skill("conectate al Gol G3")?.args?.get("dispositivo"))
+    }
+
+    @Test
     fun `entiende la camara sin confundir la pantalla de la compu`() {
         assertEquals("camara", skill("¿Qué estoy viendo?")?.skill)
         assertEquals("camara", skill("Sara, ¿qué es esto?")?.skill)
