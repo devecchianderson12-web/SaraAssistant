@@ -186,7 +186,7 @@ class AssistantOrchestratorTest {
         h.orchestrator.activate()
         advanceUntilIdle()
         assertEquals(1, tones)
-        assertTrue(voice.spoken.single().startsWith("Son las"))
+        assertTrue(voice.spoken.toString(), voice.spoken.single().let { it.startsWith("Son las") || it.startsWith("Es la") })
     }
 
     @Test
