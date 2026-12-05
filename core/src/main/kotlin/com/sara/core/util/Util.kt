@@ -151,8 +151,27 @@ object WakeWordTuning {
      * Lo que oyó el verificador fue una palabra suelta (o dos), como cuando se llama a alguien, y no
      * charla ni una canción. Sólo así cuenta un segundo llamado seguido como «insiste».
      */
-    fun isolatedCall(transcript: String): Boolean =
-        transcript.split(' ', '|').count { it.isNotBlank() && it != "[unk]" } in 1..2
+    fun isolatedCall(transcript: String): Boolean {
+        val words = transcript.split(' ', '|').filter { it.isNotBlank() && it != "[unk]" }
+        // Y además suena parecido al nombre («luz» por «luci», «cara» por «sara»): las canciones
+        // dan frases cortas que no se parecen («su city», «las luces»).
+        return words.size in 1..2 && words.any { soundsLikeKeyword(it) }
+    }
+
+    /** Suena parecido al nombre (misma clave fonética, con a lo sumo una letra distinta de cada cuatro). */
+    fun soundsLikeKeyword(word: String): Boolean {
+        val a = com.sara.core.apps.AppMatcher.phonetic(com.sara.core.apps.AppMatcher.normalize(word).replace(" ", ""))
+        val b = com.sara.core.apps.AppMatcher.phonetic(profile.keyword)
+        if (a.isEmpty() || b.isEmpty()) return false
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val cur = IntArray(b.length + 1)
+            cur[0] = i
+            for (j in 1..b.length) cur[j] = minOf(cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            prev = cur
+        }
+        return 1.0 - prev[b.length].toDouble() / maxOf(a.length, b.length) >= 0.7
+    }
 
     fun verifiedByTranscript(transcript: String): Boolean =
         transcript.lowercase().split(' ').any { it in KEYWORD_ALIASES }

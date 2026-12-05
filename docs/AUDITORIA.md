@@ -186,3 +186,4 @@ Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compi
 | Problema (evidencia) | Causa | Arreglo | Prueba |
 |---|---|---|---|
 | «No me escucha» (registro: decenas de «Candidato rechazado en la verificación») | El segundo filtro de «Sara» descarta llamados reales con ruido (auto) | Si un llamado se rechaza y hay otro en 6 s, se acepta (la persona insiste). El registro anota qué oyó el filtro, para ajustarlo con datos | Compila; **probar en el auto** |
+| (ajuste) La regla de insistir activaba a Lucy PC con canciones (prueba con audio real de la CI) | Frases cortas de canciones («su city», «las luces») contaban como llamado | Sólo cuenta si fue una o dos palabras **y** suena parecido al nombre («luz» por «luci», «cara» por «sara») | `InsistirTest` (con lo que oyó el detector en la CI) + `WakeWordAudioTest` |
