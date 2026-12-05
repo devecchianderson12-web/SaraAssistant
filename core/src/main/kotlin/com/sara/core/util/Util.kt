@@ -147,6 +147,13 @@ object WakeWordTuning {
      * se acepta si aparece «Sara». Elimina falsos positivos de la gramática restringida
      * (por ejemplo «subí el volumen» o «para la próxima»).
      */
+    /**
+     * Lo que oyó el verificador fue una palabra suelta (o dos), como cuando se llama a alguien, y no
+     * charla ni una canción. Sólo así cuenta un segundo llamado seguido como «insiste».
+     */
+    fun isolatedCall(transcript: String): Boolean =
+        transcript.split(' ', '|').count { it.isNotBlank() && it != "[unk]" } in 1..2
+
     fun verifiedByTranscript(transcript: String): Boolean =
         transcript.lowercase().split(' ').any { it in KEYWORD_ALIASES }
 

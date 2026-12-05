@@ -127,12 +127,13 @@ class VoskWakeWordEngine(
                     val now = System.currentTimeMillis()
                     if (verify(model, window, config.sensitivity, config.requirePrefix)) {
                         detected = true
-                    } else if (now - lastRejectedAt <= INSIST_WINDOW_MS) {
+                    } else if (WakeWordTuning.isolatedCall(lastHeard) && now - lastRejectedAt <= INSIST_WINDOW_MS) {
                         // Segundo llamado seguido: la persona insiste, se acepta.
                         logger.d(TAG, "Segundo llamado seguido: lo acepto")
                         detected = true
                     } else {
-                        lastRejectedAt = now
+                        // Sólo un llamado suelto (no charla ni canción) puede contar como «insiste» después.
+                        lastRejectedAt = if (WakeWordTuning.isolatedCall(lastHeard)) now else 0L
                         gate.rejected()
                         logger.d(TAG, "Candidato rechazado en la verificación")
                     }
@@ -156,11 +157,14 @@ class VoskWakeWordEngine(
 
     /** Segunda etapa sobre la ventana de audio (ver la explicación de la clase). */
     private val INSIST_WINDOW_MS = 6_000L
+    /** Lo que oyó la última verificación (transcripción libre). */
+    @Volatile private var lastHeard = ""
 
     internal fun verify(model: Model, window: Collection<ByteArray>, sensitivity: Float, requirePrefix: Boolean): Boolean {
         val raw = ByteArrayOutputStream(window.sumOf { it.size }).apply { window.forEach { write(it) } }.toByteArray()
         val audio = WakeWordTuning.applyGain(raw, raw.size, WakeWordTuning.gainFor(WakeWordTuning.peakOf(raw, raw.size)))
         val free = transcribe(model, audio, null)
+        lastHeard = free
         if (requirePrefix) {
             if (WakeWordTuning.verifiedWithPrefix(free)) return true
             if (sensitivity < 0.3f) return false

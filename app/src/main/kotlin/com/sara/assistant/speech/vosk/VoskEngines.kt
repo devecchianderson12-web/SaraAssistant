@@ -105,12 +105,14 @@ class VoskWakeWordEngine(
                         val t0 = System.currentTimeMillis()
                         val (ok, heard) = verify(model, quick, window, config.sensitivity, config.requirePrefix)
                         logger.d(TAG, "Verificación ${if (ok) "aceptada" else "rechazada"} en ${System.currentTimeMillis() - t0} ms (oyó «$heard»)")
-                        val insisting = !ok && t0 - lastRejectedAt <= INSIST_WINDOW_MS
+                        // Sólo cuenta como insistir si los dos fueron un llamado suelto (no charla ni canción).
+                        val isolated = WakeWordTuning.isolatedCall(heard.substringAfter('|'))
+                        val insisting = !ok && isolated && t0 - lastRejectedAt <= INSIST_WINDOW_MS
                         if (ok || insisting) {
                             if (insisting) logger.d(TAG, "Segundo llamado seguido: lo acepto (no te estaba escuchando)")
                             detected = true
                         } else {
-                            lastRejectedAt = t0
+                            lastRejectedAt = if (isolated) t0 else 0L
                             gate.rejected()
                             logger.d(TAG, "Candidato rechazado en la verificación")
                         }

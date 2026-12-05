@@ -45,7 +45,10 @@ class WakeWordAudioTest {
     private fun activations(name: String): Int {
         val wav = javaClass.getResourceAsStream("/voz/$name")!!.readBytes()
         val source = FileSource(wav.copyOfRange(44, wav.size))
-        val engine = VoskWakeWordEngine(VoskModels(SaraLogger.None).also { System.setProperty("lucy.model", modelDir!!) }, source, SaraLogger.None)
+        val engine = VoskWakeWordEngine(VoskModels(SaraLogger.None).also { System.setProperty("lucy.model", modelDir!!) }, source, object : SaraLogger {
+            override fun d(tag: String, message: String) = println("[$name] $tag: $message")
+            override fun w(tag: String, message: String, error: Throwable?) = println("[$name] $tag: $message")
+        })
         var count = 0
         runBlocking {
             while (source.pos + Microphone.CHUNK_BYTES <= wav.size - 44) {

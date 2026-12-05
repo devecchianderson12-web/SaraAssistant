@@ -51,4 +51,6 @@ sourceSets.main { resources.srcDir(versionResource) }
 // Prueba de la palabra «Lucy» con el modelo real: ./gradlew :desktop:test -PlucyModel=<carpeta del modelo>
 tasks.test {
     systemProperty("lucy.model", providers.gradleProperty("lucyModel").getOrElse(""))
+    // Lo que oye el detector con cada grabación queda en el registro de la CI (para ajustarlo con datos).
+    testLogging { showStandardStreams = true }
 }
