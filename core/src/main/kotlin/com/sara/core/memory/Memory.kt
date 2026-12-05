@@ -97,6 +97,12 @@ object MemoryParser {
     private val PROTOCOL = Regex("^(?:cre[aá]|arm[aá]|hac[eé]|agreg[aá]|guard[aá]|nuevo)\\s+(?:un\\s+|el\\s+)?(protocolo|modo)\\s+[\"«“]?([\\p{L}0-9]+(?:\\s+[\\p{L}0-9]+)?)[\"»”]?\\s*(?::|,|que\\s+(?:haga|sea)|con|para)\\s*(.+)$")
     private val NOTE = Regex("^(?:acordate|record[aá]|record[aá]te|anot[aá]|guard[aá])\\s+(?:de\\s+)?que\\s+(.+)$")
     private val FORGET_MUSIC = Regex("(?:olvid|borr|sac|quit)[a-záéíóú]*.*(?:app|aplicaci[oó]n).*m[uú]sica|m[uú]sica.*(?:por defecto|predeterminad|de siempre)")
+    private val USE_AS_MUSIC = Regex(
+        "^(?:(?:a partir de ahora|de ahora en m[aá]s|desde ahora)\\s*,?\\s+)?(?:(?:quiero|quisiera|vamos\\s+a|voy\\s+a|me\\s+gustar[ií]a|pod[eé]s|necesito)\\s+)?" +
+            "(?:usar|utilizar|us[aá]|utiliz[aá]|tener|pon[eé]|poner|dej[aá]|dejar|configur[aá]|configurar|eleg[ií]|elegir)\\s+" +
+            "(?:la\\s+app\\s+(?:de\\s+)?|la\\s+aplicaci[oó]n\\s+(?:de\\s+)?)?(.+?)\\s+como\\s+(?:mi\\s+|el\\s+|la\\s+|tu\\s+)?" +
+            "(?:buscador|reproductor|app|aplicaci[oó]n|centro|programa)?[^,]*?m[uú]sica",
+    )
     private val CHANGE_MUSIC = Regex("^cambi[aá]\\s+(?:la\\s+)?(?:app|aplicaci[oó]n)\\s+(?:de\\s+(?:la\\s+)?)?m[uú]sica\\s+(?:a|por)\\s+(?:la\\s+)?(?:app\\s+(?:de\\s+)?)?(.+)$")
     private val FORGET = Regex("^(?:olvid[aá]te|olvid[aá])\\s+(?:de\\s+)?(?:lo\\s+de\\s+|la\\s+rutina\\s+(?:de\\s+)?)?[\"«“]?(.+?)[\"»”]?$")
     private val RECALL = Regex("^(?:qu[eé]|que cosas)\\s+(?:record[aá]s|te acord[aá]s|sab[eé]s de m[ií]|ten[eé]s guardado|aprendiste)")
@@ -119,6 +125,12 @@ object MemoryParser {
         }
         if (FORGET_MUSIC.containsMatchIn(body) && !WHEN.containsMatchIn(body)) return CommandIntent.Forget(MemoryKeys.MUSIC_APP)
 
+        // «Vamos a usar YT Music como reproductor de música a partir de ahora», «quiero usar BitChord como
+        // buscador predeterminado de música», «que la música sea con Spotify».
+        USE_AS_MUSIC.find(body)?.let { m ->
+            val app = cleanApp(m.groupValues[1])
+            if (app.isNotEmpty()) return CommandIntent.Remember(MemoryKeys.MUSIC_APP, app)
+        }
         CHANGE_MUSIC.find(body)?.let { m ->
             val app = cleanApp(m.groupValues[1])
             if (app.isNotEmpty()) return CommandIntent.Remember(MemoryKeys.MUSIC_APP, app)

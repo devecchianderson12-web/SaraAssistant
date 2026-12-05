@@ -171,6 +171,7 @@ class LucyApp {
     private val executor: DefaultCommandExecutor by lazy {
         DefaultCommandExecutor(
             media, volume, apps = appLauncher, memory = memory, assistant = com.sara.core.ai.FastKnowledgeAssistant(ai, com.sara.core.ai.Wikipedia(logger)), skills = skills, planner = ai,
+            songs = com.sara.core.skills.InternetSongCatalog(logger), songChoices = { settings.current.songChoices },
         )
     }
 

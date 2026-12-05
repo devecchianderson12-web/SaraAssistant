@@ -288,7 +288,9 @@ class RuleBasedCommandInterpreter : CommandInterpreter {
         val playVerb = ctx.any(PLAY_VERB)
         val (query, app) = extractPlayTarget(ctx.text)
         if (ctx.phrase(*PLAY_PHRASES) || (playVerb && (musicNoun || ctx.phrase("algo")))) {
-            return ctx.result(CommandIntent.PlayMusic(query, app), 0.9f, "play")
+            // «poneme una música de Linkin Park»: un artista, no una canción.
+            val artist = query != null && ARTIST_ONLY.containsMatchIn(ctx.text)
+            return ctx.result(CommandIntent.PlayMusic(query, app, artist), 0.9f, "play")
         }
         // «Buscá Despacito», «poné Soda Stereo en Spotify»: verbo de reproducción + lo que se busca.
         if (ctx.tokens.first().matches(SEARCH_VERB) && (query != null || app != null)) {
@@ -370,6 +372,9 @@ class RuleBasedCommandInterpreter : CommandInterpreter {
             "^(?:alguna musica de|alguna cancion de|algun tema de|algunas canciones de|algunos temas de|una musica de|unas canciones de|" +
                 "unos temas de|la cancion de|una cancion de|un tema de|canciones de|temas de|musica de|algo de|la musica|la cancion|el tema|" +
                 "el album|el disco|la playlist|la lista|alguna musica|alguna cancion|algun tema|una musica|musica|algo|una cancion|un tema|canciones|temas|un poco de|de|la|el)\\b",
+        )
+        val ARTIST_ONLY = Regex(
+            "\\b(?:musica|musicas|musiquita|algo|canciones|temas|alguna cancion|algun tema|una cancion|un tema|un temita)\\s+(?:de|del)\\s+(?!la radio)",
         )
         val GENERIC_MUSIC = setOf("", "musica", "algo", "algo lindo", "cualquier cosa", "lo que sea", "algo para escuchar", "otra", "otra cosa", "alguna", "algun", "una", "un", "buena", "linda")
         val CLOSE_VERB = Regex("cerr[a-z]*|cierr[a-z]*|limpi[a-z]*|mat[a-z]*|elimin[a-z]*|borr[a-z]*|quit[a-z]*|sac[a-z]*")

@@ -55,7 +55,7 @@ class SkillsTest {
         assertEquals("recordatorios", (intentOf("Recuérdame mañana a las nueve llamar a mi mamá.") as CommandIntent.Skill).skill)
         assertEquals("alarma", (intentOf("Despiértame a las 7.") as CommandIntent.Skill).skill)
         assertEquals(CommandIntent.Skill("listas", "agregar", mapOf("lista" to "compras", "texto" to "leche")), intentOf("Añade leche a la lista de la compra."))
-        assertEquals(CommandIntent.PlayMusic("queen", "spotify"), intentOf("Ponen música de Queen en Spotify."))
+        assertEquals(CommandIntent.PlayMusic("queen", "spotify", artist = true), intentOf("Ponen música de Queen en Spotify."))
     }
 
     @Test
@@ -133,7 +133,7 @@ class SkillsTest {
 
     @Test
     fun `no le roba ordenes a las reglas de siempre`() {
-        assertEquals(CommandIntent.PlayMusic("soda stereo"), intentOf("poné música de Soda Stereo"))
+        assertEquals(CommandIntent.PlayMusic("soda stereo", artist = true), intentOf("poné música de Soda Stereo"))
         assertEquals(CommandIntent.AdjustVolume(VolumeChange.SetTo(50)), intentOf("poné el volumen al 50"))
         assertEquals(CommandIntent.OpenApp("youtube"), intentOf("abrí YouTube"))
         assertEquals(CommandIntent.StopMusic, intentOf("sacá la música"))

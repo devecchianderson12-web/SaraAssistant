@@ -10,9 +10,92 @@ class MusicaTest {
 
     @Test
     fun `saca el relleno de lo que hay que buscar`() {
-        assertEquals(CommandIntent.PlayMusic("arjona"), intentOf("pone alguna música de Arjona"))
+        assertEquals(CommandIntent.PlayMusic("arjona", artist = true), intentOf("pone alguna música de Arjona"))
         assertEquals(CommandIntent.PlayMusic(null, null), intentOf("poné una música"))
-        assertEquals(CommandIntent.PlayMusic("bachi"), intentOf("ponele poner música poner algo de bachi"))
-        assertEquals(CommandIntent.PlayMusic("queen", "spotify"), intentOf("puedes poner algún tema de Queen en Spotify"))
+        assertEquals(CommandIntent.PlayMusic("bachi", artist = true), intentOf("ponele poner música poner algo de bachi"))
+        assertEquals(CommandIntent.PlayMusic("queen", "spotify", artist = true), intentOf("puedes poner algún tema de Queen en Spotify"))
+    }
+
+    @Test
+    fun `artista o cancion`() {
+        assertEquals(CommandIntent.PlayMusic("linkin park", artist = true), intentOf("Ey Sara poneme una música de Linkin Park"))
+        assertEquals(CommandIntent.PlayMusic("arjona", artist = true), intentOf("poneme canciones de Arjona"))
+        // Una canción puntual no ofrece opciones.
+        assertEquals(false, (intentOf("poneme la canción de Titanic") as CommandIntent.PlayMusic).artist)
+        assertEquals(false, (intentOf("poné Numb de Linkin Park") as? CommandIntent.PlayMusic)?.artist ?: false)
+    }
+
+    @Test
+    fun `elige la opcion`() {
+        val songs = listOf(Song("In the End", "Linkin Park"), Song("Numb", "Linkin Park"), Song("Faint", "Linkin Park"))
+        assertEquals(0, SongChoice.pick("la uno", songs))
+        assertEquals(0, SongChoice.pick("la opción 1", songs))
+        assertEquals(0, SongChoice.pick("quiero la primera", songs))
+        assertEquals(1, SongChoice.pick("la dos", songs))
+        assertEquals(1, SongChoice.pick("opción 2", songs))
+        assertEquals(2, SongChoice.pick("la tercera", songs))
+        assertEquals(2, SongChoice.pick("la última", songs))
+        assertEquals(1, SongChoice.pick("numb", songs))
+        assertEquals(0, SongChoice.pick("la de in the end", songs))
+        assertEquals(SongChoice.CANCEL, SongChoice.pick("ninguna", songs))
+        assertEquals(null, SongChoice.pick("la siete", songs))
+        assertEquals(null, SongChoice.pick("eh", songs))
+    }
+
+    @Test
+    fun `lee deezer e itunes`() {
+        assertEquals(92L, InternetSongCatalog.deezerArtistId("""{"data":[{"id":92,"name":"Linkin Park"}],"total":1}"""))
+        val top = InternetSongCatalog.deezerTop(
+            """{"data":[{"title":"In the End","artist":{"name":"Linkin Park"}},{"title":"Numb (Live)","artist":{"name":"Linkin Park"}},""" +
+                """{"title":"In the End - Remastered","artist":{"name":"Linkin Park"}},{"title":"Faint","artist":{"name":"Linkin Park"}}]}""",
+            3,
+        )
+        assertEquals(listOf("In the End", "Numb", "Faint"), top.map { it.title })
+        val itunes = InternetSongCatalog.itunes(
+            """{"results":[{"trackName":"Mujeres","artistName":"Ricardo Arjona"},{"trackName":"Mujeres","artistName":"Ricardo Arjona"},""" +
+                """{"trackName":"Otra","artistName":"Un Cover Band"},{"trackName":"Historia de Taxi","artistName":"Ricardo Arjona"}]}""",
+            "arjona", 3,
+        )
+        assertEquals(listOf("Mujeres", "Historia de Taxi"), itunes.map { it.title })
+    }
+
+    private class Catalog(private val songs: List<Song>) : SongCatalog {
+        override suspend fun topSongs(artist: String, limit: Int) = songs
+    }
+
+    private class RecordingMedia : com.sara.core.execution.MediaControl {
+        var query: String? = null
+        override suspend fun perform(action: com.sara.core.execution.MediaAction, query: String?, app: String?): com.sara.core.execution.MediaActionResult {
+            this.query = query
+            return com.sara.core.execution.MediaActionResult.Done(app)
+        }
+    }
+
+    private object NoVolume : com.sara.core.execution.VolumeControl {
+        override fun state() = com.sara.core.execution.VolumeState(1, 0, 15)
+        override fun setIndex(index: Int) = true
+        override fun setMuted(muted: Boolean) = true
+    }
+
+    @Test
+    fun `ofrece tres canciones y pone la elegida`() = kotlinx.coroutines.runBlocking {
+        val songs = listOf(Song("In the End", "Linkin Park"), Song("Numb", "Linkin Park"), Song("Faint", "Linkin Park"))
+        val media = RecordingMedia()
+        var enabled = true
+        val executor = com.sara.core.execution.DefaultCommandExecutor(media, NoVolume, songs = Catalog(songs), songChoices = { enabled })
+        val asked = executor.execute(CommandIntent.PlayMusic("linkin park", artist = true))
+        assertEquals("De Linkin Park tengo: 1, In the End; 2, Numb; 3, Faint. ¿Cuál querés?", asked.followUp?.question)
+        assertEquals(null, media.query)
+        // No entendió: repregunta una vez.
+        val again = asked.followUp!!.onAnswer("eh")
+        assertEquals("Decime el número, del 1 al 3.", again.followUp?.question)
+        assertEquals(true, again.followUp!!.onAnswer("quiero la primera").success)
+        assertEquals("In the End Linkin Park", media.query)
+
+        // Apagado en Ajustes: pone la música directo.
+        enabled = false
+        val direct = executor.execute(CommandIntent.PlayMusic("arjona", artist = true))
+        assertEquals(null, direct.followUp)
+        assertEquals("arjona", media.query)
     }
 }

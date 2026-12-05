@@ -48,6 +48,8 @@ object AppMatcher {
 
     /** Clave de cómo suena en español: y/ll/j/i, c/s/z, b/v, h muda, letras dobles. */
     internal fun phonetic(s: String): String = s
+        // Grafías en inglés que se dicen como en castellano: «bitchord» suena «bichord».
+        .replace("tch", "ch").replace("sh", "ch").replace("ck", "k").replace("ph", "f").replace("th", "t")
         .replace("ch", "#").replace("qu", "k").replace(Regex("c(?=[ei])"), "s").replace("c", "k").replace("z", "s")
         .replace("v", "b").replace("w", "u").replace("h", "").replace("ll", "y").replace(Regex("g(?=[ei])"), "j")
         .replace("y", "i").replace("j", "i").replace(Regex("(.)\\1+"), "$1").replace("#", "ch")
@@ -61,15 +63,45 @@ object AppMatcher {
         "calculadora" to listOf("calculator"), "calendario" to listOf("calendar"), "archivos" to listOf("files", "file manager"),
         "navegador" to listOf("chrome", "browser"), "correo" to listOf("gmail", "email", "mail"), "mapas" to listOf("maps"),
         "tienda" to listOf("play store", "galaxy store"), "musica" to listOf("music"),
+        "yt music" to listOf("youtube music"), "yt" to listOf("youtube"),
     )
 
-    fun best(query: String, apps: List<InstalledApp>, threshold: Double = 0.62): InstalledApp? {
+    fun best(query: String, apps: List<InstalledApp>, threshold: Double = 0.62): InstalledApp? =
+        ranked(query, apps).firstOrNull { it.second >= threshold }?.first
+
+    /**
+     * Todas las apps ordenadas por parecido (como un buscador que filtra mientras escribís).
+     * [boost]: apps que suman puntos (por ejemplo, las de música cuando se elige la app de música).
+     */
+    fun ranked(query: String, apps: List<InstalledApp>, boost: Set<String> = emptySet()): List<Pair<InstalledApp, Double>> {
         val variants = listOf(query) + synonyms[normalize(query)].orEmpty()
-        return apps.map { app -> app to variants.maxOf { score(it, app.label) } }
-            .filter { it.second >= threshold }
+        return apps.map { app -> app to variants.maxOf { score(it, app.label) } + if (app.id in boost) BOOST else 0.0 }
             .sortedWith(compareByDescending<Pair<InstalledApp, Double>> { it.second }.thenBy { it.first.label.length })
-            .firstOrNull()?.first
     }
+
+    /** Resultado de buscar un nombre que pudo entenderse mal. */
+    sealed interface Guess {
+        data class Sure(val app: InstalledApp) : Guess
+        /** Parecido pero no seguro: hay que preguntar «¿Te referís a …?». */
+        data class Maybe(val app: InstalledApp) : Guess
+        data object None : Guess
+    }
+
+    /** Seguro desde [SURE]; entre [MAYBE] y [SURE] se pregunta. */
+    fun guess(query: String, apps: List<InstalledApp>, boost: Set<String> = emptySet()): Guess {
+        val (app, value) = ranked(query, apps, boost).firstOrNull() ?: return Guess.None
+        // La seguridad se mide sin el empujón: el empujón sólo ordena y ayuda a ofrecer.
+        val raw = if (app.id in boost) value - BOOST else value
+        return when {
+            raw >= SURE -> Guess.Sure(app)
+            value >= MAYBE -> Guess.Maybe(app)
+            else -> Guess.None
+        }
+    }
+
+    const val SURE = 0.62
+    const val MAYBE = 0.42
+    private const val BOOST = 0.05
 
     private fun similarity(a: String, b: String): Double {
         if (a.isEmpty() || b.isEmpty()) return 0.0

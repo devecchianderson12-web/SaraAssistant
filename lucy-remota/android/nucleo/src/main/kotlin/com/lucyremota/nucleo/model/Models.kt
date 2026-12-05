@@ -19,7 +19,11 @@ sealed interface VolumeChange {
 /** Intención reconocida en una orden de voz. */
 sealed interface CommandIntent {
     /** Reproducir música. [query] es una búsqueda opcional ("música de Soda Stereo" -> "soda stereo"). */
-    data class PlayMusic(val query: String? = null, val app: String? = null) : CommandIntent
+    /**
+     * [artist]: se pidió «música de X» (un artista, no una canción): si está activado en Ajustes,
+     * Sara ofrece sus 3 canciones más conocidas para elegir.
+     */
+    data class PlayMusic(val query: String? = null, val app: String? = null, val artist: Boolean = false) : CommandIntent
 
     /** Abrir una app instalada por su nombre (o uno muy parecido). */
     data class OpenApp(val name: String) : CommandIntent

@@ -154,6 +154,12 @@ interface AppLauncher {
     /** Nombre real de la app instalada que coincide con [name], o null si no existe. */
     suspend fun findLabel(name: String): String? = name
 
+    /** Apps instaladas, para comparar un nombre mal entendido («bichos» → «BitChord»). Vacío = no se sabe. */
+    suspend fun installedApps(): List<com.sara.core.apps.InstalledApp> = emptyList()
+
+    /** Ids de las apps que reproducen música (ganan cuando se elige la app de música). */
+    suspend fun musicApps(): Set<String> = emptySet()
+
     /** Cierra las apps recientes (Android sólo lo permite con accesibilidad). */
     suspend fun closeBackgroundApps(): CloseAppsResult = CloseAppsResult.Failed("no disponible")
 }
@@ -238,6 +244,9 @@ interface CommandExecutor {
     suspend fun execute(intent: CommandIntent): ExecutionResult
 }
 
+/** Lo máximo que se espera la lista de canciones de un artista; si no llega, se pone la música igual. */
+private const val SONGS_TIMEOUT_MS = 6_000L
+
 class DefaultCommandExecutor(
     private val media: MediaControl,
     private val volume: VolumeControl,
@@ -254,11 +263,15 @@ class DefaultCommandExecutor(
     private val planner: Planner? = null,
     /** Traductor para el modo intérprete. */
     private val translator: com.sara.core.ai.Translator? = null,
+    /** Canciones más conocidas de un artista, para ofrecer 3 opciones. */
+    private val songs: com.sara.core.skills.SongCatalog? = null,
+    /** Ajuste «Ofrecer 3 canciones al pedir un artista». */
+    private val songChoices: () -> Boolean = { false },
 ) : CommandExecutor {
 
     override suspend fun execute(intent: CommandIntent): ExecutionResult = when (intent) {
         // Sin app pedida, la que el usuario eligió («cada vez que pida música abrí BitChord»).
-        is CommandIntent.PlayMusic -> media(MediaAction.PLAY, intent.query, intent.app, preferred = memory?.get(MemoryKeys.MUSIC_APP))
+        is CommandIntent.PlayMusic -> playMusic(intent)
         is CommandIntent.OpenApp -> openApp(intent.name)
         CommandIntent.Pause -> media(MediaAction.PAUSE)
         CommandIntent.Resume -> media(MediaAction.RESUME)
@@ -280,13 +293,62 @@ class DefaultCommandExecutor(
         is CommandIntent.Unknown -> ExecutionResult(false, responses.notUnderstood(), ErrorKind.RECOGNITION_FAILED)
     }
 
+    private suspend fun playMusic(intent: CommandIntent.PlayMusic): ExecutionResult {
+        val preferred = memory?.get(MemoryKeys.MUSIC_APP)
+        val artist = intent.query
+        val catalog = songs
+        if (intent.artist && artist != null && catalog != null && songChoices()) {
+            val top = runCatching { kotlinx.coroutines.withTimeoutOrNull(SONGS_TIMEOUT_MS) { catalog.topSongs(artist, 3) } }
+                .getOrNull().orEmpty()
+            if (top.size >= 2) {
+                return ExecutionResult(true, "", followUp = FollowUp(responses.songOptions(artist, top)) { answer ->
+                    chooseSong(answer, top, intent.app, preferred, retry = true)
+                })
+            }
+        }
+        return media(MediaAction.PLAY, intent.query, intent.app, preferred = preferred)
+    }
+
+    private suspend fun chooseSong(answer: String, top: List<com.sara.core.skills.Song>, app: String?, preferred: String?, retry: Boolean): ExecutionResult {
+        val index = com.sara.core.skills.SongChoice.pick(answer, top)
+        return when {
+            index == com.sara.core.skills.SongChoice.CANCEL -> ExecutionResult(true, responses.cancelled())
+            index != null -> {
+                val song = top[index]
+                media(MediaAction.PLAY, listOf(song.title, song.artist).filter { it.isNotBlank() }.joinToString(" "), app, preferred = preferred)
+            }
+            retry -> ExecutionResult(true, "", followUp = FollowUp(responses.whichSong(top.size)) { again ->
+                chooseSong(again, top, app, preferred, retry = false)
+            })
+            else -> ExecutionResult(false, responses.notUnderstood(), ErrorKind.RECOGNITION_FAILED)
+        }
+    }
+
     private suspend fun openApp(name: String): ExecutionResult {
         val launcher = apps ?: return ExecutionResult(false, responses.cannotOpenApps(), ErrorKind.EXECUTION_FAILED)
         return when (val result = runCatching { launcher.open(name) }.getOrElse { AppLaunchResult.Failed(it.message ?: "error") }) {
             is AppLaunchResult.Opened -> ExecutionResult(true, responses.appOpened(result.label, result.deviceLocked))
             is AppLaunchResult.NeedsTap -> ExecutionResult(true, responses.tapToOpen(result.label), needsPermission = PermissionKind.OVERLAY)
-            is AppLaunchResult.NotFound -> ExecutionResult(false, responses.appNotFound(result.query), ErrorKind.EXECUTION_FAILED)
+            is AppLaunchResult.NotFound -> {
+                // Se entendió mal el nombre: si hay una parecida, preguntar antes de rendirse.
+                val maybe = closeApp(result.query)
+                if (maybe != null && maybe != name) {
+                    ExecutionResult(true, "", confirmation = Confirmation(responses.didYouMean(maybe), responses.notDone()) { openApp(maybe) })
+                } else {
+                    ExecutionResult(false, responses.appNotFound(result.query), ErrorKind.EXECUTION_FAILED)
+                }
+            }
             is AppLaunchResult.Failed -> ExecutionResult(false, responses.failed(result.message), ErrorKind.EXECUTION_FAILED)
+        }
+    }
+
+    /** Nombre de una app parecida a [name] que vale la pena ofrecer («¿Te referís a …?»), o null. */
+    private suspend fun closeApp(name: String, boost: Set<String> = emptySet()): String? {
+        val installed = runCatching { apps?.installedApps() }.getOrNull().orEmpty()
+        return when (val guess = com.sara.core.apps.AppMatcher.guess(name, installed, boost)) {
+            is com.sara.core.apps.AppMatcher.Guess.Sure -> guess.app.label
+            is com.sara.core.apps.AppMatcher.Guess.Maybe -> guess.app.label
+            com.sara.core.apps.AppMatcher.Guess.None -> null
         }
     }
 
@@ -294,8 +356,27 @@ class DefaultCommandExecutor(
         val store = memory ?: return ExecutionResult(false, responses.cannotRemember(), ErrorKind.EXECUTION_FAILED)
         var value = intent.value
         if (intent.key == MemoryKeys.MUSIC_APP) {
-            value = apps?.findLabel(value)
-                ?: return ExecutionResult(false, responses.appNotFound(value), ErrorKind.EXECUTION_FAILED)
+            val launcher = apps
+            val installed = runCatching { launcher?.installedApps() }.getOrNull().orEmpty()
+            if (installed.isNotEmpty()) {
+                // Como un buscador: compara lo que se entendió con las apps que hay («bichos» → «BitChord»).
+                val boost = runCatching { launcher?.musicApps() }.getOrNull().orEmpty()
+                when (val guess = com.sara.core.apps.AppMatcher.guess(value, installed, boost)) {
+                    is com.sara.core.apps.AppMatcher.Guess.Sure -> value = guess.app.label
+                    is com.sara.core.apps.AppMatcher.Guess.Maybe -> {
+                        val label = guess.app.label
+                        return ExecutionResult(true, "", confirmation = Confirmation(responses.didYouMean(label), responses.notDone()) {
+                            store.put(MemoryKeys.MUSIC_APP, label)
+                            ExecutionResult(true, responses.musicAppSaved(label))
+                        })
+                    }
+                    com.sara.core.apps.AppMatcher.Guess.None ->
+                        return ExecutionResult(false, responses.appNotFound(value), ErrorKind.EXECUTION_FAILED)
+                }
+            } else {
+                value = launcher?.findLabel(value)
+                    ?: return ExecutionResult(false, responses.appNotFound(value), ErrorKind.EXECUTION_FAILED)
+            }
         }
         if (intent.key.startsWith(com.sara.core.memory.Spelling.PREFIX)) {
             store.put(intent.key, com.sara.core.memory.Spelling.merge(store.get(intent.key), value))
@@ -595,7 +676,7 @@ class ResponseCatalog(private val random: Random = Random.Default) {
 
     fun pausedInsteadOfStop(app: String?) = "${app ?: "La app"} no permite detener, así que pausé la música."
     fun notConfirmed(action: MediaAction, app: String?) = when (action) {
-        MediaAction.PLAY -> "Abrí ${app ?: "la app de música"}, pero no arrancó la canción. Probá pedírmela en otra app, por ejemplo «en YouTube Music»."
+        MediaAction.PLAY -> "Abrí ${app ?: "la app de música"}, pero no arrancó la canción. Probá pedírmela de nuevo con otras palabras."
         else -> "Le mandé la orden a ${app ?: "la app de música"}, pero no confirmó el cambio."
     }
     fun sentBlind(action: MediaAction) = when (action) {
@@ -628,6 +709,13 @@ class ResponseCatalog(private val random: Random = Random.Default) {
     fun cannotSendMessages() = "Todavía no puedo mandar mensajes."
     fun cannotRemember() = "No puedo guardar recuerdos."
     fun musicAppSaved(app: String) = "Listo, la música en $app."
+    fun didYouMean(app: String) = "¿Te referís a $app?"
+    fun songOptions(asked: String, songs: List<com.sara.core.skills.Song>): String {
+        val artist = songs.firstOrNull()?.artist?.ifBlank { null } ?: asked
+        val list = songs.mapIndexed { i, s -> "${i + 1}, ${s.title}" }.joinToString("; ")
+        return "De $artist tengo: $list. ¿Cuál querés?"
+    }
+    fun whichSong(count: Int) = "Decime el número, del 1 al $count."
     fun musicAppDefault() = "Listo, vuelvo a la de siempre."
     fun remembered() = "Listo, lo recuerdo."
     fun forgotten() = "Listo, lo olvidé."

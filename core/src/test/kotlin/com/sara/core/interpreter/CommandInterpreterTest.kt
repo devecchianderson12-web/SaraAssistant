@@ -67,7 +67,7 @@ class CommandInterpreterTest {
 
     @Test
     fun `busqueda de musica como entidad`() {
-        assertEquals(CommandIntent.PlayMusic("soda stereo"), intentOf("Poné música de Soda Stereo"))
+        assertEquals(CommandIntent.PlayMusic("soda stereo", artist = true), intentOf("Poné música de Soda Stereo"))
         assertEquals(CommandIntent.PlayMusic(null), intentOf("poné algo de música"))
     }
 

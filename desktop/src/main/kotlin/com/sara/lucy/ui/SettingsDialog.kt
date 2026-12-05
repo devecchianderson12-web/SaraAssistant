@@ -51,6 +51,7 @@ class SettingsDialog(owner: JFrame, private val app: LucyApp, tab: Int, private 
     private val hey = JCheckBox("Pedir «Ey Lucy» en lugar de «Lucy» sola (menos activaciones por error)", s.heyPrefix)
     private val sensitivity = JSlider(0, 100, (s.sensitivity * 100).roundToInt())
     private val ack = JComboBox(arrayOf("Responder con voz («¿Sí?»)", "Sólo un sonido", "Voz y sonido", "Nada"))
+    private val songChoices = JCheckBox("Al pedir música de un artista, ofrecer sus 3 canciones más conocidas para elegir", s.songChoices)
     private val continuous = JCheckBox("Conversación continua (sigue escuchando unos segundos después de responder)", s.continuousConversation)
     private val autostart = JCheckBox("Iniciar con Windows", Autostart.isEnabled())
     private val hotkey = JCheckBox("Atajo Ctrl+Alt+L para hablarle (se aplica al reiniciar Lucy)", s.hotkey)
@@ -131,7 +132,7 @@ class SettingsDialog(owner: JFrame, private val app: LucyApp, tab: Int, private 
         tabs.addTab("General", form(
             row(wake), row(hey),
             labeled("Sensibilidad (más = te escucha desde más lejos, pero se activa más por error)", sensitivity),
-            labeled("Cuando la llamás", ack), row(quick), row(chat), row(continuous), row(duck), row(echo),
+            labeled("Cuando la llamás", ack), row(quick), row(chat), row(continuous), row(songChoices), row(duck), row(echo),
             labeled("Micrófono", mic),
             note("En automático Lucy usa el micrófono de la compu y nunca el de un parlante o auricular Bluetooth: abrir ese micrófono pone todo el audio en «modo llamada» (la música se escucha mal). Si elegís uno Bluetooth, pasa eso mientras Lucy escucha."),
             labeled("Potenciar el micrófono (para hablarle normal desde lejos)", boost),
@@ -246,6 +247,7 @@ class SettingsDialog(owner: JFrame, private val app: LucyApp, tab: Int, private 
         sensitivity = sensitivity.value / 100f,
         acknowledgement = Acknowledgement.entries[ack.selectedIndex.coerceAtLeast(0)],
         continuousConversation = continuous.isSelected,
+        songChoices = songChoices.isSelected,
         quickResponse = quick.isSelected,
         microphone = (mic.selectedItem as? String)?.takeIf { mic.selectedIndex > 0 } ?: "",
         micBoost = BOOSTS.getOrElse(boost.selectedIndex) { BOOSTS[0] }.first,

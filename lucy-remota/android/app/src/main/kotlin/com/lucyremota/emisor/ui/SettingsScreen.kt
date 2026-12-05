@@ -390,6 +390,12 @@ fun SettingsScreen(
                 settings.voiceOverCall,
             ) { v -> actions.update { it.copy(voiceOverCall = v) } }
 
+            SwitchRow(
+                "Elegir entre 3 canciones",
+                "Si me pedís música de un artista («poneme música de Linkin Park»), te digo sus 3 canciones más conocidas y elegís «la uno», «la dos» o «la tres»",
+                settings.songChoices,
+            ) { v -> actions.update { it.copy(songChoices = v) } }
+
             SubHeader("Reconocimiento en el auto")
             SwitchRow(
                 "Entender con Google en el auto",

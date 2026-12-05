@@ -219,6 +219,7 @@ class AppContainer(private val app: Application) {
             mediaControl, AndroidVolumeControl(app), hasMediaSessionAccess = mediaControl::hasNotificationAccess, apps = appLauncher,
             messenger = messenger, confirmMessages = { settings.settings.value.confirmMessages },
             memory = memory, assistant = com.lucyremota.nucleo.ai.FastKnowledgeAssistant(ai, com.lucyremota.nucleo.ai.Wikipedia(logger)), skills = skills, planner = ai, translator = gemini,
+            songs = com.lucyremota.nucleo.skills.InternetSongCatalog(logger), songChoices = { settings.settings.value.songChoices },
         )
     }
 

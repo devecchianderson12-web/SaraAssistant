@@ -47,7 +47,7 @@ class SearchAndOpenInterpreterTest {
     @Test
     fun `buscar musica con y sin app`() {
         assertEquals(CommandIntent.PlayMusic("despacito", "youtube"), intentOf("buscá Despacito en YouTube"))
-        assertEquals(CommandIntent.PlayMusic("soda stereo", "spotify"), intentOf("poné música de Soda Stereo en Spotify"))
+        assertEquals(CommandIntent.PlayMusic("soda stereo", "spotify", artist = true), intentOf("poné música de Soda Stereo en Spotify"))
         assertEquals(CommandIntent.PlayMusic("bachata de manuel turizo"), intentOf("reproducí la bachata de Manuel Turizo"))
         assertEquals(CommandIntent.PlayMusic("los redondos"), intentOf("poné los redondos"))
         assertEquals(CommandIntent.PlayMusic(null, "spotify"), intentOf("poné música en Spotify"))

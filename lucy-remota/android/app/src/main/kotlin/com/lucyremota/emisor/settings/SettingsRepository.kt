@@ -86,6 +86,8 @@ data class SaraSettings(
     val musicWhileListening: com.lucyremota.emisor.audio.MusicWhileListening = com.lucyremota.emisor.audio.MusicWhileListening.PAUSE_BLUETOOTH,
     /** En el auto sin música sonando, la voz sale por el canal de llamada (se escucha aunque esté la radio). */
     val voiceOverCall: Boolean = true,
+    /** «Poneme música de Linkin Park»: ofrecer sus 3 canciones más conocidas para elegir. */
+    val songChoices: Boolean = true,
     /** Con Bluetooth conectado, entender las órdenes con Google aunque el modo sea Offline. */
     val onlineInCar: Boolean = false,
     /** Respuesta rápida: ejecuta las órdenes completas sin esperar la pausa de fin de frase. */
@@ -160,6 +162,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         val micBoost = intPreferencesKey("mic_boost")
         val musicWhileListening = stringPreferencesKey("music_while_listening")
         val voiceOverCall = booleanPreferencesKey("voice_over_call")
+        val songChoices = booleanPreferencesKey("song_choices")
         val onlineInCar = booleanPreferencesKey("online_in_car")
         val quickResponse = booleanPreferencesKey("quick_response")
         val chatFollowUp = booleanPreferencesKey("chat_follow_up")
@@ -211,6 +214,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
             micBoost = (this[Keys.micBoost] ?: d.micBoost).coerceIn(1, 8),
             musicWhileListening = this[Keys.musicWhileListening].toEnum(d.musicWhileListening),
             voiceOverCall = this[Keys.voiceOverCall] ?: d.voiceOverCall,
+            songChoices = this[Keys.songChoices] ?: d.songChoices,
             onlineInCar = this[Keys.onlineInCar] ?: d.onlineInCar,
             quickResponse = this[Keys.quickResponse] ?: d.quickResponse,
             chatFollowUp = this[Keys.chatFollowUp] ?: d.chatFollowUp,
@@ -258,6 +262,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         this[Keys.micBoost] = s.micBoost
         this[Keys.musicWhileListening] = s.musicWhileListening.name
         this[Keys.voiceOverCall] = s.voiceOverCall
+        this[Keys.songChoices] = s.songChoices
         this[Keys.onlineInCar] = s.onlineInCar
         this[Keys.quickResponse] = s.quickResponse
         this[Keys.chatFollowUp] = s.chatFollowUp

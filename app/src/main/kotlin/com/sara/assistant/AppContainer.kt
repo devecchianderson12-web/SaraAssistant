@@ -171,6 +171,7 @@ class AppContainer(private val app: Application) {
             mediaControl, AndroidVolumeControl(app), hasMediaSessionAccess = mediaControl::hasNotificationAccess, apps = appLauncher,
             messenger = messenger, confirmMessages = { settings.settings.value.confirmMessages },
             memory = memory, assistant = com.sara.core.ai.FastKnowledgeAssistant(ai, com.sara.core.ai.Wikipedia(logger)), skills = skills, planner = ai, translator = gemini,
+            songs = com.sara.core.skills.InternetSongCatalog(logger), songChoices = { settings.settings.value.songChoices },
         )
     }
 

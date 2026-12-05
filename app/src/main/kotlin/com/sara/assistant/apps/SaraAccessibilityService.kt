@@ -428,6 +428,72 @@ class SaraAccessibilityService : AccessibilityService() {
         return false
     }
 
+    /**
+     * Busca y pone una canción DENTRO de una app de música, como lo haría una persona: toca la lupa,
+     * escribe, confirma y toca el resultado que más se parece; si abre una página (artista, álbum),
+     * toca «Reproducir». Sirve para apps que no aceptan búsquedas desde afuera (p. ej. BitChord).
+     */
+    private suspend fun searchAndPlayIn(pkg: String, query: String): Boolean = withContext(Dispatchers.Main) {
+        val words = com.sara.core.interpreter.TextNormalizer.tokens(com.sara.core.interpreter.TextNormalizer.normalize(query)).filter { it.length >= 3 }
+        fun visible() = pkgNodes(pkg).filter { it.isVisibleToUser }
+        // 1) La app en pantalla y el campo de búsqueda (tocando la lupa si hace falta).
+        var field: AccessibilityNodeInfo? = null
+        for (attempt in 0 until 16) {
+            delay(if (attempt == 0) 700 else 400)
+            val nodes = visible()
+            if (nodes.isEmpty()) continue
+            field = nodes.firstOrNull { it.isEditable }
+            if (field != null) break
+            nodes.firstOrNull { n ->
+                n.labels().any { SEARCH_LABEL.matches(it) } || n.viewIdResourceName?.substringAfter(":id/")?.contains("search", ignoreCase = true) == true
+            }?.let { tap(it.clickableSelfOrParent() ?: it) }
+        }
+        val input = field ?: run {
+            log("Música: no encontré dónde buscar en $pkg. En pantalla: ${screenSummary(pkg)}")
+            return@withContext false
+        }
+        if (!input.type(query)) {
+            log("Música: no pude escribir en el buscador de $pkg")
+            return@withContext false
+        }
+        delay(350)
+        val fieldBottom = android.graphics.Rect().also(input::getBoundsInScreen).bottom
+        // 2) Confirmar la búsqueda (tecla «Buscar» del teclado). Si no se puede, sirve tocar una sugerencia.
+        val entered = android.os.Build.VERSION.SDK_INT >= 30 &&
+            input.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+        log("Música: escribí «$query» en $pkg${if (entered) " y busqué" else ""}")
+        // 3) Tocar el resultado que más coincide (debajo del buscador).
+        for (attempt in 0 until 15) {
+            delay(450)
+            val candidates = visible().filter { n ->
+                !n.isEditable && !n.text.isNullOrBlank() &&
+                    android.graphics.Rect().also(n::getBoundsInScreen).top >= fieldBottom
+            }
+            val scored = candidates.map { n ->
+                val t = com.sara.core.interpreter.TextNormalizer.normalize(n.text.toString())
+                n to words.count { it in t }
+            }.filter { it.second > 0 }
+            val best = scored.maxWithOrNull(compareBy<Pair<AccessibilityNodeInfo, Int>> { it.second }
+                .thenByDescending { -android.graphics.Rect().also(it.first::getBoundsInScreen).top }) ?: continue
+            val target = best.first.clickableSelfOrParent() ?: best.first
+            if (!tap(target)) continue
+            log("Música: toqué «${best.first.text}»")
+            // 4) Si abrió una página en vez de sonar, «Reproducir» / «Aleatorio».
+            val audio = getSystemService(android.media.AudioManager::class.java)
+            repeat(8) {
+                delay(400)
+                if (audio.isMusicActive) return@withContext true
+            }
+            visible().firstOrNull { n -> n.labels().any { PLAY_LABEL.matches(it) } }?.let {
+                tap(it.clickableSelfOrParent() ?: it)
+                log("Música: toqué «${it.labels().first()}»")
+            }
+            return@withContext true
+        }
+        log("Música: no apareció «$query» en los resultados de $pkg. En pantalla: ${screenSummary(pkg)}")
+        false
+    }
+
     /** Toca el elemento: con la acción de accesibilidad o, si no es tocable, con un gesto en su centro. */
     private suspend fun tap(node: AccessibilityNodeInfo): Boolean {
         if (node.click()) return true
@@ -494,6 +560,8 @@ class SaraAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val TAG = "CerrarApps"
+        private val SEARCH_LABEL = Regex("^(buscar|búsqueda|busqueda|search|search youtube music|buscar en .*)$")
+        private val PLAY_LABEL = Regex("^(reproducir|reproducir todo|play|play all|aleatorio|shuffle|reproducción aleatoria)$")
 
         /** Textos del botón en distintas marcas (Xiaomi, Samsung, Motorola, Pixel) y en inglés. */
         private val CLEAR_ALL = Regex(
@@ -596,6 +664,12 @@ class SaraAccessibilityService : AccessibilityService() {
         suspend fun disconnectDevice(context: Context, name: String): Boolean? {
             val service = awaitInstance(context) ?: return null
             return service.disconnectLabel(name)
+        }
+
+        /** Busca y pone [query] dentro de la app [pkg]. null = sin accesibilidad. */
+        suspend fun searchAndPlay(context: Context, pkg: String, query: String): Boolean? {
+            val service = awaitInstance(context) ?: return null
+            return service.searchAndPlayIn(pkg, query)
         }
 
         fun back(context: Context) {

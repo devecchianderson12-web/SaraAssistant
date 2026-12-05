@@ -132,6 +132,8 @@ data class LucySettings(
     val voiceVolume: Float = 1f,
     val speechPauseMillis: Int = 1_700,
     val continuousConversation: Boolean = false,
+    /** «Poneme música de Linkin Park»: ofrecer sus 3 canciones más conocidas para elegir. */
+    val songChoices: Boolean = true,
     val aiProvider: AiProvider = AiProvider.GOOGLE,
     /** Mandar el audio de cada orden a Google para entenderla mejor (si hay clave). */
     val preciseRecognition: Boolean = true,
@@ -164,7 +166,7 @@ data class LucySettings(
     fun toJson(): JSONObject = JSONObject()
         .put("wakeWordEnabled", wakeWordEnabled).put("sensitivity", sensitivity.toDouble()).put("heyPrefix", heyPrefix)
         .put("acknowledgement", acknowledgement.name).put("voiceId", voiceId ?: "").put("speechRate", speechRate.toDouble())
-        .put("voiceVolume", voiceVolume.toDouble()).put("speechPauseMillis", speechPauseMillis).put("continuousConversation", continuousConversation)
+        .put("voiceVolume", voiceVolume.toDouble()).put("speechPauseMillis", speechPauseMillis).put("continuousConversation", continuousConversation).put("songChoices", songChoices)
         .put("aiProvider", aiProvider.name).put("preciseRecognition", preciseRecognition).put("duckMusic", duckMusic).put("echoCancellation", echoCancellation)
         .put("sphereVisible", sphereVisible).put("sphereAlways", sphereAlways).put("sphereSize", sphereSize)
         .put("sphereX", sphereX ?: JSONObject.NULL).put("sphereY", sphereY ?: JSONObject.NULL).put("hotkey", hotkey)
@@ -185,6 +187,7 @@ data class LucySettings(
                 voiceVolume = j.optDouble("voiceVolume", d.voiceVolume.toDouble()).toFloat(),
                 speechPauseMillis = j.optInt("speechPauseMillis", d.speechPauseMillis),
                 continuousConversation = j.optBoolean("continuousConversation", d.continuousConversation),
+                songChoices = j.optBoolean("songChoices", d.songChoices),
                 aiProvider = runCatching { AiProvider.valueOf(j.optString("aiProvider")) }.getOrDefault(d.aiProvider),
                 preciseRecognition = j.optBoolean("preciseRecognition", d.preciseRecognition),
                 duckMusic = j.optBoolean("duckMusic", d.duckMusic),

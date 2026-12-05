@@ -89,7 +89,7 @@ class AndroidAppLauncher(
     private var cache: List<InstalledApp> = emptyList()
     private var cachedAt = 0L
 
-    suspend fun installedApps(): List<InstalledApp> = withContext(Dispatchers.IO) {
+    override suspend fun installedApps(): List<InstalledApp> = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         if (cache.isNotEmpty() && now - cachedAt < CACHE_MS) return@withContext cache
         val pm = context.packageManager
@@ -100,6 +100,15 @@ class AndroidAppLauncher(
             .distinctBy { it.id }
         cachedAt = now
         cache
+    }
+
+    /** Apps de música: las que ofrecen su biblioteca (MediaBrowserService) o reproducen por búsqueda. */
+    override suspend fun musicApps(): Set<String> = withContext(Dispatchers.IO) {
+        val pm = context.packageManager
+        runCatching {
+            pm.queryIntentServices(Intent("android.media.browse.MediaBrowserService"), 0).map { it.serviceInfo.packageName } +
+                pm.queryIntentActivities(Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH), 0).map { it.activityInfo.packageName }
+        }.getOrDefault(emptyList()).toSet()
     }
 
     suspend fun find(name: String): InstalledApp? = AppMatcher.best(name, installedApps())

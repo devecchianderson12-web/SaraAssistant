@@ -166,4 +166,68 @@ class MemoryTest {
         assertEquals("Hola", messenger.sent)
         assertTrue(done.success)
     }
+
+    private object InstalledApps : AppLauncher {
+        override suspend fun open(name: String) = AppLaunchResult.Opened(name, false)
+        override suspend fun findLabel(name: String): String? = null
+        override suspend fun installedApps() = listOf(
+            com.sara.core.apps.InstalledApp("BitChord", "bit.chord"),
+            com.sara.core.apps.InstalledApp("YouTube Music", "yt.music"),
+            com.sara.core.apps.InstalledApp("YouTube", "yt"),
+            com.sara.core.apps.InstalledApp("Calculadora", "calc"),
+        )
+        override suspend fun musicApps() = setOf("bit.chord", "yt.music")
+    }
+
+    @Test
+    fun `elegir la app de musica con como`() {
+        assertEquals(
+            CommandIntent.Remember(MemoryKeys.MUSIC_APP, "Bitchord"),
+            intentOf("Sara, quiero usar bitchord como buscador predeterminado de música"),
+        )
+        assertEquals(
+            CommandIntent.Remember(MemoryKeys.MUSIC_APP, "Yt Music"),
+            intentOf("Sara, vamos a usar yt music como buscador de música a partir de ahora"),
+        )
+        assertEquals(
+            CommandIntent.Remember(MemoryKeys.MUSIC_APP, "Bichos"),
+            intentOf("quiero usar bichos como buscador predeterminado de musica"),
+        )
+    }
+
+    @Test
+    fun `nombre mal entendido pregunta antes de cambiar`() = runBlocking {
+        val memory = InMemoryStore()
+        memory.put(MemoryKeys.MUSIC_APP, "BitChord")
+        val executor = DefaultCommandExecutor(FakeMedia(), NoVolume, apps = InstalledApps, memory = memory)
+
+        // «yt music» es YouTube Music: se cambia sólo porque el usuario lo pidió.
+        val yt = executor.execute(CommandIntent.Remember(MemoryKeys.MUSIC_APP, "yt music"))
+        assertEquals("Listo, la música en YouTube Music.", yt.response)
+        assertEquals("YouTube Music", memory.get(MemoryKeys.MUSIC_APP))
+
+        // «bichos» (BitChord mal oído): pregunta y no cambia nada hasta el sí.
+        val bichos = executor.execute(CommandIntent.Remember(MemoryKeys.MUSIC_APP, "bichos"))
+        assertEquals("¿Te referís a BitChord?", bichos.confirmation?.question)
+        assertEquals("YouTube Music", memory.get(MemoryKeys.MUSIC_APP))
+        assertEquals("Listo, la música en BitChord.", bichos.confirmation!!.onConfirm().response)
+        assertEquals("BitChord", memory.get(MemoryKeys.MUSIC_APP))
+
+        // Algo que no se parece a nada: no cambia.
+        assertFalse(executor.execute(CommandIntent.Remember(MemoryKeys.MUSIC_APP, "zzzz")).success)
+        assertEquals("BitChord", memory.get(MemoryKeys.MUSIC_APP))
+    }
+
+    @Test
+    fun `abrir app mal entendida ofrece la parecida`() = runBlocking {
+        val launcher = object : AppLauncher {
+            override suspend fun open(name: String) =
+                if (name == "BitChord") AppLaunchResult.Opened(name, false) else AppLaunchResult.NotFound(name)
+            override suspend fun installedApps() = InstalledApps.installedApps()
+        }
+        val executor = DefaultCommandExecutor(FakeMedia(), NoVolume, apps = launcher)
+        val result = executor.execute(CommandIntent.OpenApp("bichos"))
+        assertEquals("¿Te referís a BitChord?", result.confirmation?.question)
+        assertTrue(result.confirmation!!.onConfirm().success)
+    }
 }

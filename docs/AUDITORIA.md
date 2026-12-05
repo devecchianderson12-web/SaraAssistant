@@ -155,3 +155,12 @@ Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compi
 | El micrófono se reabría después de cada orden (C2) | «Conversación continua» venía activada | Apagada por defecto: hace la orden y se calla hasta que digas «Sara» | — |
 | Se cerraba en plena orden (C5) | Al sacarla de Recientes se mataba el proceso al instante | Espera a que termine la orden | Compila |
 | El registro no decía qué pasó (C1) | No se anotaba el resultado | Cada orden anota «Resultado [hecho/falló/expiró/falta permiso, ms]» y la música anota qué camino usó | CI: el emulador **falla** si las órdenes no terminan «hecho» o alguna expira |
+
+### Sara 1.6.7 / Lucy 1.6.9 / Lucy en esta PC 1.5.4 (05/12) — pedido del usuario
+| Pedido / problema | Antes | Ahora | Prueba |
+|---|---|---|---|
+| Usar siempre el reproductor elegido (BitChord) | Si BitChord no buscaba, Sara se pasaba sola a otra app | Nunca cambia de app sola: busca la canción **dentro** de la app elegida (Accesibilidad: lupa → escribe → toca el resultado). Si no puede, lo dice | Compila; **probar en el teléfono** |
+| «Vamos a usar YT Music como buscador de música a partir de ahora» | No se entendía con «como» | Se guarda como app de música (sólo si el usuario lo pide) | `MemoryTest` |
+| Nombre mal entendido («bichos» por «BitChord») | «No encontré ninguna app» | Compara con las apps instaladas como un buscador; si es seguro lo usa, si se parece pregunta «¿Te referís a BitChord?». También al abrir apps | `MemoryTest` |
+| «Son las 13 y …» | La 1 de la tarde se decía «Es la 13» | «Es la 1» | `RegistrosTest` |
+| Nuevo: «poneme música de Linkin Park» | Ponía cualquier tema | Ofrece sus 3 canciones más conocidas (Deezer, o iTunes si falla; gratis, sin clave) y pone la elegida: «la uno», «opción 2», «la primera», «la última» o el nombre. Se apaga en Ajustes («Elegir entre 3 canciones») | `MusicaTest` (con respuestas de ejemplo; Deezer/iTunes no se pudieron consultar desde el servidor de pruebas) |
