@@ -157,4 +157,42 @@ class RemotoTest {
         link.unpair()
         link.close()
     }
+
+    private class CountingMedia : MediaControl {
+        var calls = 0
+        override suspend fun perform(action: MediaAction, query: String?, app: String?): MediaActionResult {
+            calls++
+            return MediaActionResult.Done(app)
+        }
+    }
+
+    /** En el teléfono Lucy sólo informa: las acciones nunca se hacen en el teléfono. */
+    @Test
+    fun `lucy no hace acciones en el telefono`() = runBlocking {
+        val link = PhoneLink(MemStore(), SoftwareIdentity(), { }, relayUrl = null)
+        val media = CountingMedia()
+        val memory = InMemoryStore()
+        val local = DefaultCommandExecutor(media, NoVolume, memory = memory)
+        val songs = object : com.lucyremota.nucleo.skills.SongCatalog {
+            override suspend fun topSongs(artist: String, limit: Int) = listOf(
+                com.lucyremota.nucleo.skills.Song("In the End", "Linkin Park"), com.lucyremota.nucleo.skills.Song("Numb", "Linkin Park"),
+            )
+        }
+        val exec = RemoteExecutor(link, local, OrderLog(), { "prueba" }, prefs = memory, songs = songs, songChoices = { true })
+
+        // Mensajes y alarmas: no se hacen en el teléfono.
+        val msg = exec.execute(CommandIntent.SendMessage("notas", "hola"))
+        assertTrue(!msg.success && msg.response == RemoteExecutor.ONLY_PC)
+        val alarm = exec.execute(CommandIntent.Skill("alarma", "crear", mapOf("hora" to "7")))
+        assertEquals(RemoteExecutor.ONLY_PC, alarm.response)
+        // «Vamos a usar YouTube Music»: es el servicio de la PC, sin buscar apps del teléfono.
+        val yt = exec.execute(CommandIntent.Remember(com.lucyremota.nucleo.memory.MemoryKeys.MUSIC_APP, "yt music"))
+        assertEquals("youtube_music", memory.get(MusicServices.KEY))
+        assertTrue(yt.success)
+        // Música de un artista: ofrece las opciones (después la elegida va a la PC).
+        val asked = exec.execute(CommandIntent.PlayMusic("linkin park", artist = true))
+        assertEquals("De Linkin Park tengo: 1, In the End; 2, Numb. ¿Cuál querés?", asked.followUp?.question)
+        assertEquals(0, media.calls)
+        link.close()
+    }
 }

@@ -164,3 +164,10 @@ Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compi
 | Nombre mal entendido («bichos» por «BitChord») | «No encontré ninguna app» | Compara con las apps instaladas como un buscador; si es seguro lo usa, si se parece pregunta «¿Te referís a BitChord?». También al abrir apps | `MemoryTest` |
 | «Son las 13 y …» | La 1 de la tarde se decía «Es la 13» | «Es la 1» | `RegistrosTest` |
 | Nuevo: «poneme música de Linkin Park» | Ponía cualquier tema | Ofrece sus 3 canciones más conocidas (Deezer, o iTunes si falla; gratis, sin clave) y pone la elegida: «la uno», «opción 2», «la primera», «la última» o el nombre. Se apaga en Ajustes («Elegir entre 3 canciones») | `MusicaTest` (con respuestas de ejemplo; Deezer/iTunes no se pudieron consultar desde el servidor de pruebas) |
+
+### Lucy 1.6.10 + Lucy PC (05/12) — Lucy hace las cosas sólo en la PC
+| Problema | Causa | Arreglo | Prueba |
+|---|---|---|---|
+| Lucy abría YT Music en el teléfono | Modo «Lucy completa»: sin PC conectada hacía todo en el teléfono, y la IA podía usar habilidades del teléfono | En el teléfono Lucy sólo informa (hora, clima, preguntas, cuentas, notificaciones, charla). Música, apps, volumen, mensajes, alarmas: sólo en la PC (o avisa «Eso no lo hago en el teléfono») | `RemotoTest` |
+| «Poneme alguna música de Arjona»: sin opciones y otro artista | Lucy mandaba el pedido directo a la PC, sin pasar por las 3 opciones | Las 3 opciones se ofrecen en Lucy y la elegida va a la PC | `RemotoTest` |
+| La PC cerraba YouTube Music y lo volvía a abrir | Estaba hecho así a propósito (en PCs lentas buscar adentro dejaba la ventana en negro) | Si está abierta, busca en esa misma ventana (buscador → escribe → toca el resultado con la accesibilidad de Windows). Sólo si eso falla la abre en la canción | Compila en la CI; **probar en la PC** |

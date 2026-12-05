@@ -159,17 +159,24 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
             case "youtube_music":
             {
                 var music = apps.MusicApp("youtube") is { IsWebApp: true } installed ? installed : AppsModule.BrowserMusic;
-                var id = await FirstVideo(query, ct);
-                var url = id != null ? "https://music.youtube.com/watch?v=" + id + (radio ? "&list=RDAMVM" + id : "") : info.searchUrl(query);
-                // Ya abierta: se cierra y se abre en la canción (una sola ventana, sin tocar nada adentro).
+                var done = new JsonObject { ["query"] = query, ["app"] = "YouTube Music" };
+                var said = radio ? $"Listo, te pongo música de {query} en YouTube Music." : $"Listo, pongo «{query}» en YouTube Music.";
+                // Ya abierta: se busca en esa misma ventana, como una persona (buscador → escribe → toca el resultado).
                 var open = WebMusic.FindWindow(music);
                 if (open != 0)
                 {
+                    if (await WebMusic.SearchAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(12), ct, query) is { } played)
+                    {
+                        return Outcome.Ok(said, done);
+                    }
+                    // No se pudo tocar adentro (otra página tapando, PC lenta): recién ahí se abre en la canción.
                     Native.WinUi.Close(open);
                     for (var t = 0; t < 30 && WebMusic.FindWindow(music) != 0; t++) await Task.Delay(100, ct);
                 }
+                var id = await FirstVideo(query, ct);
+                var url = id != null ? "https://music.youtube.com/watch?v=" + id + (radio ? "&list=RDAMVM" + id : "") : info.searchUrl(query);
                 if (!apps.LaunchAt(music, url)) M.ShellOpen(url);
-                return Outcome.Ok(radio ? $"Listo, te pongo música de {query} en YouTube Music." : $"Listo, pongo «{query}» en YouTube Music.", new JsonObject { ["query"] = query, ["app"] = "YouTube Music" });
+                return Outcome.Ok(said, done);
             }
             case "youtube":
             {

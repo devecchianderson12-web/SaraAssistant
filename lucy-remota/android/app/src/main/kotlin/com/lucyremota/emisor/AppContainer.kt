@@ -101,7 +101,8 @@ class AppContainer(private val app: Application) {
     val scheduler = com.lucyremota.emisor.skills.Scheduler(app)
     private val location = com.lucyremota.emisor.skills.LocationProvider(app)
     private val lists = com.lucyremota.nucleo.skills.ListBook(com.lucyremota.emisor.skills.PrefsTextStore(app, "lucy_lists"))
-    private val plannerSupport = com.lucyremota.nucleo.ai.PlannerSupport({ skills }, memory)
+    /** La IA sólo usa lo que informa en el teléfono; las acciones van a la PC (por [remoteExecutor]). */
+    private val plannerSupport = com.lucyremota.nucleo.ai.PlannerSupport({ plannerSkills }, memory)
     private val claude = com.lucyremota.nucleo.ai.ClaudeAssistant({ secrets.get(SecretStore.ANTHROPIC_KEY) }, plannerSupport, logger)
     private val gemini = com.lucyremota.nucleo.ai.GeminiAssistant({ secrets.get(SecretStore.GEMINI_KEY)?.takeIf { it.isNotBlank() } ?: BuildConfig.GEMINI_DEFAULT_KEY.takeIf { it.isNotBlank() } }, memory, logger, plannerSupport)
     /** IA: Google para preguntas con datos actuales; Claude (si hay clave) para planificar. */
@@ -148,6 +149,15 @@ class AppContainer(private val app: Application) {
         )
     }
 
+    /** Lo que la IA puede usar: acciones → la PC; del teléfono, sólo lo que informa. */
+    private val plannerSkills: com.lucyremota.nucleo.skills.SkillRegistry by lazy {
+        com.lucyremota.nucleo.skills.SkillRegistry(
+            listOf(com.lucyremota.nucleo.skills.CommandSkills { remoteExecutor }) +
+                skills.skills.filter { it.id in com.lucyremota.remoto.RemoteExecutor.PHONE_INFO_SKILLS },
+            isGranted = { com.lucyremota.emisor.permissions.PermissionCenter.isGranted(app, it) },
+        )
+    }
+
     // ---------------------------------------------------------------- Computadoras (Lucy Remota)
     /** Las PC vinculadas (se elige una a la vez). */
     val phoneStore = com.lucyremota.emisor.pc.PrefsPhoneStore(app)
@@ -156,10 +166,11 @@ class AppContainer(private val app: Application) {
         com.lucyremota.protocolo.PhoneLink(phoneStore, com.lucyremota.emisor.pc.KeystoreIdentity(), { logger.d("Enlace", it) })
     }
     @Volatile private var lastHeard = ""
-    /** Música, volumen y apps a la PC conectada; todo lo demás (y sin PC) en el teléfono, como Sara. */
+    /** Las acciones van siempre a la PC; en el teléfono Lucy sólo informa (hora, clima, preguntas, charla). */
     private val remoteExecutor by lazy {
         com.lucyremota.remoto.RemoteExecutor(
-            link, executor, orders, { lastHeard }, phoneFallback = true, prefs = memory,
+            link, executor, orders, { lastHeard }, phoneFallback = false, prefs = memory,
+            songs = com.lucyremota.nucleo.skills.InternetSongCatalog(logger), songChoices = { settings.settings.value.songChoices },
             screen = com.lucyremota.emisor.pc.ScreenToPhone(app, gemini),
             phoneNowPlaying = { mediaControl.nowPlaying() },
         )
@@ -208,7 +219,7 @@ class AppContainer(private val app: Application) {
             calendar = { skills.skill("calendario") },
             bluetoothAudio = { micRouter.bluetoothAudioConnected() },
             logger = logger, scope = scope,
-            playMusic = { executor.execute(com.lucyremota.nucleo.model.CommandIntent.PlayMusic()) },
+            playMusic = { remoteExecutor.execute(com.lucyremota.nucleo.model.CommandIntent.PlayMusic()) },
             hasCarRoutine = { memory.get(com.lucyremota.nucleo.memory.MemoryKeys.routineKey("modo auto")) != null },
             onIncomingCall = ::callOnPc,
         )
@@ -219,7 +230,6 @@ class AppContainer(private val app: Application) {
             mediaControl, AndroidVolumeControl(app), hasMediaSessionAccess = mediaControl::hasNotificationAccess, apps = appLauncher,
             messenger = messenger, confirmMessages = { settings.settings.value.confirmMessages },
             memory = memory, assistant = com.lucyremota.nucleo.ai.FastKnowledgeAssistant(ai, com.lucyremota.nucleo.ai.Wikipedia(logger)), skills = skills, planner = ai, translator = gemini,
-            songs = com.lucyremota.nucleo.skills.InternetSongCatalog(logger), songChoices = { settings.settings.value.songChoices },
         )
     }
 

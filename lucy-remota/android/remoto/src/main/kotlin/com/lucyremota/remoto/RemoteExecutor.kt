@@ -34,6 +34,10 @@ class RemoteExecutor(
     private val screen: ScreenHandler? = null,
     /** Qué suena en el teléfono (para pasar la música a la PC). */
     private val phoneNowPlaying: suspend () -> com.lucyremota.nucleo.execution.NowPlayingInfo? = { null },
+    /** Canciones más conocidas de un artista («poneme música de Linkin Park» → 3 opciones). */
+    private val songs: com.lucyremota.nucleo.skills.SongCatalog? = null,
+    /** Ajuste «Elegir entre 3 canciones». */
+    private val songChoices: () -> Boolean = { false },
 ) : CommandExecutor {
 
     /** La pantalla de la PC llegó al teléfono. */
@@ -59,11 +63,17 @@ class RemoteExecutor(
             }
             return ExecutionResult(true, said.joinToString(" "), informative = true)
         }
-        // «Usá Spotify para la música» con una PC conectada: es el servicio de la PC.
-        if (intent is CommandIntent.Remember && intent.key == com.lucyremota.nucleo.memory.MemoryKeys.MUSIC_APP && prefs != null && link.state.value is com.lucyremota.protocolo.LinkState.Connected) {
-            MusicServices.parse(intent.value)?.let { service ->
+        // «Usá Spotify para la música»: es el servicio de la PC (sólo en Lucy completa, sin PC, se busca una app del teléfono).
+        if (intent is CommandIntent.Remember && intent.key == com.lucyremota.nucleo.memory.MemoryKeys.MUSIC_APP && prefs != null &&
+            (!phoneFallback || link.state.value is com.lucyremota.protocolo.LinkState.Connected)
+        ) {
+            val service = MusicServices.parse(intent.value)
+            if (service != null) {
                 prefs.put(MusicServices.KEY, service)
                 return ExecutionResult(true, "Listo, en la computadora la música la pongo en ${MusicServices.label(service)}.")
+            }
+            if (!phoneFallback) {
+                return ExecutionResult(false, "No conozco ese servicio de música. Decime, por ejemplo, YouTube Music o Spotify.", ErrorKind.EXECUTION_FAILED)
             }
         }
         // La primera vez que se pide música para la PC: «¿Qué servicio de música preferís?».
@@ -82,6 +92,16 @@ class RemoteExecutor(
                 }
             })
         }
+        // «Poneme música de Linkin Park»: 3 canciones para elegir; la elegida se pone en la PC.
+        val catalog = songs
+        if (intent is CommandIntent.PlayMusic && intent.artist && intent.query != null && catalog != null && songChoices()) {
+            val top = runCatching { kotlinx.coroutines.withTimeoutOrNull(6_000) { catalog.topSongs(intent.query!!, 3) } }.getOrNull().orEmpty()
+            if (top.size >= 2) {
+                return ExecutionResult(true, "", followUp = com.lucyremota.nucleo.execution.FollowUp(songOptions(intent.query!!, top)) { answer ->
+                    chooseSong(answer, top, intent, retry = true)
+                })
+            }
+        }
         if (intent is CommandIntent.Skill && intent.skill == PcInterpreter.PC) {
             when (intent.action) {
                 "GET_SCREEN" -> return screenToPhone(intent.args[PcInterpreter.QUESTION], save = intent.args[PcInterpreter.SAVE] != null)
@@ -98,14 +118,39 @@ class RemoteExecutor(
         return send(remote, confirmed = false)
     }
 
+    private fun songOptions(asked: String, top: List<com.lucyremota.nucleo.skills.Song>): String {
+        val artist = top.firstOrNull()?.artist?.ifBlank { null } ?: asked
+        return "De $artist tengo: ${top.mapIndexed { i, s -> "${i + 1}, ${s.title}" }.joinToString("; ")}. ¿Cuál querés?"
+    }
+
+    private suspend fun chooseSong(answer: String, top: List<com.lucyremota.nucleo.skills.Song>, asked: CommandIntent.PlayMusic, retry: Boolean): ExecutionResult {
+        val index = com.lucyremota.nucleo.skills.SongChoice.pick(answer, top)
+        return when {
+            index == com.lucyremota.nucleo.skills.SongChoice.CANCEL -> ExecutionResult(true, "Listo, no pongo nada.")
+            index != null -> {
+                val song = top[index]
+                execute(CommandIntent.PlayMusic(listOf(song.title, song.artist).filter { it.isNotBlank() }.joinToString(" "), asked.app))
+            }
+            retry -> ExecutionResult(true, "", followUp = com.lucyremota.nucleo.execution.FollowUp("Decime el número, del 1 al ${top.size}.") { again ->
+                chooseSong(again, top, asked, retry = false)
+            })
+            else -> ExecutionResult(false, "No te entendí cuál.", ErrorKind.RECOGNITION_FAILED)
+        }
+    }
+
+    /**
+     * Lo que no va a la PC. En el teléfono Lucy sólo informa (hora, clima, cuentas, preguntas, charla,
+     * recuerdos): no hace acciones en el teléfono (ni música, ni apps, ni mensajes, ni alarmas).
+     */
     private suspend fun localOrExplain(intent: CommandIntent): ExecutionResult = when (intent) {
         is CommandIntent.CloseBackgroundApps -> ExecutionResult(true, "En la computadora no cierro todo junto: decime qué programa cierro.", informative = true)
         is CommandIntent.Skill -> when {
-            intent.skill == "calculadora" || intent.skill == "listas" || intent.skill == "gustos" -> local.execute(intent)
+            intent.skill in PHONE_INFO_SKILLS -> local.execute(intent)
             intent.skill == "dispositivo" && intent.action == "desbloquear" ->
                 ExecutionResult(true, "Por seguridad Windows no deja desbloquearla a distancia: entrá con tu PIN o contraseña.", informative = true)
-            else -> ExecutionResult(false, "Eso todavía no lo hago en la computadora.", ErrorKind.EXECUTION_FAILED)
+            else -> ExecutionResult(false, ONLY_PC, ErrorKind.EXECUTION_FAILED, informative = true)
         }
+        is CommandIntent.SendMessage -> ExecutionResult(false, ONLY_PC, ErrorKind.EXECUTION_FAILED, informative = true)
         else -> local.execute(intent) // charla, preguntas, memoria, cancelar
     }
 
@@ -252,6 +297,9 @@ class RemoteExecutor(
     }
 
     companion object {
+        /** Habilidades del teléfono que sólo informan (Lucy no hace acciones en el teléfono). */
+        val PHONE_INFO_SKILLS = setOf("calculadora", "listas", "gustos", "clima", "google", "traductor", "notificaciones", "resumen", "diagnostico", "camara")
+        const val ONLY_PC = "Eso no lo hago en el teléfono: yo hago las cosas en la computadora."
         /** Órdenes que piden un dato: su respuesta se dice entera. */
         /** Parámetros numéricos de las órdenes de la PC. */
         private val NUMERIC = setOf("minutes", "level", "delta")
