@@ -62,6 +62,8 @@ class VoskWakeWordEngine(
             val peaks = ArrayDeque<Int>()
             var detected = false
             var restart = false
+            // Si un llamado se rechaza y enseguida hay otro, es que la persona insiste: se acepta.
+            var lastRejectedAt = 0L
             var chunks = 0
             try {
                 val outcome = microphone.capture(echoCancellation) { buffer, length ->
@@ -101,11 +103,14 @@ class VoskWakeWordEngine(
                         detected = true
                     } else if (candidate) {
                         val t0 = System.currentTimeMillis()
-                        val ok = verify(model, quick, window, config.sensitivity, config.requirePrefix)
-                        logger.d(TAG, "Verificación ${if (ok) "aceptada" else "rechazada"} en ${System.currentTimeMillis() - t0} ms")
-                        if (ok) {
+                        val (ok, heard) = verify(model, quick, window, config.sensitivity, config.requirePrefix)
+                        logger.d(TAG, "Verificación ${if (ok) "aceptada" else "rechazada"} en ${System.currentTimeMillis() - t0} ms (oyó «$heard»)")
+                        val insisting = !ok && t0 - lastRejectedAt <= INSIST_WINDOW_MS
+                        if (ok || insisting) {
+                            if (insisting) logger.d(TAG, "Segundo llamado seguido: lo acepto (no te estaba escuchando)")
                             detected = true
                         } else {
+                            lastRejectedAt = t0
                             gate.rejected()
                             logger.d(TAG, "Candidato rechazado en la verificación")
                         }
@@ -135,7 +140,8 @@ class VoskWakeWordEngine(
      * «luego»…), que se decodifica en milisegundos. Sólo si ahí no gana «Sara» se prueba la
      * transcripción libre (más lenta, pero rescata los «Sara» dichos raro).
      */
-    private fun verify(model: Model, quick: Recognizer, window: ArrayDeque<ByteArray>, sensitivity: Float, requirePrefix: Boolean): Boolean {
+    /** (aceptado, lo que oyó el verificador: para el registro). */
+    private fun verify(model: Model, quick: Recognizer, window: ArrayDeque<ByteArray>, sensitivity: Float, requirePrefix: Boolean): Pair<Boolean, String> {
         val recent = window.toList().takeLast(VERIFY_CHUNKS)
         val raw = ByteArrayOutputStream(recent.sumOf { it.size }).apply { recent.forEach { write(it) } }.toByteArray()
         val audio = WakeWordTuning.applyGain(raw, raw.size, WakeWordTuning.gainFor(WakeWordTuning.peakOf(raw, raw.size)))
@@ -145,13 +151,13 @@ class VoskWakeWordEngine(
             JSONObject(quick.finalResult).optString("text")
         }.getOrDefault("")
         if (requirePrefix) {
-            if (WakeWordTuning.verifiedWithPrefix(fast)) return true
+            if (WakeWordTuning.verifiedWithPrefix(fast)) return true to fast
         } else if (fast.split(' ').any { it in WakeWordTuning.KEYWORD_ALIASES }) {
-            return true
+            return true to fast
         }
-        if (sensitivity < 0.3f) return false
+        if (sensitivity < 0.3f) return false to fast
         val free = transcribe(model, audio, null)
-        return if (requirePrefix) WakeWordTuning.verifiedWithPrefix(free) else WakeWordTuning.verifiedByTranscript(free)
+        return (if (requirePrefix) WakeWordTuning.verifiedWithPrefix(free) else WakeWordTuning.verifiedByTranscript(free)) to "$fast | $free"
     }
 
     private fun parseWords(json: String): List<Pair<String, Float>> {
@@ -189,6 +195,8 @@ class VoskWakeWordEngine(
         /** Confianza con la que «Sara» dicha sola se acepta sin segunda verificación. */
         const val SURE_CONFIDENCE = 0.7f
         const val MUSIC_CHECK_CHUNKS = 20 // cada 2 s
+        /** Dos llamados seguidos en este tiempo: la persona insiste (en el auto el ruido hace dudar al verificador). */
+        const val INSIST_WINDOW_MS = 6_000L
         val COMPETITORS: String get() = WakeWordTuning.COMPETITOR_GRAMMAR.joinToString(",", "[", "]") { "\"$it\"" }
         /** Primera etapa de «Ey Sara»: el nombre solo o con el llamado delante. */
         val PREFIXED_GRAMMAR: String get() = (WakeWordTuning.PREFIXED_PHRASES + listOf(WakeWordTuning.profile.keyword, "[unk]")).joinToString(",", "[", "]") { "\"$it\"" }

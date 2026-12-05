@@ -98,6 +98,7 @@ class VoskWakeWordEngine(
         val window = ArrayDeque<ByteArray>()
         val peaks = ArrayDeque<Int>()
         var detected = false
+        var lastRejectedAt = 0L
         try {
             val outcome = microphone.capture { buffer, length ->
                 val raw = buffer.copyOf(length)
@@ -123,9 +124,15 @@ class VoskWakeWordEngine(
                     gate.onPartial(JSONObject(recognizer.partialResult).optString("partial").split(' '))
                 }
                 if (candidate) {
+                    val now = System.currentTimeMillis()
                     if (verify(model, window, config.sensitivity, config.requirePrefix)) {
                         detected = true
+                    } else if (now - lastRejectedAt <= INSIST_WINDOW_MS) {
+                        // Segundo llamado seguido: la persona insiste, se acepta.
+                        logger.d(TAG, "Segundo llamado seguido: lo acepto")
+                        detected = true
                     } else {
+                        lastRejectedAt = now
                         gate.rejected()
                         logger.d(TAG, "Candidato rechazado en la verificación")
                     }
@@ -148,6 +155,8 @@ class VoskWakeWordEngine(
     }
 
     /** Segunda etapa sobre la ventana de audio (ver la explicación de la clase). */
+    private val INSIST_WINDOW_MS = 6_000L
+
     internal fun verify(model: Model, window: Collection<ByteArray>, sensitivity: Float, requirePrefix: Boolean): Boolean {
         val raw = ByteArrayOutputStream(window.sumOf { it.size }).apply { window.forEach { write(it) } }.toByteArray()
         val audio = WakeWordTuning.applyGain(raw, raw.size, WakeWordTuning.gainFor(WakeWordTuning.peakOf(raw, raw.size)))

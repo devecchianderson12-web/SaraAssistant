@@ -181,3 +181,8 @@ Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compi
 | Problema | Causa | Arreglo | Prueba |
 |---|---|---|---|
 | «Quiero la de (canción)» → «no entendí» | El título se comparaba con toda la frase («quiero…») | Se saca el relleno y el artista y se compara palabra por palabra (tolera errores). Entiende número, ordinal, «la del medio», «la última», «cualquiera», el nombre o parte del nombre. Si igual no entiende, le pregunta a la IA | `MusicaTest` |
+
+### Sara 1.6.10 / Lucy 1.7.2 / Lucy en esta PC 1.5.7 (05/12)
+| Problema (evidencia) | Causa | Arreglo | Prueba |
+|---|---|---|---|
+| «No me escucha» (registro: decenas de «Candidato rechazado en la verificación») | El segundo filtro de «Sara» descarta llamados reales con ruido (auto) | Si un llamado se rechaza y hay otro en 6 s, se acepta (la persona insiste). El registro anota qué oyó el filtro, para ajustarlo con datos | Compila; **probar en el auto** |
