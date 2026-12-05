@@ -177,6 +177,7 @@ class RemotoTest {
             override suspend fun topSongs(artist: String, limit: Int) = listOf(
                 com.lucyremota.nucleo.skills.Song("In the End", "Linkin Park"), com.lucyremota.nucleo.skills.Song("Numb", "Linkin Park"),
             )
+            override suspend fun topSongsIfArtist(query: String, limit: Int) = topSongs(query, limit)
         }
         val exec = RemoteExecutor(link, local, OrderLog(), { "prueba" }, prefs = memory, songs = songs, songChoices = { true })
 
@@ -189,6 +190,9 @@ class RemotoTest {
         val yt = exec.execute(CommandIntent.Remember(com.lucyremota.nucleo.memory.MemoryKeys.MUSIC_APP, "yt music"))
         assertEquals("youtube_music", memory.get(MusicServices.KEY))
         assertTrue(yt.success)
+        // «Poné Arjona» (sólo el nombre): también ofrece las opciones.
+        val bare = exec.execute(CommandIntent.PlayMusic("arjona"))
+        assertEquals("De Linkin Park tengo: 1, In the End; 2, Numb. ¿Cuál querés?", bare.followUp?.question)
         // Música de un artista: ofrece las opciones (después la elegida va a la PC).
         val asked = exec.execute(CommandIntent.PlayMusic("linkin park", artist = true))
         assertEquals("De Linkin Park tengo: 1, In the End; 2, Numb. ¿Cuál querés?", asked.followUp?.question)

@@ -61,6 +61,7 @@ class MusicaTest {
 
     private class Catalog(private val songs: List<Song>) : SongCatalog {
         override suspend fun topSongs(artist: String, limit: Int) = songs
+        override suspend fun topSongsIfArtist(query: String, limit: Int) = if (query == "arjona") songs else emptyList()
     }
 
     private class RecordingMedia : com.sara.core.execution.MediaControl {
@@ -97,5 +98,24 @@ class MusicaTest {
         val direct = executor.execute(CommandIntent.PlayMusic("arjona", artist = true))
         assertEquals(null, direct.followUp)
         assertEquals("arjona", media.query)
+    }
+
+    @Test
+    fun `pone arjona tambien ofrece opciones`() = kotlinx.coroutines.runBlocking {
+        assertEquals(CommandIntent.PlayMusic("arjona"), intentOf("Lucy, poné Arjona"))
+        val songs = listOf(Song("Mujeres", "Ricardo Arjona"), Song("Historia de Taxi", "Ricardo Arjona"), Song("Señora de las cuatro décadas", "Ricardo Arjona"))
+        val media = RecordingMedia()
+        val executor = com.sara.core.execution.DefaultCommandExecutor(media, NoVolume, songs = Catalog(songs), songChoices = { true })
+        val asked = executor.execute(CommandIntent.PlayMusic("arjona"))
+        assertEquals("De Ricardo Arjona tengo: 1, Mujeres; 2, Historia de Taxi; 3, Señora de las cuatro décadas. ¿Cuál querés?", asked.followUp?.question)
+        // Una canción («poné Despacito») va directo.
+        val song = executor.execute(CommandIntent.PlayMusic("despacito"))
+        assertEquals(null, song.followUp)
+        assertEquals("despacito", media.query)
+
+        assertEquals(true, InternetSongCatalog.isArtistName("arjona", "Ricardo Arjona"))
+        assertEquals(true, InternetSongCatalog.isArtistName("linkin park", "Linkin Park"))
+        assertEquals(false, InternetSongCatalog.isArtistName("despacito", "Luis Fonsi"))
+        assertEquals(false, InternetSongCatalog.isArtistName("numb linkin park", "Linkin Park"))
     }
 }

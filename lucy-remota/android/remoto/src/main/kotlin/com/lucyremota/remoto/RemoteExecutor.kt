@@ -94,8 +94,12 @@ class RemoteExecutor(
         }
         // «Poneme música de Linkin Park»: 3 canciones para elegir; la elegida se pone en la PC.
         val catalog = songs
-        if (intent is CommandIntent.PlayMusic && intent.artist && intent.query != null && catalog != null && songChoices()) {
-            val top = runCatching { kotlinx.coroutines.withTimeoutOrNull(6_000) { catalog.topSongs(intent.query!!, 3) } }.getOrNull().orEmpty()
+        if (intent is CommandIntent.PlayMusic && intent.query != null && catalog != null && songChoices()) {
+            // «Música de Arjona» seguro es un artista; «poné Arjona» se fija si el nombre es de un artista.
+            val q = intent.query!!
+            val top = runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(6_000) { if (intent.artist) catalog.topSongs(q, 3) else catalog.topSongsIfArtist(q, 3) }
+            }.getOrNull().orEmpty()
             if (top.size >= 2) {
                 return ExecutionResult(true, "", followUp = com.lucyremota.nucleo.execution.FollowUp(songOptions(intent.query!!, top)) { answer ->
                     chooseSong(answer, top, intent, retry = true)
@@ -129,7 +133,8 @@ class RemoteExecutor(
             index == com.lucyremota.nucleo.skills.SongChoice.CANCEL -> ExecutionResult(true, "Listo, no pongo nada.")
             index != null -> {
                 val song = top[index]
-                execute(CommandIntent.PlayMusic(listOf(song.title, song.artist).filter { it.isNotBlank() }.joinToString(" "), asked.app))
+                // Directo a la PC (sin volver a preguntar).
+                send(toRemote(CommandIntent.PlayMusic(listOf(song.title, song.artist).filter { it.isNotBlank() }.joinToString(" "), asked.app))!!, confirmed = false)
             }
             retry -> ExecutionResult(true, "", followUp = com.lucyremota.nucleo.execution.FollowUp("Decime el número, del 1 al ${top.size}.") { again ->
                 chooseSong(again, top, asked, retry = false)

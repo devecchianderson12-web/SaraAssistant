@@ -297,9 +297,13 @@ class DefaultCommandExecutor(
         val preferred = memory?.get(MemoryKeys.MUSIC_APP)
         val artist = intent.query
         val catalog = songs
-        if (intent.artist && artist != null && catalog != null && songChoices()) {
-            val top = runCatching { kotlinx.coroutines.withTimeoutOrNull(SONGS_TIMEOUT_MS) { catalog.topSongs(artist, 3) } }
-                .getOrNull().orEmpty()
+        if (artist != null && catalog != null && songChoices()) {
+            // «Música de Arjona» seguro es un artista; «poné Arjona» se fija si el nombre es de un artista.
+            val top = runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(SONGS_TIMEOUT_MS) {
+                    if (intent.artist) catalog.topSongs(artist, 3) else catalog.topSongsIfArtist(artist, 3)
+                }
+            }.getOrNull().orEmpty()
             if (top.size >= 2) {
                 return ExecutionResult(true, "", followUp = FollowUp(responses.songOptions(artist, top)) { answer ->
                     chooseSong(answer, top, intent.app, preferred, retry = true)

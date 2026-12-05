@@ -171,3 +171,8 @@ Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compi
 | Lucy abría YT Music en el teléfono | Modo «Lucy completa»: sin PC conectada hacía todo en el teléfono, y la IA podía usar habilidades del teléfono | En el teléfono Lucy sólo informa (hora, clima, preguntas, cuentas, notificaciones, charla). Música, apps, volumen, mensajes, alarmas: sólo en la PC (o avisa «Eso no lo hago en el teléfono») | `RemotoTest` |
 | «Poneme alguna música de Arjona»: sin opciones y otro artista | Lucy mandaba el pedido directo a la PC, sin pasar por las 3 opciones | Las 3 opciones se ofrecen en Lucy y la elegida va a la PC | `RemotoTest` |
 | La PC cerraba YouTube Music y lo volvía a abrir | Estaba hecho así a propósito (en PCs lentas buscar adentro dejaba la ventana en negro) | Si está abierta, busca en esa misma ventana (buscador → escribe → toca el resultado con la accesibilidad de Windows). Sólo si eso falla la abre en la canción | Compila en la CI; **probar en la PC** |
+
+### Sara 1.6.8 / Lucy 1.7.0 / Lucy en esta PC 1.5.5 (05/12)
+| Problema | Causa | Arreglo | Prueba |
+|---|---|---|---|
+| «Lucy, poné Arjona» no ofrecía las 3 canciones | Sólo se ofrecían con «música de X» | Si lo pedido es el nombre de un artista (se comprueba en Deezer) se ofrecen las 3; si es una canción, va directo | `MusicaTest`, `RemotoTest` |

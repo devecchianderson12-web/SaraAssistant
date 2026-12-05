@@ -15,6 +15,12 @@ data class Song(val title: String, val artist: String)
 /** Las canciones más conocidas de un artista («poneme música de Linkin Park» → 3 opciones). */
 interface SongCatalog {
     suspend fun topSongs(artist: String, limit: Int = 3): List<Song>
+
+    /**
+     * «Poné Arjona»: si lo pedido es el nombre de un artista, sus canciones más conocidas; si es una
+     * canción («poné Despacito») o no se sabe, lista vacía.
+     */
+    suspend fun topSongsIfArtist(query: String, limit: Int = 3): List<Song> = emptyList()
 }
 
 /**
@@ -36,6 +42,15 @@ open class InternetSongCatalog(private val logger: SaraLogger? = null) : SongCat
         }
     }
 
+    override suspend fun topSongsIfArtist(query: String, limit: Int): List<Song> = withContext(Dispatchers.IO) {
+        runCatching {
+            val q = URLEncoder.encode(query, "UTF-8")
+            val (id, name) = get("https://api.deezer.com/search/artist?q=$q&limit=1")?.let(::deezerArtist) ?: return@runCatching emptyList()
+            if (!isArtistName(query, name)) return@runCatching emptyList()
+            get("https://api.deezer.com/artist/$id/top?limit=10")?.let { deezerTop(it, limit) }.orEmpty()
+        }.onFailure { logger?.w(TAG, "Deezer: ${it.message}") }.getOrNull().orEmpty()
+    }
+
     protected open fun get(url: String): String? {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 3_000
@@ -55,8 +70,22 @@ open class InternetSongCatalog(private val logger: SaraLogger? = null) : SongCat
         /** «Numb (Live)» / «In the End - Remastered» → «Numb» / «In the End». */
         fun cleanTitle(title: String): String = title.replace(EXTRA, "").trim().ifEmpty { title.trim() }
 
-        fun deezerArtistId(json: String): Long? =
-            JSONObject(json).optJSONArray("data")?.optJSONObject(0)?.optLong("id")?.takeIf { it > 0 }
+        fun deezerArtistId(json: String): Long? = deezerArtist(json)?.first
+
+        fun deezerArtist(json: String): Pair<Long, String>? {
+            val a = JSONObject(json).optJSONArray("data")?.optJSONObject(0) ?: return null
+            val id = a.optLong("id").takeIf { it > 0 } ?: return null
+            return id to a.optString("name")
+        }
+
+        /** «arjona» nombra a «Ricardo Arjona»; «despacito» no nombra a «Luis Fonsi». */
+        fun isArtistName(query: String, artist: String): Boolean {
+            val q = TextNormalizer.normalize(query)
+            val a = TextNormalizer.normalize(artist)
+            if (q.isBlank() || a.isBlank()) return false
+            if (q == a || q.replace(" ", "") == a.replace(" ", "")) return true
+            return AppMatcher.score(query, artist) >= 0.85
+        }
 
         fun deezerTop(json: String, limit: Int): List<Song> {
             val data = JSONObject(json).optJSONArray("data") ?: return emptyList()
