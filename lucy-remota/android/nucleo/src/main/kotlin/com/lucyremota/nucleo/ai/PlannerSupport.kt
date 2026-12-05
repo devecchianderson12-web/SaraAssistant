@@ -26,7 +26,13 @@ class PlannerSupport(private val registry: () -> SkillRegistry, private val memo
     var lastPermission: PermissionKind? = null
         private set
 
-    fun beginTurn() { lastPermission = null }
+    /** Lo que ya se ejecutó en este pedido: la IA a veces pide dos veces lo mismo (ponía la canción dos veces). */
+    private val executed = mutableMapOf<String, String>()
+
+    fun beginTurn() {
+        lastPermission = null
+        synchronized(executed) { executed.clear() }
+    }
 
     fun toolName(skill: String, action: String) = "${skill}__$action"
 
@@ -45,6 +51,8 @@ class PlannerSupport(private val registry: () -> SkillRegistry, private val memo
     /** Ejecuta la herramienta y devuelve (texto para la IA, ¿error?). */
     suspend fun run(call: Call): Pair<String, Boolean> {
         val (skill, action) = split(call.name) ?: return "ERROR: herramienta desconocida." to true
+        val signature = call.name + call.args.toSortedMap()
+        synchronized(executed) { executed[signature] }?.let { return "YA SE HIZO EN ESTE PEDIDO (no se repite): $it" to false }
         return when (val r = registry().run(skill, action, call.args)) {
             is SkillResult.Done -> (if (r.verified) "HECHO: " else "PEDIDO (sin confirmación del sistema): ") + r.message to false
             is SkillResult.Partial -> "A MEDIAS (el usuario tiene que terminarlo): ${r.message}" to false
@@ -53,7 +61,7 @@ class PlannerSupport(private val registry: () -> SkillRegistry, private val memo
                 "FALTA PERMISO: ${r.message}" to true
             }
             is SkillResult.Failed -> "FALLÓ: ${r.message}" to true
-        }
+        }.also { (output, _) -> synchronized(executed) { executed[signature] = output } }
     }
 
     /** Convierte los valores que manda la IA (números, booleanos, texto) a texto para validar. */
@@ -112,7 +120,8 @@ class PlannerSupport(private val registry: () -> SkillRegistry, private val memo
     }
 
     companion object {
-        const val MAX_STEPS = 8
+        /** Rondas con la IA por pedido: cada una es un viaje por Internet (antes 8 dejaban a Sara «Ejecutando» mucho rato). */
+        const val MAX_STEPS = 4
 
         val PLANNER_PROMPT: String get() = """
             Sos ${com.lucyremota.nucleo.model.AssistantIdentity.name}, una asistente de voz en ${com.lucyremota.nucleo.model.AssistantIdentity.platform}, al estilo de JARVIS. Hablás en español rioplatense, con voseo, y breve. ${com.lucyremota.nucleo.model.AssistantIdentity.personalityPrompt}

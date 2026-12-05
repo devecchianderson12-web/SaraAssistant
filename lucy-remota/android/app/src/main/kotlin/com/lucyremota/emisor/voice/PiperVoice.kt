@@ -206,8 +206,9 @@ class PiperVoiceEngine(
     override suspend fun speak(text: String, params: VoiceParams): SpeakResult {
         val engine = engine() ?: return fallback.speak(text, params)
         val request = focus.requestSpeech()
+        com.lucyremota.emisor.audio.SpeechRoute.awaitReady()
         val track = AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setAudioAttributes(com.lucyremota.emisor.audio.SpeechRoute.attributes())
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(engine.sampleRate()).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
             .setBufferSizeInBytes(engine.sampleRate() * 4 / 2)
             .setTransferMode(AudioTrack.MODE_STREAM)

@@ -467,6 +467,8 @@ class AssistantOrchestrator(
         // Frases largas o que anuncian algo más («cada vez que te diga…», «recordame…»): se espera la pausa.
         val words = com.sara.core.interpreter.TextNormalizer.tokens(com.sara.core.interpreter.TextNormalizer.normalize(partial))
         if (words.size > QUICK_MAX_WORDS || words.firstOrNull() in QUICK_NEVER_START) return Long.MAX_VALUE
+        // «poné música de…», «conectate al bluetooth y…»: la frase sigue; no se corta acá.
+        if (words.lastOrNull() in QUICK_UNFINISHED_END) return Long.MAX_VALUE
         val intent = runCatching { interpreter.interpret(partial).intent }.getOrNull() ?: return Long.MAX_VALUE
         return when (intent) {
             CommandIntent.Pause, CommandIntent.Resume, CommandIntent.Next, CommandIntent.Previous,
@@ -547,6 +549,7 @@ class AssistantOrchestrator(
     private suspend fun execute(text: String, interpretation: com.sara.core.model.InterpretationResult, cfg: AssistantConfig) {
         val intent = interpretation.intent
         logger.d(TAG, "\"$text\" -> ${intent.label()} (${interpretation.ruleId}, ${interpretation.confidence})")
+        operationStartedAt = clock()
         if (intent !is CommandIntent.Unknown && intent !is CommandIntent.Cancel) {
             machine.moveTo(AssistantState.Executing(intent))
         }
@@ -601,7 +604,19 @@ class AssistantOrchestrator(
         return reply
     }
 
+    /** Cuándo empezó la orden actual (para el registro). */
+    @Volatile private var operationStartedAt = 0L
+
     private suspend fun finish(text: String, intent: CommandIntent, execution: ExecutionResult, cfg: AssistantConfig) {
+        // Registro del resultado (antes sólo quedaba qué se entendió, no qué pasó).
+        val took = clock() - operationStartedAt
+        val state = when {
+            execution.success -> "hecho"
+            execution.response == responses.tookTooLong() -> "expiró"
+            execution.needsPermission != null -> "falta permiso ${execution.needsPermission}"
+            else -> "falló${execution.errorKind?.let { " ($it)" }.orEmpty()}"
+        }
+        logger.d(TAG, "Resultado [$state, $took ms]: ${execution.response.ifBlank { "(sin respuesta)" }.take(300)}")
         runCatching {
             history?.record(HistoryEntry(clock(), text, intent.label(), execution.response, execution.success))
         }.onFailure { logger.w(TAG, "No se pudo guardar el historial", it) }
@@ -721,6 +736,11 @@ class AssistantOrchestrator(
         val QUICK_NEVER_START = setOf(
             "cada", "cuando", "siempre", "si", "acordate", "recorda", "recordame", "anota", "anotame", "mandale", "manda", "decile",
             "escribile", "avisame", "quiero", "necesito", "agenda", "agendame", "explicame", "contame", "busca", "buscame",
+        )
+        /** Palabras con las que una orden no termina: si el texto parcial termina así, falta lo importante. */
+        val QUICK_UNFINISHED_END = setOf(
+            "de", "del", "y", "e", "o", "u", "a", "al", "en", "con", "que", "para", "por", "la", "el", "los", "las",
+            "un", "una", "unos", "unas", "mi", "tu", "su", "algo", "alguna", "algun", "pero", "tambien", "despues", "luego",
         )
         const val TAG = "Orchestrator"
         const val QUICK_POLL_MS = 100L

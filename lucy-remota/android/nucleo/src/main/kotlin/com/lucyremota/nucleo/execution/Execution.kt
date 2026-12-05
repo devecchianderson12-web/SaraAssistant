@@ -118,6 +118,14 @@ interface MediaControl {
 
     /** Qué está sonando (o lo último que sonó), o `null` si no se puede saber. */
     suspend fun nowPlaying(): NowPlayingInfo? = null
+
+    /**
+     * Poner música. [app] es la app pedida en la orden («en Spotify»): se respeta sí o sí.
+     * [preferred] es la elegida por el usuario («cada vez que pida música abrí BitChord»): se usa
+     * primero, pero si no sabe buscar canciones, se puede usar otra que sí (y se dice).
+     */
+    suspend fun play(query: String?, app: String?, preferred: String?): MediaActionResult =
+        perform(MediaAction.PLAY, query, app ?: preferred)
 }
 
 /** Canción actual de la app de música. */
@@ -250,7 +258,7 @@ class DefaultCommandExecutor(
 
     override suspend fun execute(intent: CommandIntent): ExecutionResult = when (intent) {
         // Sin app pedida, la que el usuario eligió («cada vez que pida música abrí BitChord»).
-        is CommandIntent.PlayMusic -> media(MediaAction.PLAY, intent.query, intent.app ?: memory?.get(MemoryKeys.MUSIC_APP))
+        is CommandIntent.PlayMusic -> media(MediaAction.PLAY, intent.query, intent.app, preferred = memory?.get(MemoryKeys.MUSIC_APP))
         is CommandIntent.OpenApp -> openApp(intent.name)
         CommandIntent.Pause -> media(MediaAction.PAUSE)
         CommandIntent.Resume -> media(MediaAction.RESUME)
@@ -493,15 +501,15 @@ class DefaultCommandExecutor(
         }
     }
 
-    private suspend fun media(action: MediaAction, query: String? = null, app: String? = null): ExecutionResult {
+    private suspend fun media(action: MediaAction, query: String? = null, app: String? = null, preferred: String? = null): ExecutionResult {
         val result = try {
-            media.perform(action, query, app)
+            if (action == MediaAction.PLAY) media.play(query, app, preferred) else media.perform(action, query, app)
         } catch (e: Exception) {
             MediaActionResult.Failed(e.message ?: e.javaClass.simpleName)
         }
         val noAccess = !hasMediaSessionAccess()
         return when (result) {
-            is MediaActionResult.Done -> ExecutionResult(true, responses.mediaDone(action, result.appName ?: app, query))
+            is MediaActionResult.Done -> ExecutionResult(true, responses.mediaDone(action, result.appName ?: app ?: preferred, query))
             is MediaActionResult.NeedsTap -> ExecutionResult(true, responses.tapToOpen(result.appName ?: app ?: "la música"), needsPermission = PermissionKind.OVERLAY)
             is MediaActionResult.PausedInstead -> ExecutionResult(true, responses.pausedInsteadOfStop(result.appName))
             is MediaActionResult.NotConfirmed -> ExecutionResult(false, responses.notConfirmed(action, result.appName), ErrorKind.EXECUTION_FAILED)
@@ -586,8 +594,10 @@ class ResponseCatalog(private val random: Random = Random.Default) {
     }
 
     fun pausedInsteadOfStop(app: String?) = "${app ?: "La app"} no permite detener, así que pausé la música."
-    fun notConfirmed(action: MediaAction, app: String?) =
-        "Le mandé la orden a ${app ?: "la app de música"}, pero no confirmó el cambio."
+    fun notConfirmed(action: MediaAction, app: String?) = when (action) {
+        MediaAction.PLAY -> "Abrí ${app ?: "la app de música"}, pero no arrancó la canción. Probá pedírmela en otra app, por ejemplo «en YouTube Music»."
+        else -> "Le mandé la orden a ${app ?: "la app de música"}, pero no confirmó el cambio."
+    }
     fun sentBlind(action: MediaAction) = when (action) {
         MediaAction.PLAY, MediaAction.RESUME -> "Listo, le pedí al reproductor que siga con la música."
         else -> "Listo, mandé la orden al reproductor."

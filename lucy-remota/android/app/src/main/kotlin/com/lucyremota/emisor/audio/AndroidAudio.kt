@@ -24,6 +24,8 @@ import kotlin.math.sin
  */
 class AudioFocusHelper(context: Context) {
     private val audioManager = context.getSystemService(AudioManager::class.java)
+
+    fun isMusicActive(): Boolean = audioManager.isMusicActive
     private val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ASSISTANT)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -127,13 +129,15 @@ class AndroidActivationFeedback(
     }
 
     override fun interactionStarted() {
+        // Antes de pausar la música: si sonaba, el auto está en «Bluetooth» y se oye el canal multimedia.
+        val musicWasPlaying = focus.isMusicActive()
         val pause = when (musicMode()) {
             MusicWhileListening.DUCK -> false
             MusicWhileListening.PAUSE -> true
             MusicWhileListening.PAUSE_BLUETOOTH -> router?.bluetoothAudioConnected() == true
         }
         if (request == null) request = focus.requestSpeech(pause)
-        router?.beginInteraction()
+        router?.beginInteraction(musicWasPlaying = musicWasPlaying)
     }
 
     override fun interactionEnded() {

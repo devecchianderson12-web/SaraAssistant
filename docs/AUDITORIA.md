@@ -140,3 +140,18 @@ No lo probé con dos PCs reales.
 **Etapa 9 — Validación**: que las pruebas del emulador fallen de verdad si una orden no se cumple (quitar los `|| true` y comprobar resultados), y no publicar si fallan.
 
 Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compilación de Sara y Lucy, y recién ahí la versión.
+
+## 6. Registro de arreglos
+
+### Sara 1.6.6 / Lucy 1.6.8 (05/12) — a partir de los registros del 05/12
+| Problema (evidencia) | Causa | Arreglo | Prueba |
+|---|---|---|---|
+| Lucy: «poner alguna música de» → puso cualquier cosa (no esperó «Linkin Park») | «Respuesta rápida» cortaba frases que terminan en «de / y / al / en…» (C6) | No se corta si la última palabra es de enlace | Compila; probar en el teléfono |
+| «new division de linkin park» → otra banda | El «de» entre canción y artista confunde al buscador; además «listo» se decía si seguía sonando la canción anterior | Se busca «new division linkin park»; sólo cuenta como hecho si suena algo **nuevo** | Compila; probar en el teléfono |
+| Sara 1.6.5 seguía usando BitChord | La app preferida guardada se trataba como «pedida» y saltaba el arreglo (C4) | Preferida ≠ pedida: si la preferida no sabe buscar, se usa una que sí | `RegistrosTest` |
+| La IA puso la misma canción dos veces; hasta 8 rondas | Sin control de repetidos (C3) | Cada acción una sola vez por pedido; como mucho 4 rondas | `RegistrosTest` |
+| «emisora», «conéctate» iban a la IA | El ruido de la radio iba al planificador | Una palabra suelta que no es orden no va a la IA | `RegistrosTest` |
+| Sara no contesta en el auto | Habla por el canal multimedia; con el estéreo en la radio no se oye (el registro escuchó «emisora») | Con Bluetooth y sin música sonando, la voz sale por el manos libres (canal de llamada). Ajuste para apagarlo | Compila; **probar en el auto** |
+| El micrófono se reabría después de cada orden (C2) | «Conversación continua» venía activada | Apagada por defecto: hace la orden y se calla hasta que digas «Sara» | — |
+| Se cerraba en plena orden (C5) | Al sacarla de Recientes se mataba el proceso al instante | Espera a que termine la orden | Compila |
+| El registro no decía qué pasó (C1) | No se anotaba el resultado | Cada orden anota «Resultado [hecho/falló/expiró/falta permiso, ms]» y la música anota qué camino usó | CI: el emulador **falla** si las órdenes no terminan «hecho» o alguna expira |

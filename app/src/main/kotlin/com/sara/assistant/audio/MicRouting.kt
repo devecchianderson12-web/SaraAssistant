@@ -28,6 +28,8 @@ class MicRouter(
     context: Context,
     private val choice: () -> MicChoice,
     private val logger: SaraLogger,
+    /** Ajuste «Voz en el auto por el canal de llamada» (ver [SpeechRoute]). */
+    private val voiceOverCall: () -> Boolean = { true },
 ) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val prefs = context.getSharedPreferences("sara_mic_quality", Context.MODE_PRIVATE)
@@ -35,6 +37,9 @@ class MicRouter(
     /** `true` mientras el canal de voz del Bluetooth está abierto para esta interacción. */
     @Volatile var bluetoothActive = false
         private set
+
+    /** La orden se graba con el micrófono del Bluetooth (si el canal se abrió sólo para la voz, no). */
+    @Volatile private var micFromBluetooth = false
 
     fun bluetoothMic(): AudioDeviceInfo? =
         audio.getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
@@ -61,8 +66,12 @@ class MicRouter(
     // ---------------------------------------------------------------- Canal de voz del Bluetooth
 
     /** Al empezar a escucharte: abre el micrófono del Bluetooth si corresponde. */
-    fun beginInteraction(force: Boolean = false) {
-        if (!(force && bluetoothMic() != null) && !commandUsesBluetooth()) return
+    fun beginInteraction(force: Boolean = false, musicWasPlaying: Boolean = audio.isMusicActive) {
+        // Si no suena música por el Bluetooth, el auto puede estar en la radio y no se escucharía a
+        // Sara por el canal multimedia: habla por el de llamada (el auto lo pasa siempre).
+        val speakOverCall = !force && voiceOverCall() && !musicWasPlaying && bluetoothAudioConnected() && bluetoothMic() != null
+        micFromBluetooth = (force && bluetoothMic() != null) || commandUsesBluetooth()
+        if (!speakOverCall && !micFromBluetooth) return
         bluetoothActive = runCatching {
             if (Build.VERSION.SDK_INT >= 31) {
                 val sco = audio.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO } ?: return@runCatching false
@@ -75,10 +84,16 @@ class MicRouter(
                 true
             }
         }.onFailure { logger.w(TAG, "No pude abrir el micrófono del Bluetooth", it) }.getOrDefault(false)
-        if (bluetoothActive) logger.d(TAG, "Orden con el micrófono del Bluetooth (${bluetoothName()})")
+        if (bluetoothActive && speakOverCall) {
+            SpeechRoute.callChannel = true
+            SpeechRoute.opening = ::scoReady
+            logger.d(TAG, "Voz por el canal de llamada del Bluetooth (${bluetoothName()}): no suena música, el auto puede estar en la radio")
+        } else if (bluetoothActive) logger.d(TAG, "Orden con el micrófono del Bluetooth (${bluetoothName()})")
     }
 
     fun endInteraction() {
+        SpeechRoute.callChannel = false
+        SpeechRoute.opening = null
         if (!bluetoothActive) return
         bluetoothActive = false
         runCatching {
@@ -103,7 +118,7 @@ class MicRouter(
      * lo que permite escucharte con música (forzar el micrófono la desactivaba en algunos teléfonos).
      */
     suspend fun captureDevice(): AudioDeviceInfo? {
-        if (!bluetoothActive) return null
+        if (!bluetoothActive || !micFromBluetooth) return null
         withTimeoutOrNull(2_500) { while (!scoReady()) delay(100) }
         if (scoReady()) return bluetoothMic()
         logger.w(TAG, "El Bluetooth no abrió su micrófono a tiempo; uso el del teléfono")

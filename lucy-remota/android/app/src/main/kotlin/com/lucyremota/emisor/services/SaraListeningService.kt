@@ -215,8 +215,15 @@ class SaraListeningService : LifecycleService() {
     }
 
     /** Apaga la escucha, borra todas las notificaciones y termina el proceso. */
-    private fun shutDownCompletely() {
+    private fun shutDownCompletely(waited: Int = 0) {
         val c = container
+        // En plena orden (por ejemplo, abriendo Ajustes de Bluetooth o la música) no se corta: se
+        // termina la orden y después se apaga (antes se mataba el proceso a mitad de la orden).
+        if (c.orchestrator.isInteractionActive && waited < 60) {
+            if (waited == 0) c.logger.d(TAG, "Cerrada desde Recientes en plena orden: me apago al terminarla")
+            handler.postDelayed({ shutDownCompletely(waited + 1) }, 1_000)
+            return
+        }
         c.logger.d(TAG, "Cerrada desde Recientes: se apaga del todo")
         runCatching { c.orchestrator.setWakeWordEnabled(false) }
         runCatching { c.orchestrator.cancelInteraction() }

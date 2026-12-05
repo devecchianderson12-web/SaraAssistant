@@ -62,13 +62,9 @@ class PhraseCache(context: Context) {
 /** Reproduce un clip PCM completo (modo estático: arranca sin búfer de red). */
 object PcmPlayer {
     suspend fun play(clip: PcmClip, volume: Float) = withContext(Dispatchers.Default) {
+        com.lucyremota.emisor.audio.SpeechRoute.awaitReady()
         val track = AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build(),
-            )
+            .setAudioAttributes(com.lucyremota.emisor.audio.SpeechRoute.attributes())
             .setAudioFormat(
                 AudioFormat.Builder()
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT)

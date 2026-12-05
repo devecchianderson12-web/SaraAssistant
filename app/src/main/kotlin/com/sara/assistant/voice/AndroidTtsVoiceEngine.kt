@@ -138,6 +138,8 @@ class AndroidTtsVoiceEngine(
     override suspend fun speak(text: String, params: VoiceParams): SpeakResult {
         val tts = shared.get()
             ?: return SpeakResult.Failure(EngineError(EngineErrorType.NOT_AVAILABLE, "No hay motor de texto a voz."), id)
+        com.sara.assistant.audio.SpeechRoute.awaitReady()
+        runCatching { tts.setAudioAttributes(com.sara.assistant.audio.SpeechRoute.attributes()) }
         val voice = chooseVoice(tts, params)
             ?: return SpeakResult.Failure(EngineError(EngineErrorType.NOT_AVAILABLE, "No hay voces en español disponibles."), id)
         if (params.cacheable) {

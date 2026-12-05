@@ -59,7 +59,8 @@ data class SaraSettings(
     val confirmMessages: Boolean = false,
     val aiProvider: AiProvider = AiProvider.GOOGLE,
     /** Seguir escuchando unos segundos después de responder (charla sin repetir «Sara»). */
-    val continuousConversation: Boolean = true,
+    /** Apagado por defecto: después de una orden el micrófono se cierra hasta que digas «Sara». */
+    val continuousConversation: Boolean = false,
     /** Interrumpirla diciendo su nombre mientras habla (se calla y escucha). */
     val bargeIn: Boolean = true,
     /** Avisos por su cuenta (como VIERNES). */
@@ -83,6 +84,8 @@ data class SaraSettings(
     val micBoost: Int = 2,
     /** Música mientras Sara escucha: bajarla, o pausarla (con Bluetooth o siempre). */
     val musicWhileListening: com.sara.assistant.audio.MusicWhileListening = com.sara.assistant.audio.MusicWhileListening.PAUSE_BLUETOOTH,
+    /** En el auto sin música sonando, la voz sale por el canal de llamada (se escucha aunque esté la radio). */
+    val voiceOverCall: Boolean = true,
     /** Con Bluetooth conectado, entender las órdenes con Google aunque el modo sea Offline. */
     val onlineInCar: Boolean = false,
     /** Respuesta rápida: ejecuta las órdenes completas sin esperar la pausa de fin de frase. */
@@ -142,7 +145,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         val azureRegion = stringPreferencesKey("azure_region")
         val confirmMessages = booleanPreferencesKey("confirm_messages_v2")
         val aiProvider = stringPreferencesKey("ai_provider")
-        val continuousConversation = booleanPreferencesKey("continuous_conversation_v3")
+        val continuousConversation = booleanPreferencesKey("continuous_conversation_v4")
         val bargeIn = booleanPreferencesKey("barge_in")
         val announceCalls = booleanPreferencesKey("announce_calls")
         val readMessages = booleanPreferencesKey("read_messages")
@@ -156,6 +159,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         val voiceBoost = booleanPreferencesKey("voice_boost")
         val micBoost = intPreferencesKey("mic_boost_v2")
         val musicWhileListening = stringPreferencesKey("music_while_listening")
+        val voiceOverCall = booleanPreferencesKey("voice_over_call")
         val onlineInCar = booleanPreferencesKey("online_in_car")
         val quickResponse = booleanPreferencesKey("quick_response")
         val chatFollowUp = booleanPreferencesKey("chat_follow_up")
@@ -206,6 +210,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
             voiceBoost = this[Keys.voiceBoost] ?: d.voiceBoost,
             micBoost = (this[Keys.micBoost] ?: d.micBoost).coerceIn(1, 8),
             musicWhileListening = this[Keys.musicWhileListening].toEnum(d.musicWhileListening),
+            voiceOverCall = this[Keys.voiceOverCall] ?: d.voiceOverCall,
             onlineInCar = this[Keys.onlineInCar] ?: d.onlineInCar,
             quickResponse = this[Keys.quickResponse] ?: d.quickResponse,
             chatFollowUp = this[Keys.chatFollowUp] ?: d.chatFollowUp,
@@ -252,6 +257,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         this[Keys.voiceBoost] = s.voiceBoost
         this[Keys.micBoost] = s.micBoost
         this[Keys.musicWhileListening] = s.musicWhileListening.name
+        this[Keys.voiceOverCall] = s.voiceOverCall
         this[Keys.onlineInCar] = s.onlineInCar
         this[Keys.quickResponse] = s.quickResponse
         this[Keys.chatFollowUp] = s.chatFollowUp

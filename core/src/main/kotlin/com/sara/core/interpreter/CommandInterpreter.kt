@@ -40,6 +40,10 @@ class CompositeCommandInterpreter(
         val local = rules.interpret(text)
         if (local.intent is CommandIntent.Unknown) {
             val question = looksLikeQuestion(local.normalizedText)
+            // Una palabra suelta que no es orden («emisora», «conéctate», «sí»): casi siempre es ruido
+            // (la radio del auto) o una frase cortada. No se manda a la IA: antes hacía cosas solas.
+            val words = local.normalizedText.split(' ').count { it.isNotBlank() }
+            if (words <= 1 && !question) return local
             when {
                 // Preguntas de información: respuesta directa (rápida) con búsqueda.
                 question && aiAvailable() -> return InterpretationResult(CommandIntent.Chat(text), 0.7f, local.normalizedText, "ai-chat")

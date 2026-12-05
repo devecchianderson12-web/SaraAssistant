@@ -234,6 +234,9 @@ jobs:
             adb shell am broadcast -a com.lucyremota.emisor.DEBUG -p com.lucyremota.emisor --es text "'subí el volumen'"
             sleep 10
             adb exec-out screencap -p > emisor3.png || true
+            adb logcat -d | grep "Resultado \[" | tail -10 || true
+            if adb logcat -d | grep -q "Resultado \[expiró"; then echo "::error::Una orden quedó colgada en el emulador"; exit 1; fi
+            test "$(adb logcat -d | grep -c 'Resultado \[hecho')" -ge 2 || (echo "::error::Las órdenes a la PC simulada no terminaron bien"; exit 1)
             adb logcat -d | grep -E "LucyRemota/|AndroidRuntime|FATAL" | tail -40 || true
             adb logcat -d > logcat.txt
             if grep -q "FATAL EXCEPTION" logcat.txt; then grep -A30 "FATAL EXCEPTION" logcat.txt | head -60; exit 1; fi

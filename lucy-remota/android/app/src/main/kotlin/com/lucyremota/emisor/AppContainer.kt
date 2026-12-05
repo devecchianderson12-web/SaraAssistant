@@ -71,7 +71,7 @@ class AppContainer(private val app: Application) {
     val secrets = SecretStore(app)
     val connectivity = ConnectivityMonitor(app)
     /** Micrófono de las órdenes con Bluetooth conectado (auto, auriculares). */
-    val micRouter = com.lucyremota.emisor.audio.MicRouter(app, { settings.settings.value.micChoice }, logger)
+    val micRouter = com.lucyremota.emisor.audio.MicRouter(app, { settings.settings.value.micChoice }, logger) { settings.settings.value.voiceOverCall }
     /** En el bolsillo la tela apaga la voz: ahí (y sólo ahí) el micrófono se refuerza al triple. */
     val pocket = com.lucyremota.emisor.audio.PocketDetector(app).also { it.start() }
     // Con Bluetooth (el auto) el teléfono queda lejos: la voz se refuerza al doble.

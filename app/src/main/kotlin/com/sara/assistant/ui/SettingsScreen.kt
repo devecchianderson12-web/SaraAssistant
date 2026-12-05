@@ -384,6 +384,12 @@ fun SettingsScreen(
                 subtitle = "Pausada se reanuda sola cuando termino (salvo que me pidas pararla). «En el auto» = con audio Bluetooth conectado.",
             ) { v -> actions.update { it.copy(musicWhileListening = v) } }
 
+            SwitchRow(
+                "Hablar por el manos libres del auto",
+                "Si no suena música por el Bluetooth (el auto puede estar en la radio), te contesto por el canal de llamada para que siempre me escuches",
+                settings.voiceOverCall,
+            ) { v -> actions.update { it.copy(voiceOverCall = v) } }
+
             SubHeader("Reconocimiento en el auto")
             SwitchRow(
                 "Entender con Google en el auto",
