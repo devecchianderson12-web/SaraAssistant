@@ -192,7 +192,7 @@ object SmallTalk {
 
     /** La hora como se dice («Son las 9 y cuarto», «Es la 1 y 5», «Son las 21 en punto»), sin «9:05». */
     fun spokenTime(hour: Int, minute: Int): String {
-        val start = if (hour == 1 || hour == 13) "Es la" else "Son las"
+        val start = if (hour == 1) "Es la" else "Son las"
         val min = when (minute) {
             0 -> " en punto"
             15 -> " y cuarto"

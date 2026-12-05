@@ -72,4 +72,10 @@ class RegistrosTest {
         executor.execute(CommandIntent.PlayMusic("queen", "spotify"))
         assertEquals(Triple("queen", "spotify", "BitChord"), got)
     }
+
+    @Test
+    fun `la hora se dice bien a la una y a las trece`() {
+        assertEquals("Es la 1 y 5.", com.sara.core.memory.SmallTalk.spokenTime(1, 5))
+        assertEquals("Son las 13 y 28.", com.sara.core.memory.SmallTalk.spokenTime(13, 28))
+    }
 }
