@@ -176,3 +176,8 @@ Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compi
 | Problema | Causa | Arreglo | Prueba |
 |---|---|---|---|
 | «Lucy, poné Arjona» no ofrecía las 3 canciones | Sólo se ofrecían con «música de X» | Si lo pedido es el nombre de un artista (se comprueba en Deezer) se ofrecen las 3; si es una canción, va directo | `MusicaTest`, `RemotoTest` |
+
+### Sara 1.6.9 / Lucy 1.7.1 / Lucy en esta PC 1.5.6 (05/12)
+| Problema | Causa | Arreglo | Prueba |
+|---|---|---|---|
+| «Quiero la de (canción)» → «no entendí» | El título se comparaba con toda la frase («quiero…») | Se saca el relleno y el artista y se compara palabra por palabra (tolera errores). Entiende número, ordinal, «la del medio», «la última», «cualquiera», el nombre o parte del nombre. Si igual no entiende, le pregunta a la IA | `MusicaTest` |

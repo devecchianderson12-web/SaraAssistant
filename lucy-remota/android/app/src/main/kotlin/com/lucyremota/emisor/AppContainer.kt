@@ -170,7 +170,7 @@ class AppContainer(private val app: Application) {
     private val remoteExecutor by lazy {
         com.lucyremota.remoto.RemoteExecutor(
             link, executor, orders, { lastHeard }, phoneFallback = false, prefs = memory,
-            songs = com.lucyremota.nucleo.skills.InternetSongCatalog(logger), songChoices = { settings.settings.value.songChoices },
+            songs = com.lucyremota.nucleo.skills.InternetSongCatalog(logger), songChoices = { settings.settings.value.songChoices }, ai = ai,
             screen = com.lucyremota.emisor.pc.ScreenToPhone(app, gemini),
             phoneNowPlaying = { mediaControl.nowPlaying() },
         )

@@ -89,7 +89,7 @@ class MusicaTest {
         assertEquals(null, media.query)
         // No entendió: repregunta una vez.
         val again = asked.followUp!!.onAnswer("eh")
-        assertEquals("Decime el número, del 1 al 3.", again.followUp?.question)
+        assertEquals("No te entendí cuál. Decime el número, del 1 al 3, o el nombre de la canción.", again.followUp?.question)
         assertEquals(true, again.followUp!!.onAnswer("quiero la primera").success)
         assertEquals("In the End Linkin Park", media.query)
 
@@ -117,5 +117,41 @@ class MusicaTest {
         assertEquals(true, InternetSongCatalog.isArtistName("linkin park", "Linkin Park"))
         assertEquals(false, InternetSongCatalog.isArtistName("despacito", "Luis Fonsi"))
         assertEquals(false, InternetSongCatalog.isArtistName("numb linkin park", "Linkin Park"))
+    }
+
+    @Test
+    fun `elige la cancion la diga como la diga`() {
+        val songs = listOf(Song("Mujeres", "Ricardo Arjona"), Song("Historia de Taxi", "Ricardo Arjona"), Song("Señora de las cuatro décadas", "Ricardo Arjona"))
+        assertEquals(0, SongChoice.pick("quiero la de Mujeres", songs))
+        assertEquals(0, SongChoice.pick("Mujeres", songs))
+        assertEquals(1, SongChoice.pick("quiero la de historia de taxi", songs))
+        assertEquals(1, SongChoice.pick("esa del taxi", songs))
+        assertEquals(1, SongChoice.pick("la de taxi de arjona", songs))
+        assertEquals(2, SongChoice.pick("poneme la señora de las cuatro decadas", songs))
+        assertEquals(2, SongChoice.pick("la de las cuatro décadas", songs))
+        assertEquals(0, SongChoice.pick("quiero la uno", songs))
+        assertEquals(1, SongChoice.pick("quiero la opción 2", songs))
+        assertEquals(1, SongChoice.pick("dame la segunda", songs))
+        assertEquals(1, SongChoice.pick("la del medio", songs))
+        assertEquals(2, SongChoice.pick("la 3 porfa", songs))
+        assertEquals(0, SongChoice.pick("cualquiera", songs))
+        assertEquals(SongChoice.CANCEL, SongChoice.pick("no, ninguna", songs))
+        assertEquals(null, SongChoice.pick("qué hora es", songs))
+        // Lo que no entienden las reglas lo resuelve la IA.
+        assertEquals(1, SongChoice.parseAi("2", 3))
+        assertEquals(SongChoice.CANCEL, SongChoice.parseAi("0", 3))
+        assertEquals(null, SongChoice.parseAi("?", 3))
+    }
+
+    private class FakeAi(private val answer: String) : com.sara.core.memory.ConversationalAssistant {
+        override fun isAvailable() = true
+        override suspend fun reply(text: String) = answer
+    }
+
+    @Test
+    fun `si las reglas no entienden pregunta a la ia`() = kotlinx.coroutines.runBlocking {
+        val songs = listOf(Song("Mujeres", "Ricardo Arjona"), Song("Historia de Taxi", "Ricardo Arjona"))
+        assertEquals(1, SongChoice.resolve("la que habla del auto amarillo", songs, FakeAi("2")))
+        assertEquals(null, SongChoice.resolve("la que habla del auto amarillo", songs, null))
     }
 }

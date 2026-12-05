@@ -314,7 +314,7 @@ class DefaultCommandExecutor(
     }
 
     private suspend fun chooseSong(answer: String, top: List<com.sara.core.skills.Song>, app: String?, preferred: String?, retry: Boolean): ExecutionResult {
-        val index = com.sara.core.skills.SongChoice.pick(answer, top)
+        val index = com.sara.core.skills.SongChoice.resolve(answer, top, assistant)
         return when {
             index == com.sara.core.skills.SongChoice.CANCEL -> ExecutionResult(true, responses.cancelled())
             index != null -> {
@@ -719,7 +719,7 @@ class ResponseCatalog(private val random: Random = Random.Default) {
         val list = songs.mapIndexed { i, s -> "${i + 1}, ${s.title}" }.joinToString("; ")
         return "De $artist tengo: $list. ¿Cuál querés?"
     }
-    fun whichSong(count: Int) = "Decime el número, del 1 al $count."
+    fun whichSong(count: Int) = "No te entendí cuál. Decime el número, del 1 al $count, o el nombre de la canción."
     fun musicAppDefault() = "Listo, vuelvo a la de siempre."
     fun remembered() = "Listo, lo recuerdo."
     fun forgotten() = "Listo, lo olvidé."

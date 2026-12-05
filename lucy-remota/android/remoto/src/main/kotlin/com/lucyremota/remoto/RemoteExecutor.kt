@@ -38,6 +38,8 @@ class RemoteExecutor(
     private val songs: com.lucyremota.nucleo.skills.SongCatalog? = null,
     /** Ajuste «Elegir entre 3 canciones». */
     private val songChoices: () -> Boolean = { false },
+    /** IA para entender cuál canción eligió cuando las reglas no alcanzan. */
+    private val ai: com.lucyremota.nucleo.memory.ConversationalAssistant? = null,
 ) : CommandExecutor {
 
     /** La pantalla de la PC llegó al teléfono. */
@@ -128,7 +130,7 @@ class RemoteExecutor(
     }
 
     private suspend fun chooseSong(answer: String, top: List<com.lucyremota.nucleo.skills.Song>, asked: CommandIntent.PlayMusic, retry: Boolean): ExecutionResult {
-        val index = com.lucyremota.nucleo.skills.SongChoice.pick(answer, top)
+        val index = com.lucyremota.nucleo.skills.SongChoice.resolve(answer, top, ai)
         return when {
             index == com.lucyremota.nucleo.skills.SongChoice.CANCEL -> ExecutionResult(true, "Listo, no pongo nada.")
             index != null -> {
@@ -136,7 +138,7 @@ class RemoteExecutor(
                 // Directo a la PC (sin volver a preguntar).
                 send(toRemote(CommandIntent.PlayMusic(listOf(song.title, song.artist).filter { it.isNotBlank() }.joinToString(" "), asked.app))!!, confirmed = false)
             }
-            retry -> ExecutionResult(true, "", followUp = com.lucyremota.nucleo.execution.FollowUp("Decime el número, del 1 al ${top.size}.") { again ->
+            retry -> ExecutionResult(true, "", followUp = com.lucyremota.nucleo.execution.FollowUp("No te entendí cuál. Decime el número, del 1 al ${top.size}, o el nombre de la canción.") { again ->
                 chooseSong(again, top, asked, retry = false)
             })
             else -> ExecutionResult(false, "No te entendí cuál.", ErrorKind.RECOGNITION_FAILED)
