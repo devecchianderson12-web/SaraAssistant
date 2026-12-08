@@ -252,9 +252,9 @@ class AppContainer(private val app: Application) {
     val voskWake = VoskWakeWordEngine(voskModels, microphone, logger)
     private val porcupineWake = PorcupineWakeWordEngine(app, secrets, porcupineFiles, microphone)
     val voskRecognizer = VoskSpeechRecognitionEngine(voskModels, microphone) { settings.settings.value.voiceBoost }
-    private val onDeviceRecognizer = AndroidSpeechRecognitionEngine(app, onDevice = true, levels)
+    private val onDeviceRecognizer = AndroidSpeechRecognitionEngine(app, onDevice = true, levels, logger)
     // El reconocedor de Google graba él mismo (pasarle el audio de Sara lo hacía fallar en algunos teléfonos).
-    private val systemRecognizer = AndroidSpeechRecognitionEngine(app, onDevice = false, levels)
+    private val systemRecognizer = AndroidSpeechRecognitionEngine(app, onDevice = false, levels, logger)
     private val azureRecognizer = AzureSpeechRecognitionEngine(azure, microphone)
     val offlineTts = AndroidTtsVoiceEngine(app, tts, focus, phraseCache, networkVoices = false)
     val systemNetworkTts = AndroidTtsVoiceEngine(app, tts, focus, phraseCache, networkVoices = true)

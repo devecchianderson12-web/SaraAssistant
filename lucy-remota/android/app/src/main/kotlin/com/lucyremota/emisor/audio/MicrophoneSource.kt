@@ -94,6 +94,7 @@ class MicrophoneSource(
         val effects = if (echoCancellation) attachEchoEffects(record.audioSessionId) else emptyList()
         var allSilent = true
         var silentChunks = 0
+        val autoGain = com.lucyremota.nucleo.util.AutoGain()
         try {
             record.startRecording()
             if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
@@ -113,7 +114,8 @@ class MicrophoneSource(
                     allSilent = false
                 }
                 _silenced.value = silentChunks >= SILENCED_AFTER_CHUNKS
-                val g = gain()
+                // El refuerzo elegido es el máximo: la voz baja sube hasta ahí, la fuerte no se satura.
+                val g = autoGain.gainFor(com.lucyremota.nucleo.util.WakeWordTuning.peakOf(buffer, read), gain())
                 if (g > 1.01f) boost(buffer, read, g)
                 levels.update(AudioLevelMeter.levelOfPcm16(buffer, read))
                 if (!onChunk(buffer, read)) break

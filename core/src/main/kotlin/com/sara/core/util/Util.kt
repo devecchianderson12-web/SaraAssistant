@@ -248,7 +248,11 @@ object WakeWordTuning {
  * Compuerta de energía para ahorrar batería: en silencio el reconocedor no procesa audio.
  * Cuando vuelve a haber sonido se le entregan los bloques previos para no perder el comienzo.
  */
-class EnergyGate(private val idleAfterChunks: Int = 15, private val minRms: Double = 45.0, private val ratio: Double = 1.7) {
+/**
+ * Valores elegidos para que una voz normal (sin gritar) despierte al detector aunque haya ruido
+ * (auto): antes hacía falta superar 1,7 veces el ruido de fondo y se dormía a los 1,5 s de silencio.
+ */
+class EnergyGate(private val idleAfterChunks: Int = 30, private val minRms: Double = 25.0, private val ratio: Double = 1.3) {
     private var noiseFloor = -1.0
     private var quietChunks = 0
     var idle = false
@@ -316,5 +320,23 @@ class WakeWordGate(private val sensitivity: Float) {
 
     private companion object {
         const val COOLDOWN_CHUNKS = 5
+    }
+}
+
+/**
+ * Potenciador automático del micrófono: sube la voz baja hasta [maxGain] veces pero no la voz que ya
+ * está fuerte (un ×8 fijo saturaba y deformaba la voz normal, y el detector la entendía peor).
+ * Sigue el pico de los últimos ~2 s.
+ */
+class AutoGain(private val target: Int = 14_000) {
+    private var envelope = 0.0
+
+    /** Ganancia para este bloque según su pico, entre 1 y [maxGain]. */
+    fun gainFor(peak: Int, maxGain: Float): Float {
+        // Sube en ~0,3 s (el comienzo de «Lucy» sale fuerte, el limitador suave evita que se rompa)
+        // y baja en ~2 s.
+        envelope = if (peak > envelope) envelope * 0.7 + peak * 0.3 else envelope * 0.95 + peak * 0.05
+        if (maxGain <= 1f || envelope <= 0.0) return 1f
+        return (target / envelope).toFloat().coerceIn(1f, maxGain)
     }
 }

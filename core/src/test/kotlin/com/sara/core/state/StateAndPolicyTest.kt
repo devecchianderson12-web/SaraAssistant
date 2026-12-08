@@ -170,4 +170,25 @@ class WakeWordAndAudioTest {
         val loud = ByteArray(320) { i -> if (i % 2 == 0) 0xFF.toByte() else 0x7F }
         assertEquals(1f, AudioLevelMeter.levelOfPcm16(loud, loud.size), 0.01f)
     }
+
+    @Test
+    fun `voz normal en el auto despierta al detector sin gritar`() {
+        val gate = com.sara.core.util.EnergyGate()
+        // Ruido del auto parejo y una voz normal apenas por encima (antes hacía falta 1,7 veces).
+        repeat(40) { gate.feed(400.0) }
+        assertTrue(gate.idle)
+        assertTrue(gate.feed(560.0).wokeUp)
+    }
+
+    @Test
+    fun `potenciador automatico sube la voz baja y no la fuerte`() {
+        val agc = com.sara.core.util.AutoGain()
+        assertEquals(8f, agc.gainFor(800, 8f), 0.01f)
+        val loud = com.sara.core.util.AutoGain()
+        repeat(10) { loud.gainFor(20_000, 8f) }
+        assertEquals(1f, loud.gainFor(20_000, 8f), 0.01f)
+        // Después de voz fuerte no vuelve a subir de golpe (no amplifica el ruido de un portazo).
+        assertTrue(loud.gainFor(800, 8f) < 2f)
+        assertEquals(1f, com.sara.core.util.AutoGain().gainFor(800, 1f), 0.01f)
+    }
 }

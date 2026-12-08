@@ -33,6 +33,8 @@ class AndroidSpeechRecognitionEngine(
     private val context: Context,
     private val onDevice: Boolean,
     private val levels: AudioLevelMeter,
+    /** Para el registro: cuánto tarda en estar listo para escuchar después del llamado. */
+    private val logger: com.sara.core.util.SaraLogger? = null,
 ) : SpeechRecognitionEngine {
     override val id = if (onDevice) "android-on-device" else "android-system"
     override val displayName = if (onDevice) "Android en el dispositivo (offline)" else "Servicio de voz del sistema (online)"
@@ -97,7 +99,7 @@ class AndroidSpeechRecognitionEngine(
 
                 recognizer.setRecognitionListener(object : RecognitionListener {
                     override fun onReadyForSpeech(params: Bundle?) {
-                        android.util.Log.d("Sara/Recognizer", "Listo para escuchar en ${System.currentTimeMillis() - requestedAt} ms")
+                        logger?.d("Reconocedor", "Listo para escuchar en ${System.currentTimeMillis() - requestedAt} ms")
                     }
                     override fun onBeginningOfSpeech() = Unit
                     override fun onRmsChanged(rmsdB: Float) = levels.update((rmsdB + 2f) / 12f)
