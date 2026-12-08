@@ -329,6 +329,9 @@ jobs:
           V=$(tr -d '[:space:]' < desktop/VERSION)
           TAGNOW=$(gh api "repos/${{ github.repository }}/releases/latest" -q .tag_name 2>/dev/null || true)
           gh api "repos/${{ github.repository }}/releases/tags/$TAGNOW" -q '.assets[].name' 2>/dev/null | grep -qx "LucyRemota-Local-v$V.zip" || WINDOWS=true
+          # Sara: también si su versión todavía no está publicada (p. ej. si se canceló la corrida anterior).
+          SV=$(tr -d '[:space:]' < app/VERSION)
+          gh api "repos/${{ github.repository }}/releases/tags/$TAGNOW" -q '.assets[].name' 2>/dev/null | grep -qx "SaraAssistant-v$SV.apk" || ANDROID=true
           case "$MSG" in *"[windows]"*) ANDROID=false; WINDOWS=true ;; esac
           case "$MSG" in *"[android]"*) ANDROID=true; WINDOWS=false ;; esac
           echo "android=$ANDROID" >> "$GITHUB_OUTPUT"
