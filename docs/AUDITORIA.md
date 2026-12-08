@@ -188,7 +188,7 @@ Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compi
 | «No me escucha» (registro: decenas de «Candidato rechazado en la verificación») | El segundo filtro de «Sara» descarta llamados reales con ruido (auto) | Si un llamado se rechaza y hay otro en 6 s, se acepta (la persona insiste). El registro anota qué oyó el filtro, para ajustarlo con datos | Compila; **probar en el auto** |
 | (ajuste) La regla de insistir activaba a Lucy PC con canciones (prueba con audio real de la CI) | Frases cortas de canciones («su city», «las luces») contaban como llamado | Sólo cuenta si fue una o dos palabras **y** suena parecido al nombre («luz» por «luci», «cara» por «sara») | `InsistirTest` (con lo que oyó el detector en la CI) + `WakeWordAudioTest` |
 
-### Sara 1.7.0 / Lucy 1.7.5 (08/12) — «tengo que gritar para que me escuche»
+### Sara 1.7.0 / Lucy 1.7.5 / Lucy en esta PC 1.5.8 (08/12) — «tengo que gritar para que me escuche»
 | Problema | Causa | Arreglo | Prueba |
 |---|---|---|---|
 | Hay que gritar para que se active | El detector sólo procesaba la voz si superaba 1,7 veces el ruido de fondo (con ruido, una voz normal no llegaba) y se dormía a los 1,5 s | Umbral 1,3 veces, mínimo más bajo, se duerme a los 3 s | `StateAndPolicyTest` |
