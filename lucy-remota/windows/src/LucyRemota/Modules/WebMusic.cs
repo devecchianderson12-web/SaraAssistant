@@ -117,7 +117,14 @@ static partial class WebMusic
     }
 
     /// <summary>Cómo se buscó la última vez sin traer la ventana al frente (para el registro y las pruebas).</summary>
-    public static string LastQuiet { get; private set; } = "";
+    public static string LastQuiet { get; set; } = "";
+
+    /// <summary>Anota en LastQuiet si en ese paso alguien pasó al frente (para encontrar qué paso lo activa).</summary>
+    static void Watch(nint front, string step)
+    {
+        var now = WinUi.Foreground();
+        if (now != front) LastQuiet += $" [al frente tras {step}: «{WinUi.Title(now)}»]";
+    }
 
     /// <summary>
     /// Busca en la app SIN traerla al frente ni mostrarla (detrás de otras o minimizada): escribe la
@@ -127,12 +134,21 @@ static partial class WebMusic
     public static async Task<bool> SearchQuietAsync(nint h, string query, CancellationToken ct)
     {
         LastQuiet = "";
+        var front = WinUi.Foreground();
         var words = Core.Commands.NameMatcher.Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length >= 3).ToArray();
-        var box = await Task.Run(() => FindSearchBox(h), ct);
+        // Una ventana recién mostrada tarda un instante en tener su accesibilidad lista.
+        AutomationElement? box = null;
+        for (var i = 0; i < 4 && box == null; i++)
+        {
+            if (i > 0) await Task.Delay(300, ct);
+            box = await Task.Run(() => FindSearchBox(h), ct);
+            if (box == null && await Task.Run(() => FindPlay(h, null) != null || InvokeSearchButtonExists(h), ct)) break;
+        }
         if (box == null)
         {
             // El buscador de YouTube Music está cerrado (sólo se ve la lupa): se toca la lupa y aparece.
             if (!await Task.Run(() => InvokeSearchButton(h), ct)) { LastQuiet = "sin buscador ni lupa"; return false; }
+            Watch(front, "la lupa");
             for (var i = 0; i < 12 && box == null; i++)
             {
                 await Task.Delay(200, ct);
@@ -144,6 +160,7 @@ static partial class WebMusic
         var page = WinUi.Child(h, "Chrome_RenderWidgetHostHWND");
         WinUi.PostKey(h, 0xBF /* VK_OEM_2 */, '/');
         await Task.Delay(250, ct);
+        Watch(front, "«/»");
         var typed = await Task.Run(() =>
         {
             try
@@ -156,17 +173,29 @@ static partial class WebMusic
         }, ct);
         if (!typed) { LastQuiet = "no se pudo escribir"; return false; }
         await Task.Delay(400, ct);
+        Watch(front, "escribir");
 
         // 1) Enter por mensaje, a la ventana y a la página.
         WinUi.PostKey(h, WinUi.VK_RETURN, '\r');
         if (page != 0) WinUi.PostKey(page, WinUi.VK_RETURN, '\r');
-        if (await ResultsAsync(h, words, TimeSpan.FromSeconds(4), ct)) { LastQuiet = "enter"; return true; }
+        if (await ResultsAsync(h, words, TimeSpan.FromSeconds(4), ct)) { LastQuiet = "enter" + LastQuiet; Watch(front, "Enter"); return true; }
 
         // 2) La sugerencia que coincide con lo buscado (la lista que aparece al escribir).
         if (await Task.Run(() => InvokeSuggestion(h, words), ct) is { } s
             && await ResultsAsync(h, words, TimeSpan.FromSeconds(4), ct)) { LastQuiet = "sugerencia «" + s + "»"; return true; }
         LastQuiet = "no se confirmó la búsqueda";
         return false;
+    }
+
+    static bool InvokeSearchButtonExists(nint h)
+    {
+        try
+        {
+            var root = AutomationElement.FromHandle(h);
+            return root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)) != null
+                && root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)).Count > 6;
+        }
+        catch (Exception) { return false; }
     }
 
     /// <summary>La lupa que abre el buscador («Initiate search», «Iniciar búsqueda», «Buscar»).</summary>

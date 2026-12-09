@@ -167,8 +167,11 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                 // traerlo al frente (si lo estás mirando, se usa igual, a la vista).
                 if (open != 0 && quiet && !Native.WinUi.IsForeground(open))
                 {
-                    if (await WebMusic.SearchQuietAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(8), ct, query, strictOnly: true) is { })
+                    var frontNow = Native.WinUi.Foreground();
+                    if (await WebMusic.SearchQuietAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(8), ct, query, strictOnly: true) is { } label)
                     {
+                        WebMusic.LastQuiet += $" · tocó «{label}»";
+                        if (Native.WinUi.Foreground() != frontNow) WebMusic.LastQuiet += $" [al frente tras tocar: «{Native.WinUi.Title(Native.WinUi.Foreground())}»]";
                         Log.Write($"Música a escondidas: «{query}» ({WebMusic.LastQuiet})");
                         return Outcome.Ok(said, done);
                     }
