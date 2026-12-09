@@ -171,11 +171,12 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                     if (await WebMusic.SearchQuietAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(8), ct, query, strictOnly: true) is { } label)
                     {
                         WebMusic.LastQuiet += $" · tocó «{label}»";
-                        if (Native.WinUi.Foreground() != frontNow) WebMusic.LastQuiet += $" [al frente tras tocar: «{Native.WinUi.Title(Native.WinUi.Foreground())}»]";
+                        GiveBackFront(open, frontNow);
                         Log.Write($"Música a escondidas: «{query}» ({WebMusic.LastQuiet})");
                         return Outcome.Ok(said, done);
                     }
                     Log.Write($"Música a escondidas: no se pudo ({WebMusic.LastQuiet}); se hace al frente y se vuelve a dejar como estaba");
+                    GiveBackFront(open, frontNow);
                 }
                 // Ya abierta: se busca en esa misma ventana, como una persona (buscador → escribe → toca el resultado).
                 if (open != 0)
@@ -231,6 +232,18 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                 return Outcome.Ok($"Te busqué «{query}» en {info.label}.", new JsonObject { ["query"] = query, ["app"] = info.label });
             }
         }
+    }
+
+    /// <summary>
+    /// Chrome a veces se pone al frente cuando se le toca algo por accesibilidad: si pasó, YouTube Music
+    /// vuelve atrás (o sigue minimizado) y tu ventana vuelve al frente, en un instante.
+    /// </summary>
+    static void GiveBackFront(nint app, nint front)
+    {
+        if (front == 0 || front == app || Native.WinUi.Foreground() == front) return;
+        WebMusic.LastQuiet += $" [se devolvió el frente; lo había tomado «{Native.WinUi.Title(Native.WinUi.Foreground())}»]";
+        if (!Native.WinUi.IsMinimized(app)) Native.WinUi.SendToBack(app);
+        Native.Win32.BringToFront(front);
     }
 
     static async Task<string?> FirstVideo(string query, CancellationToken ct)

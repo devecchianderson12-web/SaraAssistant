@@ -187,6 +187,16 @@ static partial class WebMusic
         return false;
     }
 
+    /// <summary>
+    /// ¿El nombre tiene alguna palabra buscada? Palabra entera (o el comienzo, si tiene 4 letras o más):
+    /// «get» no vale por «together».
+    /// </summary>
+    static bool Matches(string name, string[] words)
+    {
+        var tokens = Core.Commands.NameMatcher.Normalize(name).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return words.Any(w => tokens.Any(t => t == w || (w.Length >= 4 && t.StartsWith(w, StringComparison.Ordinal))));
+    }
+
     static bool InvokeSearchButtonExists(nint h)
     {
         try
@@ -398,11 +408,7 @@ static partial class WebMusic
                 if (!minimized && (r.IsEmpty || r.Width < 4)) continue;
                 // Fuera de la barra de arriba y de la del reproductor (abajo).
                 if (!minimized && (r.Top < win.Top + 60 || r.Bottom > win.Bottom - 110)) continue;
-                if (mustContain != null)
-                {
-                    var n = Core.Commands.NameMatcher.Normalize(name);
-                    if (!mustContain.Any(n.Contains)) continue;
-                }
+                if (mustContain != null && !Matches(name, mustContain)) continue;
                 if (best == null || r.Top < bestRect.Top - 4 || (Math.Abs(r.Top - bestRect.Top) <= 4 && r.Left < bestRect.Left))
                 {
                     best = b;
