@@ -82,6 +82,11 @@ static class WinUi
     /// <summary>La ventana hija de esa clase (por ejemplo, la página dentro de Chrome), o 0.</summary>
     public static nint Child(nint h, string cls) => FindWindowEx(h, 0, cls, null);
 
+    [DllImport("user32.dll")] static extern nint GetAncestor(nint h, uint flags);
+
+    /// <summary>La ventana principal a la que pertenece (la misma si ya es principal).</summary>
+    public static nint Root(nint h) => h == 0 ? 0 : GetAncestor(h, 2 /* GA_ROOT */);
+
     /// <summary>La ventana que está al frente ahora.</summary>
     public static nint Foreground() => GetForegroundWindow();
 

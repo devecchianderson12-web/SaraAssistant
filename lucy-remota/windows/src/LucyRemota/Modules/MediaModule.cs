@@ -168,15 +168,25 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                 if (open != 0 && quiet && !Native.WinUi.IsForeground(open))
                 {
                     var frontNow = Native.WinUi.Foreground();
-                    if (await WebMusic.SearchQuietAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(8), ct, query, strictOnly: true) is { } label)
+                    // Detrás de otras ventanas: se minimiza un momento, así no aparece al frente mientras se busca.
+                    var behind = !Native.WinUi.IsMinimized(open);
+                    if (behind) { Native.WinUi.MinimizeQuiet(open); await Task.Delay(150, ct); }
+                    var quietOk = await WebMusic.SearchQuietAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(8), ct, query, strictOnly: true) is { } label ? label : null;
+                    GiveBackFront(open, frontNow);
+                    if (behind)
                     {
-                        WebMusic.LastQuiet += $" · tocó «{label}»";
-                        GiveBackFront(open, frontNow);
+                        // Vuelve a donde estaba: restaurada, detrás de tu ventana.
+                        Native.WinUi.ShowQuiet(open);
+                        Native.WinUi.SendToBack(open);
+                        if (Native.WinUi.Foreground() != frontNow && frontNow != 0) Native.Win32.BringToFront(frontNow);
+                    }
+                    if (quietOk != null)
+                    {
+                        WebMusic.LastQuiet += $" · tocó «{quietOk}»";
                         Log.Write($"Música a escondidas: «{query}» ({WebMusic.LastQuiet})");
                         return Outcome.Ok(said, done);
                     }
                     Log.Write($"Música a escondidas: no se pudo ({WebMusic.LastQuiet}); se hace al frente y se vuelve a dejar como estaba");
-                    GiveBackFront(open, frontNow);
                 }
                 // Ya abierta: se busca en esa misma ventana, como una persona (buscador → escribe → toca el resultado).
                 if (open != 0)

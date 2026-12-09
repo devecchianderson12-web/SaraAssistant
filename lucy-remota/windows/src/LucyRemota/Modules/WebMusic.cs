@@ -137,20 +137,8 @@ static partial class WebMusic
         var front = WinUi.Foreground();
         var words = Core.Commands.NameMatcher.Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length >= 3).ToArray();
 
-        // 1) Sólo con teclas por mensaje (no activan la ventana): «/» abre el buscador, se borra lo que
-        //    hubiera, se escribe y Enter. Tocar cosas por accesibilidad hace que Chrome pase al frente.
-        WinUi.PostKey(h, 0xBF /* VK_OEM_2 */, '/');
-        await Task.Delay(300, ct);
-        for (var i = 0; i < 80; i++) WinUi.PostKey(h, 0x08 /* VK_BACK */, '\b');
-        await Task.Delay(100, ct);
-        foreach (var c in query) WinUi.PostChar(h, c);
-        await Task.Delay(300, ct);
-        WinUi.PostKey(h, WinUi.VK_RETURN, '\r');
-        Watch(front, "teclas");
-        if (await SearchedAsync(h, words, TimeSpan.FromSeconds(4), ct) && await ResultsAsync(h, words, TimeSpan.FromSeconds(4), ct)) { LastQuiet = "teclas" + LastQuiet; return true; }
-        LastQuiet += " [con teclas no aparecieron resultados]";
-
-        // 2) Por accesibilidad. Una ventana recién mostrada tarda un instante en tener su accesibilidad lista.
+        // Por accesibilidad (escribir así hace que Chrome tome el teclado un instante; después se devuelve).
+        // Una ventana recién mostrada tarda un instante en tener su accesibilidad lista.
         AutomationElement? box = null;
         for (var i = 0; i < 4 && box == null; i++)
         {
@@ -189,10 +177,15 @@ static partial class WebMusic
         await Task.Delay(400, ct);
         Watch(front, "escribir");
 
-        // 1) Enter por mensaje, a la ventana y a la página.
-        WinUi.PostKey(h, WinUi.VK_RETURN, '\r');
-        if (page != 0) WinUi.PostKey(page, WinUi.VK_RETURN, '\r');
-        if (await ResultsAsync(h, words, TimeSpan.FromSeconds(4), ct)) { LastQuiet = "accesibilidad+enter" + LastQuiet; Watch(front, "Enter"); return true; }
+        // 1) Enter: si Chrome tomó el teclado al escribir, una tecla de verdad (le llega sólo a esa ventana);
+        //    si no, por mensaje.
+        if (WinUi.Root(WinUi.Foreground()) == h) WinUi.Press(WinUi.VK_RETURN);
+        else
+        {
+            WinUi.PostKey(h, WinUi.VK_RETURN, '\r');
+            if (page != 0) WinUi.PostKey(page, WinUi.VK_RETURN, '\r');
+        }
+        if (await SearchedAsync(h, words, TimeSpan.FromSeconds(4), ct) && await ResultsAsync(h, words, TimeSpan.FromSeconds(4), ct)) { LastQuiet = "enter" + LastQuiet; Watch(front, "Enter"); return true; }
 
         // 2) La sugerencia que coincide con lo buscado (la lista que aparece al escribir).
         if (await Task.Run(() => InvokeSuggestion(h, words), ct) is { } s
