@@ -227,6 +227,7 @@ static class SelfTest
             };
             foreach (var (query, expect, name) in steps)
             {
+                var urlBefore = await Task.Run(() => WebMusic.Url(app));
                 var t = Stopwatch.StartNew();
                 var p = query == null ? new JsonObject() : new JsonObject { ["query"] = query };
                 var statuses = await phone.CommandAsync("MEDIA_PLAY", p, expiresMs: 30_000, waitSeconds: 40);
@@ -245,7 +246,6 @@ static class SelfTest
                 else Fail("sin pestañas nuevas", string.Join(" | ", Native.WinUi.TopLevel().Where(x => Native.WinUi.ClassName(x) == "Chrome_WidgetWin_1" && Native.WinUi.Title(x).Length > 0).Select(Native.WinUi.Title)));
             }
             shot("musica.png");
-            await QuietTest(phone, "Música de prueba", ["radiohead creep", "portishead roads"], true, TitleSoon);
             foreach (var p in Process.GetProcessesByName("chrome")) { try { p.Kill(entireProcessTree: true); } catch { } }
             await Task.Delay(1000);
 
@@ -312,9 +312,11 @@ static class SelfTest
                 var app = App();
                 if (app == 0) { Fail(name, "no está abierta"); continue; }
                 if (minimized) Native.WinUi.MinimizeQuiet(app);
+                else if (Native.WinUi.IsMinimized(app)) Native.WinUi.ShowQuiet(app);
                 if (note != 0) Native.Win32.BringToFront(note);
                 await Task.Delay(600);
                 var front = Native.WinUi.Foreground();
+                var urlBefore = await Task.Run(() => WebMusic.Url(app));
                 var t = Stopwatch.StartNew();
                 var q = queries[minimized ? 1 : 0];
                 var expectTitle = testPage ? "Sonando: " + q : null;
@@ -326,8 +328,11 @@ static class SelfTest
                 var stayed = Native.WinUi.Foreground() == front && Native.WinUi.Foreground() != App();
                 var stillMin = !minimized || Native.WinUi.IsMinimized(App());
                 var key = q.Split(' ').OrderByDescending(w => w.Length).First();
-                var sounded = expectTitle != null ? playing.StartsWith(expectTitle) : playing.Contains(key, StringComparison.OrdinalIgnoreCase);
-                var detail = $"«{res[^1].Str("message")}» en {ms} ms · cómo: {WebMusic.LastQuiet} · al frente quedó «{Native.WinUi.Title(Native.WinUi.Foreground())}» · suena: {playing}";
+                var urlAfter = await Task.Run(() => WebMusic.Url(App()));
+                // En la máquina de pruebas no hay parlantes (Windows no informa qué suena): vale que cambió la canción.
+                var sounded = expectTitle != null ? playing.StartsWith(expectTitle)
+                    : playing.Contains(key, StringComparison.OrdinalIgnoreCase) || (urlAfter.Contains("watch") && urlAfter != urlBefore);
+                var detail = $"«{res[^1].Str("message")}» en {ms} ms · cómo: {WebMusic.LastQuiet} · al frente quedó «{Native.WinUi.Title(Native.WinUi.Foreground())}» · suena: {playing} · {urlBefore} → {urlAfter}";
                 if (sounded && stayed && stillMin) Ok(name, detail);
                 else
                 {

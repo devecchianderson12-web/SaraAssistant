@@ -91,6 +91,9 @@ static class WinUi
     /// <summary>¿Está minimizada?</summary>
     public static bool IsMinimized(nint h) => IsIconic(h);
 
+    /// <summary>La muestra (si estaba minimizada) sin activarla: queda detrás de la que está al frente.</summary>
+    public static void ShowQuiet(nint h) => ShowWindow(h, 4 /* SW_SHOWNOACTIVATE */);
+
     /// <summary>La minimiza sin activarla (no roba el foco).</summary>
     public static void MinimizeQuiet(nint h) => ShowWindow(h, 7 /* SW_SHOWMINNOACTIVE */);
 

@@ -129,7 +129,17 @@ static partial class WebMusic
         LastQuiet = "";
         var words = Core.Commands.NameMatcher.Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length >= 3).ToArray();
         var box = await Task.Run(() => FindSearchBox(h), ct);
-        if (box == null) { LastQuiet = "sin buscador"; return false; }
+        if (box == null)
+        {
+            // El buscador de YouTube Music está cerrado (sólo se ve la lupa): se toca la lupa y aparece.
+            if (!await Task.Run(() => InvokeSearchButton(h), ct)) { LastQuiet = "sin buscador ni lupa"; return false; }
+            for (var i = 0; i < 12 && box == null; i++)
+            {
+                await Task.Delay(200, ct);
+                box = await Task.Run(() => FindSearchBox(h), ct);
+            }
+            if (box == null) { LastQuiet = "tocó la lupa pero no apareció el buscador"; return false; }
+        }
         // «/» enfoca el buscador de YouTube Music (por mensaje: la ventana sigue donde está).
         var page = WinUi.Child(h, "Chrome_RenderWidgetHostHWND");
         WinUi.PostKey(h, 0xBF /* VK_OEM_2 */, '/');
@@ -157,6 +167,43 @@ static partial class WebMusic
             && await ResultsAsync(h, words, TimeSpan.FromSeconds(4), ct)) { LastQuiet = "sugerencia «" + s + "»"; return true; }
         LastQuiet = "no se confirmó la búsqueda";
         return false;
+    }
+
+    /// <summary>La lupa que abre el buscador («Initiate search», «Iniciar búsqueda», «Buscar»).</summary>
+    static bool InvokeSearchButton(nint h)
+    {
+        try
+        {
+            var root = AutomationElement.FromHandle(h);
+            foreach (AutomationElement b in root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)))
+            {
+                string name;
+                try { name = b.Current.Name ?? ""; } catch (ElementNotAvailableException) { continue; }
+                var n = name.ToLowerInvariant();
+                if (!(n.Contains("search") || n.Contains("busc") || n.Contains("búsq")) || n.Contains("clear") || n.Contains("borrar")) continue;
+                if (b.TryGetCurrentPattern(InvokePattern.Pattern, out var ip)) { ((InvokePattern)ip).Invoke(); return true; }
+            }
+        }
+        catch (Exception e) when (e is ElementNotAvailableException or InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+        return false;
+    }
+
+    /// <summary>La dirección que muestra la ventana de la app (para saber qué canción quedó).</summary>
+    public static string Url(nint h)
+    {
+        try
+        {
+            var root = AutomationElement.FromHandle(h);
+            foreach (AutomationElement e in root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit)))
+            {
+                string name;
+                try { name = e.Current.Name ?? ""; } catch (ElementNotAvailableException) { continue; }
+                if ((name.Contains("address", StringComparison.OrdinalIgnoreCase) || name.Contains("dirección", StringComparison.OrdinalIgnoreCase))
+                    && e.TryGetCurrentPattern(ValuePattern.Pattern, out var v)) return ((ValuePattern)v).Current.Value;
+            }
+        }
+        catch (Exception) { }
+        return "";
     }
 
     /// <summary>¿Hay un «Reproducir …» con alguna palabra buscada? (o sea, ya están los resultados).</summary>
