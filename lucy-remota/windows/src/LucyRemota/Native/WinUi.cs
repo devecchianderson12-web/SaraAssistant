@@ -91,6 +91,11 @@ static class WinUi
     /// <summary>¿Está minimizada?</summary>
     public static bool IsMinimized(nint h) => IsIconic(h);
 
+    [DllImport("user32.dll")] static extern bool SetWindowPos(nint h, nint after, int x, int y, int cx, int cy, uint flags);
+
+    /// <summary>La manda al fondo, detrás de todas, sin activarla.</summary>
+    public static void SendToBack(nint h) => SetWindowPos(h, 1 /* HWND_BOTTOM */, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 /* NOSIZE|NOMOVE|NOACTIVATE */);
+
     /// <summary>La muestra (si estaba minimizada) sin activarla: queda detrás de la que está al frente.</summary>
     public static void ShowQuiet(nint h) => ShowWindow(h, 4 /* SW_SHOWNOACTIVATE */);
 

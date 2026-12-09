@@ -251,7 +251,7 @@ static partial class WebMusic
             var minimized = WinUi.IsMinimized(h);
             var root = AutomationElement.FromHandle(h);
             AutomationElement? best = null;
-            foreach (AutomationElement e in root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit)))
+            foreach (AutomationElement e in root.FindAll(TreeScope.Descendants, new OrCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ComboBox))))
             {
                 string name;
                 System.Windows.Rect r;
@@ -299,7 +299,8 @@ static partial class WebMusic
             var sb = new System.Text.StringBuilder($"ventana {win.Left},{win.Top}-{win.Right},{win.Bottom}; ");
             foreach (AutomationElement e in root.FindAll(TreeScope.Descendants, new OrCondition(
                          new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
-                         new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit))))
+                         new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
+                         new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ComboBox))))
             {
                 try
                 {

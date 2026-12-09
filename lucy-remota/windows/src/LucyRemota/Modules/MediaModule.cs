@@ -184,6 +184,7 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                     {
                         // Se deja todo como estaba: YouTube Music atrás (o minimizado) y tu ventana al frente.
                         if (wasMinimized) Native.WinUi.MinimizeQuiet(open);
+                        else Native.WinUi.SendToBack(open);
                         Native.Win32.BringToFront(before);
                     }
                     if (ok)
