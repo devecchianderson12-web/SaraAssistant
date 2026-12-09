@@ -170,7 +170,7 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                     var frontNow = Native.WinUi.Foreground();
                     // Detrás de otras ventanas: se minimiza un momento, así no aparece al frente mientras se busca.
                     var behind = !Native.WinUi.IsMinimized(open);
-                    if (behind) { Native.WinUi.MinimizeQuiet(open); await Task.Delay(150, ct); }
+                    if (behind) { Native.WinUi.MinimizeQuiet(open); await Task.Delay(500, ct); }
                     var quietOk = await WebMusic.SearchQuietAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(8), ct, query, strictOnly: true) is { } label ? label : null;
                     GiveBackFront(open, frontNow);
                     if (behind)

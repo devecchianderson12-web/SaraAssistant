@@ -149,7 +149,13 @@ static partial class WebMusic
         if (box == null)
         {
             // El buscador de YouTube Music está cerrado (sólo se ve la lupa): se toca la lupa y aparece.
-            if (!await Task.Run(() => InvokeSearchButton(h), ct)) { LastQuiet += " · sin buscador ni lupa"; return false; }
+            var invoked = false;
+            for (var i = 0; i < 5 && !invoked; i++)
+            {
+                if (i > 0) await Task.Delay(300, ct);
+                invoked = await Task.Run(() => InvokeSearchButton(h), ct);
+            }
+            if (!invoked) { LastQuiet += " · sin buscador ni lupa"; return false; }
             Watch(front, "la lupa");
             for (var i = 0; i < 12 && box == null; i++)
             {
@@ -179,7 +185,8 @@ static partial class WebMusic
 
         // 1) Enter: si Chrome tomó el teclado al escribir, una tecla de verdad (le llega sólo a esa ventana);
         //    si no, por mensaje.
-        if (WinUi.Root(WinUi.Foreground()) == h) WinUi.Press(WinUi.VK_RETURN);
+        var fg = WinUi.Foreground();
+        if (WinUi.Root(fg) == h || (WinUi.SameProcess(fg, h) && WinUi.Title(fg) == "Chrome Legacy Window")) WinUi.Press(WinUi.VK_RETURN);
         else
         {
             WinUi.PostKey(h, WinUi.VK_RETURN, '\r');

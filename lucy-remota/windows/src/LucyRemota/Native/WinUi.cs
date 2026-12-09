@@ -84,6 +84,12 @@ static class WinUi
 
     [DllImport("user32.dll")] static extern nint GetAncestor(nint h, uint flags);
 
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint h, out uint pid);
+
+    /// <summary>¿Las dos ventanas son del mismo programa?</summary>
+    public static bool SameProcess(nint a, nint b) =>
+        a != 0 && b != 0 && GetWindowThreadProcessId(a, out var pa) != 0 && GetWindowThreadProcessId(b, out var pb) != 0 && pa == pb;
+
     /// <summary>La ventana principal a la que pertenece (la misma si ya es principal).</summary>
     public static nint Root(nint h) => h == 0 ? 0 : GetAncestor(h, 2 /* GA_ROOT */);
 
