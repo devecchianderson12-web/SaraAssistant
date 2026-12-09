@@ -200,7 +200,7 @@ static class SelfTest
             await apps.MusicAppsAsync();
             var s = AppSettings.Current.Copy();
             s.MusicApp = "Música de prueba";
-            s.HiddenMusic = false; // esta parte prueba la ventana a la vista; la oculta va al final
+            s.HiddenMusic = false; // primero a la vista; «a escondidas» se prueba después
             AppSettings.Save(s);
             var picked = apps.MusicApp(null);
             if (picked?.IsWebApp == true) Ok("app web instalada", $"«{picked.Name}» reconocida por su acceso directo ({picked.WebId![..Math.Min(20, picked.WebId.Length)]}…)");
@@ -245,6 +245,7 @@ static class SelfTest
                 else Fail("sin pestañas nuevas", string.Join(" | ", Native.WinUi.TopLevel().Where(x => Native.WinUi.ClassName(x) == "Chrome_WidgetWin_1" && Native.WinUi.Title(x).Length > 0).Select(Native.WinUi.Title)));
             }
             shot("musica.png");
+            await QuietTest(phone, "Música de prueba", ["radiohead creep", "portishead roads"], true, TitleSoon);
             foreach (var p in Process.GetProcessesByName("chrome")) { try { p.Kill(entireProcessTree: true); } catch { } }
             await Task.Delay(1000);
 
@@ -265,22 +266,17 @@ static class SelfTest
             var now = await phone.CommandAsync("MEDIA_NOW_PLAYING");
             Info("YouTube Music real · qué suena", now[^1].Str("message") ?? "");
             Info("YouTube Music real · ventanas", string.Join(" | ", Native.WinUi.TopLevel().Where(x => Native.WinUi.ClassName(x) == "Chrome_WidgetWin_1" && Native.WinUi.Title(x).Length > 0).Select(Native.WinUi.Title)));
-            // A escondidas: sin ninguna ventana a la vista, con el reproductor oculto sonando.
-            var visible = Native.WinUi.TopLevel().Where(x => Native.WinUi.Title(x).Contains("YouTube Music")).Select(Native.WinUi.Title).ToList();
-            if (!HiddenMusic.Running) Fail("música a escondidas", "no se abrió el reproductor oculto (ver registro)");
-            else if (visible.Count > 0) Fail("música a escondidas", "quedó a la vista: " + string.Join(" | ", visible));
-            else Ok("música a escondidas", "sin ventanas a la vista");
-            var st = await HiddenMusic.StateAsync();
-            Info("música a escondidas · estado", st is { } x0 ? $"sonando={x0.playing} «{x0.title}» de {x0.artist}" : "sin estado");
-            var paused = await phone.CommandAsync("MEDIA_PAUSE");
-            var st2 = await HiddenMusic.StateAsync();
-            Info("música a escondidas · pausa", $"«{paused[^1].Str("message")}» → sonando={st2?.playing}");
+            var ytm = Native.WinUi.TopLevel().FirstOrDefault(x => Native.WinUi.Title(x).Contains("YouTube Music"));
+            if (ytm != 0)
+            {
+                var d = await Task.Run(() => WebMusic.Describe(ytm));
+                Info("YouTube Music real · botones", d.Length > 1500 ? d[..1500] : d);
+            }
             shot("musica-real.png");
-            HiddenMusic.Stop();
+            await QuietTest(phone, "YouTube Music", ["abba dancing queen", "daft punk get lucky"], false, null);
         }
         finally
         {
-            HiddenMusic.Stop();
             AppSettings.Save(before);
             try { File.Delete(lnk); } catch { }
             foreach (var p in Process.GetProcessesByName("chrome"))
@@ -290,6 +286,58 @@ static class SelfTest
             await Task.Delay(500);
             try { Directory.Delete(profile, true); } catch { }
         }
+    }
+
+    /// <summary>
+    /// «A escondidas»: con otra ventana al frente (Bloc de notas), pide música dos veces: con la app
+    /// detrás y con la app minimizada. Tiene que sonar sin que la app pase al frente ni se restaure.
+    /// </summary>
+    static async Task QuietTest(PhoneSimulator phone, string appTitle, string[] queries, bool testPage, Func<string, Task<string>>? titleSoon)
+    {
+        var s = AppSettings.Current.Copy();
+        s.HiddenMusic = true;
+        AppSettings.Save(s);
+        nint App() => Native.WinUi.TopLevel().FirstOrDefault(x => Native.WinUi.Title(x).Contains(appTitle) && Native.WinUi.ClassName(x) == "Chrome_WidgetWin_1");
+        Process? notepad = null;
+        try
+        {
+            notepad = Process.Start("notepad.exe");
+            nint note = 0;
+            for (var i = 0; i < 40 && note == 0; i++) { await Task.Delay(250); note = notepad.MainWindowHandle; notepad.Refresh(); }
+            if (note != 0) Native.Win32.BringToFront(note);
+            await Task.Delay(800);
+            foreach (var minimized in new[] { false, true })
+            {
+                var name = $"a escondidas ({appTitle}, {(minimized ? "minimizada" : "detrás")})";
+                var app = App();
+                if (app == 0) { Fail(name, "no está abierta"); continue; }
+                if (minimized) Native.WinUi.MinimizeQuiet(app);
+                if (note != 0) Native.Win32.BringToFront(note);
+                await Task.Delay(600);
+                var front = Native.WinUi.Foreground();
+                var t = Stopwatch.StartNew();
+                var q = queries[minimized ? 1 : 0];
+                var expectTitle = testPage ? "Sonando: " + q : null;
+                var res = await phone.CommandAsync("MEDIA_PLAY", new JsonObject { ["query"] = q }, expiresMs: 30_000, waitSeconds: 40);
+                var ms = t.ElapsedMilliseconds;
+                string playing;
+                if (expectTitle != null && titleSoon != null) playing = await titleSoon(expectTitle);
+                else { await Task.Delay(5000); playing = (await phone.CommandAsync("MEDIA_NOW_PLAYING"))[^1].Str("message") ?? ""; }
+                var stayed = Native.WinUi.Foreground() == front && Native.WinUi.Foreground() != App();
+                var stillMin = !minimized || Native.WinUi.IsMinimized(App());
+                var key = q.Split(' ').OrderByDescending(w => w.Length).First();
+                var sounded = expectTitle != null ? playing.StartsWith(expectTitle) : playing.Contains(key, StringComparison.OrdinalIgnoreCase);
+                var detail = $"«{res[^1].Str("message")}» en {ms} ms · cómo: {WebMusic.LastQuiet} · al frente quedó «{Native.WinUi.Title(Native.WinUi.Foreground())}» · suena: {playing}";
+                if (sounded && stayed && stillMin) Ok(name, detail);
+                else
+                {
+                    Fail(name, detail + (stayed ? "" : " · PASÓ AL FRENTE") + (stillMin ? "" : " · SE RESTAURÓ"));
+                    if (App() is var h && h != 0) Info(name, (await Task.Run(() => WebMusic.Describe(h))) is var d && d.Length > 1500 ? d[..1500] : d);
+                }
+            }
+        }
+        catch (Exception e) { Fail("a escondidas", e.Message); }
+        finally { try { notepad?.Kill(); } catch { } }
     }
 
     const string WebAppPage = """

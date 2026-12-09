@@ -77,6 +77,34 @@ static class WinUi
 
     public static bool IsForeground(nint h) => GetForegroundWindow() == h;
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint FindWindowEx(nint parent, nint after, string? cls, string? title);
+
+    /// <summary>La ventana hija de esa clase (por ejemplo, la página dentro de Chrome), o 0.</summary>
+    public static nint Child(nint h, string cls) => FindWindowEx(h, 0, cls, null);
+
+    /// <summary>La ventana que está al frente ahora.</summary>
+    public static nint Foreground() => GetForegroundWindow();
+
+    [DllImport("user32.dll")] static extern bool IsIconic(nint hWnd);
+    [DllImport("user32.dll")] static extern bool ShowWindow(nint hWnd, int cmd);
+
+    /// <summary>¿Está minimizada?</summary>
+    public static bool IsMinimized(nint h) => IsIconic(h);
+
+    /// <summary>La minimiza sin activarla (no roba el foco).</summary>
+    public static void MinimizeQuiet(nint h) => ShowWindow(h, 7 /* SW_SHOWMINNOACTIVE */);
+
+    /// <summary>
+    /// Manda una tecla a la ventana por mensaje (sin traerla al frente): la recibe aunque esté detrás de
+    /// otras o minimizada. Sirve para Enter en un campo de texto que ya tiene el foco de la página.
+    /// </summary>
+    public static void PostKey(nint h, ushort vk, char? ch = null)
+    {
+        PostMessage(h, 0x0100 /* WM_KEYDOWN */, vk, 1);
+        if (ch != null) PostMessage(h, 0x0102 /* WM_CHAR */, ch.Value, 1);
+        PostMessage(h, 0x0101 /* WM_KEYUP */, vk, unchecked((nint)0xC0000001));
+    }
+
     [DllImport("user32.dll")] static extern bool PostMessage(nint hWnd, uint msg, nint wParam, nint lParam);
 
     /// <summary>Cierra la ventana como con la X.</summary>

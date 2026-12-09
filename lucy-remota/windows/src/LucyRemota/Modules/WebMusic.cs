@@ -116,12 +116,92 @@ static partial class WebMusic
         return true;
     }
 
+    /// <summary>Cómo se buscó la última vez sin traer la ventana al frente (para el registro y las pruebas).</summary>
+    public static string LastQuiet { get; private set; } = "";
+
+    /// <summary>
+    /// Busca en la app SIN traerla al frente ni mostrarla (detrás de otras o minimizada): escribe la
+    /// búsqueda con la accesibilidad de Windows y la confirma con Enter por mensaje; si la página no
+    /// lo toma, toca la sugerencia que coincide. Devuelve true si aparecieron resultados de la búsqueda.
+    /// </summary>
+    public static async Task<bool> SearchQuietAsync(nint h, string query, CancellationToken ct)
+    {
+        LastQuiet = "";
+        var words = Core.Commands.NameMatcher.Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length >= 3).ToArray();
+        var box = await Task.Run(() => FindSearchBox(h), ct);
+        if (box == null) { LastQuiet = "sin buscador"; return false; }
+        // «/» enfoca el buscador de YouTube Music (por mensaje: la ventana sigue donde está).
+        var page = WinUi.Child(h, "Chrome_RenderWidgetHostHWND");
+        WinUi.PostKey(h, 0xBF /* VK_OEM_2 */, '/');
+        await Task.Delay(250, ct);
+        var typed = await Task.Run(() =>
+        {
+            try
+            {
+                if (!box.TryGetCurrentPattern(ValuePattern.Pattern, out var vp)) return false;
+                ((ValuePattern)vp).SetValue(query);
+                return true;
+            }
+            catch (Exception e) when (e is ElementNotAvailableException or InvalidOperationException or System.Runtime.InteropServices.COMException) { return false; }
+        }, ct);
+        if (!typed) { LastQuiet = "no se pudo escribir"; return false; }
+        await Task.Delay(400, ct);
+
+        // 1) Enter por mensaje, a la ventana y a la página.
+        WinUi.PostKey(h, WinUi.VK_RETURN, '\r');
+        if (page != 0) WinUi.PostKey(page, WinUi.VK_RETURN, '\r');
+        if (await ResultsAsync(h, words, TimeSpan.FromSeconds(4), ct)) { LastQuiet = "enter"; return true; }
+
+        // 2) La sugerencia que coincide con lo buscado (la lista que aparece al escribir).
+        if (await Task.Run(() => InvokeSuggestion(h, words), ct) is { } s
+            && await ResultsAsync(h, words, TimeSpan.FromSeconds(4), ct)) { LastQuiet = "sugerencia «" + s + "»"; return true; }
+        LastQuiet = "no se confirmó la búsqueda";
+        return false;
+    }
+
+    /// <summary>¿Hay un «Reproducir …» con alguna palabra buscada? (o sea, ya están los resultados).</summary>
+    static async Task<bool> ResultsAsync(nint h, string[] words, TimeSpan timeout, CancellationToken ct)
+    {
+        var until = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < until)
+        {
+            if (await Task.Run(() => FindPlay(h, words) != null, ct)) return true;
+            await Task.Delay(300, ct);
+        }
+        return false;
+    }
+
+    static string? InvokeSuggestion(nint h, string[] words)
+    {
+        try
+        {
+            var root = AutomationElement.FromHandle(h);
+            var cond = new OrCondition(
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem),
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Hyperlink),
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.DataItem));
+            foreach (AutomationElement e in root.FindAll(TreeScope.Descendants, cond))
+            {
+                string name;
+                try { name = e.Current.Name ?? ""; } catch (ElementNotAvailableException) { continue; }
+                var n = Core.Commands.NameMatcher.Normalize(name);
+                if (n.Length == 0 || PlayButton().IsMatch(name) || words.Length == 0 || !words.All(n.Contains)) continue;
+                if (e.TryGetCurrentPattern(InvokePattern.Pattern, out var ip)) { ((InvokePattern)ip).Invoke(); return name; }
+                if (e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var sp)) { ((SelectionItemPattern)sp).Select(); return name; }
+            }
+        }
+        catch (Exception e) when (e is ElementNotAvailableException or InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+        return null;
+    }
+
     /// <summary>El buscador de la página (no la barra de direcciones del navegador).</summary>
     static AutomationElement? FindSearchBox(nint h)
     {
         try
         {
             var win = WinUi.Bounds(h);
+            var minimized = WinUi.IsMinimized(h);
             var root = AutomationElement.FromHandle(h);
             AutomationElement? best = null;
             foreach (AutomationElement e in root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit)))
@@ -130,7 +210,7 @@ static partial class WebMusic
                 System.Windows.Rect r;
                 try { name = e.Current.Name ?? ""; r = e.Current.BoundingRectangle; }
                 catch (ElementNotAvailableException) { continue; }
-                if (r.IsEmpty || r.Width < 20 || r.Left < win.Left - 2 || r.Right > win.Right + 2 || r.Top < win.Top) continue;
+                if (!minimized && (r.IsEmpty || r.Width < 20 || r.Left < win.Left - 2 || r.Right > win.Right + 2 || r.Top < win.Top)) continue;
                 if (name.Contains("address", StringComparison.OrdinalIgnoreCase) || name.Contains("dirección", StringComparison.OrdinalIgnoreCase)) continue;
                 var looksLikeSearch = name.Contains("busc", StringComparison.OrdinalIgnoreCase) || name.Contains("search", StringComparison.OrdinalIgnoreCase);
                 if (looksLikeSearch) return e;
@@ -145,7 +225,7 @@ static partial class WebMusic
     /// Toca el primer botón «Reproducir…» de la página (el resultado principal de la búsqueda, o lo
     /// primero de la portada). No toca los de la barra del reproductor (abajo de todo).
     /// </summary>
-    public static async Task<string?> PlayFirstAsync(nint h, TimeSpan timeout, CancellationToken ct, string? query = null)
+    public static async Task<string?> PlayFirstAsync(nint h, TimeSpan timeout, CancellationToken ct, string? query = null, bool strictOnly = false)
     {
         // Con búsqueda: se espera a que aparezca un «Reproducir …» con alguna palabra buscada (si no,
         // se tocaría algo de la página anterior); al final, el primero que haya.
@@ -154,7 +234,7 @@ static partial class WebMusic
         var until = started + timeout;
         while (DateTime.UtcNow < until)
         {
-            var strict = words.Length > 0 && DateTime.UtcNow - started < timeout * 0.7;
+            var strict = words.Length > 0 && (strictOnly || DateTime.UtcNow - started < timeout * 0.7);
             var played = await Task.Run(() => TryPlayFirst(h, strict ? words : null), ct);
             if (played != null) return played;
             await Task.Delay(400, ct);
@@ -191,6 +271,32 @@ static partial class WebMusic
     {
         try
         {
+            var best = FindPlay(h, mustContain);
+            if (best == null) return null;
+            var label = best.Cached.Name;
+            if (best.TryGetCachedPattern(InvokePattern.Pattern, out var p) || best.TryGetCurrentPattern(InvokePattern.Pattern, out p))
+            {
+                ((InvokePattern)p).Invoke();
+                return label;
+            }
+            return null;
+        }
+        catch (Exception e) when (e is ElementNotAvailableException or InvalidOperationException or System.Runtime.InteropServices.COMException or TimeoutException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// El primer botón «Reproducir…» de la página (sin el de la barra del reproductor). Minimizada no se
+    /// sabe dónde está cada cosa: ahí sólo vale uno con alguna palabra buscada.
+    /// </summary>
+    static AutomationElement? FindPlay(nint h, string[]? mustContain)
+    {
+        try
+        {
+            var minimized = WinUi.IsMinimized(h);
+            if (minimized && (mustContain == null || mustContain.Length == 0)) return null;
             var win = WinUi.Bounds(h);
             // Nombre y posición de todos los botones en un solo pedido (la página de YouTube Music es grande).
             var cache = new CacheRequest();
@@ -211,9 +317,10 @@ static partial class WebMusic
                 System.Windows.Rect r;
                 try { name = (b.Cached.Name ?? "").Trim(); r = b.Cached.BoundingRectangle; }
                 catch (Exception e) when (e is ElementNotAvailableException or InvalidOperationException) { continue; }
-                if (!PlayButton().IsMatch(name) || r.IsEmpty || r.Width < 4) continue;
+                if (!PlayButton().IsMatch(name)) continue;
+                if (!minimized && (r.IsEmpty || r.Width < 4)) continue;
                 // Fuera de la barra de arriba y de la del reproductor (abajo).
-                if (r.Top < win.Top + 60 || r.Bottom > win.Bottom - 110) continue;
+                if (!minimized && (r.Top < win.Top + 60 || r.Bottom > win.Bottom - 110)) continue;
                 if (mustContain != null)
                 {
                     var n = Core.Commands.NameMatcher.Normalize(name);
@@ -225,14 +332,7 @@ static partial class WebMusic
                     bestRect = r;
                 }
             }
-            if (best == null) return null;
-            var label = best.Cached.Name;
-            if (best.TryGetCachedPattern(InvokePattern.Pattern, out var p) || best.TryGetCurrentPattern(InvokePattern.Pattern, out p))
-            {
-                ((InvokePattern)p).Invoke();
-                return label;
-            }
-            return null;
+            return best;
         }
         catch (Exception e) when (e is ElementNotAvailableException or InvalidOperationException or System.Runtime.InteropServices.COMException or TimeoutException)
         {

@@ -17,8 +17,7 @@ sealed class SettingsDialog : LucyForm
     readonly TextBox relayUrl = Field();
     readonly CheckBox saveHistory = Check("Guardar el historial de órdenes");
     readonly CheckBox notify = Check("Avisarme en la bandeja cada vez que llega una orden");
-    readonly CheckBox hiddenMusic = Check("Poner la música a escondidas (sin abrir nada)");
-    readonly PillButton hiddenLogin = new("Iniciar sesión en YouTube Music");
+    readonly CheckBox hiddenMusic = Check("Poner la música a escondidas (sin traer YouTube Music al frente)");
     readonly CheckBox updates = Check("Buscar versiones nuevas sola (y avisarme)");
     readonly Label updateStatus = Theme.Label("", 9.5f, Theme.Muted);
     readonly PillButton updateNow = new("Actualizar") { Primary = true, Visible = false };
@@ -63,12 +62,7 @@ sealed class SettingsDialog : LucyForm
         Add(Section("Música"),
             Caption("App para «poné música» y «poné …»"), music,
             hiddenMusic,
-            Note("A escondidas: la canción suena sin abrir ni mostrar nada. Si YouTube Music está al frente, Lucy busca y la pone en esa ventana. Para usar tu cuenta (tus listas, sin publicidad con Premium) iniciá sesión una vez:"),
-            hiddenLogin);
-        hiddenLogin.Click += (_, _) =>
-        {
-            if (!Modules.HiddenMusic.OpenForLogin()) MessageBox.Show(this, "No encontré Chrome ni Edge en esta computadora.", "Lucy Remota");
-        };
+            Note("Con YouTube Music instalada desde Chrome o Edge, Lucy usa esa ventana: busca ahí y pone el primer resultado. No abre pestañas. A escondidas: si YouTube Music está detrás o minimizado, lo hace sin traerlo al frente; si está cerrado, lo abre minimizado."));
         Add(Section("Conexión"),
             relay, Caption("Dirección del relé"), relayUrl,
             Note("En la misma red Wi-Fi se conectan directo. En redes distintas pasan por el relé de Cloudflare: las órdenes van cifradas de punta a punta y el relé no puede leerlas."));

@@ -198,6 +198,4 @@ Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compi
 ### Lucy PC 1.6.0 (09/12) — «que ponga la música a escondidas»
 | Pedido | Cómo | Prueba |
 |---|---|---|
-| Poner música sin abrir nada en pantalla | YouTube Music suena en un Chrome/Edge propio de Lucy con la ventana oculta (perfil aparte); Lucy lo maneja por dentro: pone la canción con su radio, comprueba que suene, pausa, sigue, pasa y dice qué suena. Pausa lo que estuviera sonando antes. Si YouTube Music está **al frente**, usa esa ventana como antes. Si lo oculto falla, cae a YouTube Music a la vista | Autoprueba en Windows con YouTube Music real (sin ventanas a la vista) |
-| Usar la cuenta propia | Ajustes › Música › «Iniciar sesión en YouTube Music» abre ese perfil a la vista una vez | — |
-| No gastar memoria | Se cierra solo tras 20 min en pausa y al salir de Lucy | — |
+| Poner música sin que se vea, en el mismo YouTube Music (no otro reproductor: sonarían dos) | Con YouTube Music detrás de otras ventanas o minimizado, Lucy escribe la búsqueda con la accesibilidad de Windows, la confirma por mensaje (sin activar la ventana) y toca el resultado. No pasa al frente ni se restaura. Si así no se puede, lo hace al frente y lo deja como estaba (atrás o minimizado, con tu ventana al frente). Cerrado: lo abre en la canción y lo minimiza enseguida. Si YouTube Music está al frente, se hace a la vista como siempre. Se apaga en Ajustes › Música | Autoprueba en Windows con Bloc de notas al frente: app de prueba y YouTube Music real, detrás y minimizada |
