@@ -227,7 +227,6 @@ static class SelfTest
             };
             foreach (var (query, expect, name) in steps)
             {
-                var urlBefore = await Task.Run(() => WebMusic.Url(app));
                 var t = Stopwatch.StartNew();
                 var p = query == null ? new JsonObject() : new JsonObject { ["query"] = query };
                 var statuses = await phone.CommandAsync("MEDIA_PLAY", p, expiresMs: 30_000, waitSeconds: 40);
