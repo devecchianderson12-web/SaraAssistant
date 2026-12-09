@@ -136,7 +136,21 @@ static partial class WebMusic
         LastQuiet = "";
         var front = WinUi.Foreground();
         var words = Core.Commands.NameMatcher.Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length >= 3).ToArray();
-        // Una ventana recién mostrada tarda un instante en tener su accesibilidad lista.
+
+        // 1) Sólo con teclas por mensaje (no activan la ventana): «/» abre el buscador, se borra lo que
+        //    hubiera, se escribe y Enter. Tocar cosas por accesibilidad hace que Chrome pase al frente.
+        WinUi.PostKey(h, 0xBF /* VK_OEM_2 */, '/');
+        await Task.Delay(300, ct);
+        for (var i = 0; i < 80; i++) WinUi.PostKey(h, 0x08 /* VK_BACK */, '\b');
+        await Task.Delay(100, ct);
+        foreach (var c in query) WinUi.PostChar(h, c);
+        await Task.Delay(300, ct);
+        WinUi.PostKey(h, WinUi.VK_RETURN, '\r');
+        Watch(front, "teclas");
+        if (await SearchedAsync(h, words, TimeSpan.FromSeconds(4), ct) && await ResultsAsync(h, words, TimeSpan.FromSeconds(4), ct)) { LastQuiet = "teclas" + LastQuiet; return true; }
+        LastQuiet += " [con teclas no aparecieron resultados]";
+
+        // 2) Por accesibilidad. Una ventana recién mostrada tarda un instante en tener su accesibilidad lista.
         AutomationElement? box = null;
         for (var i = 0; i < 4 && box == null; i++)
         {
@@ -147,14 +161,14 @@ static partial class WebMusic
         if (box == null)
         {
             // El buscador de YouTube Music está cerrado (sólo se ve la lupa): se toca la lupa y aparece.
-            if (!await Task.Run(() => InvokeSearchButton(h), ct)) { LastQuiet = "sin buscador ni lupa"; return false; }
+            if (!await Task.Run(() => InvokeSearchButton(h), ct)) { LastQuiet += " · sin buscador ni lupa"; return false; }
             Watch(front, "la lupa");
             for (var i = 0; i < 12 && box == null; i++)
             {
                 await Task.Delay(200, ct);
                 box = await Task.Run(() => FindSearchBox(h), ct);
             }
-            if (box == null) { LastQuiet = "tocó la lupa pero no apareció el buscador"; return false; }
+            if (box == null) { LastQuiet += " · tocó la lupa pero no apareció el buscador"; return false; }
         }
         // «/» enfoca el buscador de YouTube Music (por mensaje: la ventana sigue donde está).
         var page = WinUi.Child(h, "Chrome_RenderWidgetHostHWND");
@@ -171,19 +185,19 @@ static partial class WebMusic
             }
             catch (Exception e) when (e is ElementNotAvailableException or InvalidOperationException or System.Runtime.InteropServices.COMException) { return false; }
         }, ct);
-        if (!typed) { LastQuiet = "no se pudo escribir"; return false; }
+        if (!typed) { LastQuiet += " · no se pudo escribir"; return false; }
         await Task.Delay(400, ct);
         Watch(front, "escribir");
 
         // 1) Enter por mensaje, a la ventana y a la página.
         WinUi.PostKey(h, WinUi.VK_RETURN, '\r');
         if (page != 0) WinUi.PostKey(page, WinUi.VK_RETURN, '\r');
-        if (await ResultsAsync(h, words, TimeSpan.FromSeconds(4), ct)) { LastQuiet = "enter" + LastQuiet; Watch(front, "Enter"); return true; }
+        if (await ResultsAsync(h, words, TimeSpan.FromSeconds(4), ct)) { LastQuiet = "accesibilidad+enter" + LastQuiet; Watch(front, "Enter"); return true; }
 
         // 2) La sugerencia que coincide con lo buscado (la lista que aparece al escribir).
         if (await Task.Run(() => InvokeSuggestion(h, words), ct) is { } s
-            && await ResultsAsync(h, words, TimeSpan.FromSeconds(4), ct)) { LastQuiet = "sugerencia «" + s + "»"; return true; }
-        LastQuiet = "no se confirmó la búsqueda";
+            && await ResultsAsync(h, words, TimeSpan.FromSeconds(4), ct)) { LastQuiet = "sugerencia «" + s + "»" + LastQuiet; return true; }
+        LastQuiet += " · no se confirmó la búsqueda";
         return false;
     }
 
@@ -243,6 +257,24 @@ static partial class WebMusic
         }
         catch (Exception) { }
         return "";
+    }
+
+    /// <summary>¿La app ya está en la búsqueda pedida? (su dirección es «…/search?q=lo buscado»).</summary>
+    static async Task<bool> SearchedAsync(nint h, string[] words, TimeSpan timeout, CancellationToken ct)
+    {
+        var until = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < until)
+        {
+            var url = await Task.Run(() => Url(h), ct);
+            var i = url.IndexOf("search?q=", StringComparison.OrdinalIgnoreCase);
+            if (i >= 0)
+            {
+                var q = Core.Commands.NameMatcher.Normalize(Uri.UnescapeDataString(url[(i + 9)..].Split('&')[0].Replace('+', ' ')));
+                if (words.Length == 0 || words.All(q.Contains)) return true;
+            }
+            await Task.Delay(250, ct);
+        }
+        return false;
     }
 
     /// <summary>¿Hay un «Reproducir …» con alguna palabra buscada? (o sea, ya están los resultados).</summary>

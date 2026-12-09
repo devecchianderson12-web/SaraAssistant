@@ -113,6 +113,9 @@ static class WinUi
         PostMessage(h, 0x0101 /* WM_KEYUP */, vk, unchecked((nint)0xC0000001));
     }
 
+    /// <summary>Escribe una letra por mensaje (sin traer la ventana al frente).</summary>
+    public static void PostChar(nint h, char c) => PostMessage(h, 0x0102 /* WM_CHAR */, c, 1);
+
     [DllImport("user32.dll")] static extern bool PostMessage(nint hWnd, uint msg, nint wParam, nint lParam);
 
     /// <summary>Cierra la ventana como con la X.</summary>
