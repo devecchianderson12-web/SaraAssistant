@@ -200,6 +200,7 @@ static class SelfTest
             await apps.MusicAppsAsync();
             var s = AppSettings.Current.Copy();
             s.MusicApp = "Música de prueba";
+            s.HiddenMusic = false; // esta parte prueba la ventana a la vista; la oculta va al final
             AppSettings.Save(s);
             var picked = apps.MusicApp(null);
             if (picked?.IsWebApp == true) Ok("app web instalada", $"«{picked.Name}» reconocida por su acceso directo ({picked.WebId![..Math.Min(20, picked.WebId.Length)]}…)");
@@ -251,6 +252,7 @@ static class SelfTest
             s = AppSettings.Current.Copy();
             s.MusicApp = "";
             s.LastMusicQuery = "";
+            s.HiddenMusic = true;
             AppSettings.Save(s);
             File.Delete(lnk);
             apps.Refresh();
@@ -263,16 +265,22 @@ static class SelfTest
             var now = await phone.CommandAsync("MEDIA_NOW_PLAYING");
             Info("YouTube Music real · qué suena", now[^1].Str("message") ?? "");
             Info("YouTube Music real · ventanas", string.Join(" | ", Native.WinUi.TopLevel().Where(x => Native.WinUi.ClassName(x) == "Chrome_WidgetWin_1" && Native.WinUi.Title(x).Length > 0).Select(Native.WinUi.Title)));
-            var ytm = Native.WinUi.TopLevel().FirstOrDefault(x => Native.WinUi.Title(x).Contains("YouTube Music"));
-            if (ytm != 0)
-            {
-                var d = await Task.Run(() => WebMusic.Describe(ytm));
-                Info("YouTube Music real · botones", d.Length > 1500 ? d[..1500] : d);
-            }
+            // A escondidas: sin ninguna ventana a la vista, con el reproductor oculto sonando.
+            var visible = Native.WinUi.TopLevel().Where(x => Native.WinUi.Title(x).Contains("YouTube Music")).Select(Native.WinUi.Title).ToList();
+            if (!HiddenMusic.Running) Fail("música a escondidas", "no se abrió el reproductor oculto (ver registro)");
+            else if (visible.Count > 0) Fail("música a escondidas", "quedó a la vista: " + string.Join(" | ", visible));
+            else Ok("música a escondidas", "sin ventanas a la vista");
+            var st = await HiddenMusic.StateAsync();
+            Info("música a escondidas · estado", st is { } x0 ? $"sonando={x0.playing} «{x0.title}» de {x0.artist}" : "sin estado");
+            var paused = await phone.CommandAsync("MEDIA_PAUSE");
+            var st2 = await HiddenMusic.StateAsync();
+            Info("música a escondidas · pausa", $"«{paused[^1].Str("message")}» → sonando={st2?.playing}");
             shot("musica-real.png");
+            HiddenMusic.Stop();
         }
         finally
         {
+            HiddenMusic.Stop();
             AppSettings.Save(before);
             try { File.Delete(lnk); } catch { }
             foreach (var p in Process.GetProcessesByName("chrome"))

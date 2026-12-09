@@ -194,3 +194,10 @@ Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compi
 | Hay que gritar para que se active | El detector sólo procesaba la voz si superaba 1,7 veces el ruido de fondo (con ruido, una voz normal no llegaba) y se dormía a los 1,5 s | Umbral 1,3 veces, mínimo más bajo, se duerme a los 3 s | `StateAndPolicyTest` |
 | El potenciador ×8 no ayudaba | Era fijo: subía también el ruido y saturaba la voz normal (se deformaba y se entendía peor) | Ahora es automático: sube la voz baja hasta el máximo elegido y deja la fuerte como está | `StateAndPolicyTest` |
 | No se sabe por qué tarda | — | El registro anota «Listo para escuchar en N ms» | — |
+
+### Lucy PC 1.6.0 (09/12) — «que ponga la música a escondidas»
+| Pedido | Cómo | Prueba |
+|---|---|---|
+| Poner música sin abrir nada en pantalla | YouTube Music suena en un Chrome/Edge propio de Lucy con la ventana oculta (perfil aparte); Lucy lo maneja por dentro: pone la canción con su radio, comprueba que suene, pausa, sigue, pasa y dice qué suena. Pausa lo que estuviera sonando antes. Si YouTube Music está **al frente**, usa esa ventana como antes. Si lo oculto falla, cae a YouTube Music a la vista | Autoprueba en Windows con YouTube Music real (sin ventanas a la vista) |
+| Usar la cuenta propia | Ajustes › Música › «Iniciar sesión en YouTube Music» abre ese perfil a la vista una vez | — |
+| No gastar memoria | Se cierra solo tras 20 min en pausa y al salir de Lucy | — |

@@ -20,6 +20,8 @@ sealed class AppSettings
     public bool CheckUpdates { get; set; } = true;
     /// <summary>«Lucy en esta PC» (sin teléfono) activada.</summary>
     public bool LocalLucy { get; set; }
+    /// <summary>Música «a escondidas»: suena sin abrir ni mostrar nada (salvo con YouTube Music al frente).</summary>
+    public bool HiddenMusic { get; set; } = true;
     /// <summary>Lo último que pediste escuchar (para «poné música» sin decir qué).</summary>
     public string LastMusicQuery { get; set; } = "";
 

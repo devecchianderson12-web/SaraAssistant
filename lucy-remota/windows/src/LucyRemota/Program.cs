@@ -70,6 +70,7 @@ static class Program
         var form = new MainForm(link, store, history, apps, local, startHidden: minimized);
         // Otra copia pidió mostrarse.
         ThreadPool.RegisterWaitForSingleObject(showSignal, (_, _) => form.BeginInvoke(form.ShowFromTray), null, -1, false);
+        Application.ApplicationExit += (_, _) => Modules.HiddenMusic.Stop();
         Application.Run(form);
         link.DisposeAsync().AsTask().Wait(2000);
         return 0;

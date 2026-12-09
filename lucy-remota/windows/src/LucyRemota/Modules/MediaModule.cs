@@ -30,6 +30,7 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
     {
         var manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
         var session = manager.GetCurrentSession();
+        if (await Hidden(intent, p, manager, ct) is { } done) return done;
         switch (intent)
         {
             case "MEDIA_PLAY":
@@ -55,6 +56,56 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                 if (!await session.TrySkipPreviousAsync()) return Outcome.Fail("Esa app no deja volver de canción.");
                 return await Changed(session, "Canción anterior");
         }
+    }
+
+    /// <summary>
+    /// Órdenes para la música a escondidas (si hay un reproductor oculto y no suena otra cosa):
+    /// pausar, seguir, pasar, volver y qué suena. null = las maneja Windows como siempre.
+    /// </summary>
+    static async Task<Outcome?> Hidden(string intent, Params p, GlobalSystemMediaTransportControlsSessionManager manager, CancellationToken ct)
+    {
+        if (!HiddenMusic.Running || intent == "MEDIA_PLAY" && p.Str("query") != null) return null;
+        if (await HiddenMusic.StateAsync(ct) is not { } st) return null;
+        // Si suena otra cosa (y lo oculto está en pausa), se usa lo que suena.
+        if (!st.playing && OtherPlaying(manager)) return null;
+        var song = Describe(st.title, st.artist);
+        switch (intent)
+        {
+            case "MEDIA_PAUSE":
+                if (!st.playing) return Outcome.Ok("Ya estaba en pausa.");
+                return await HiddenMusic.PauseAsync(ct) ? Outcome.Ok("Listo, pausé la música.") : null;
+            case "MEDIA_PLAY" when p.Str("app") == null:
+            case "MEDIA_RESUME":
+                if (st.playing) return Outcome.Ok("Ya está sonando.");
+                return await HiddenMusic.ResumeAsync(ct) ? Outcome.Ok("Listo, sigue la música.") : null;
+            case "MEDIA_NEXT":
+            case "MEDIA_PREVIOUS":
+                var next = intent == "MEDIA_NEXT";
+                if (!await (next ? HiddenMusic.NextAsync(ct) : HiddenMusic.PreviousAsync(ct))) return null;
+                await Task.Delay(1500, ct);
+                var now = await HiddenMusic.StateAsync(ct);
+                var what = next ? "Siguiente canción" : "Canción anterior";
+                var d = Describe(now?.title, now?.artist);
+                return Outcome.Ok(d != null ? $"{what}: {d}." : $"{what}.", Song(now?.title, now?.artist));
+            case "MEDIA_NOW_PLAYING":
+                if (song == null) return Outcome.Ok("No sé qué está sonando.", new JsonObject { ["playing"] = st.playing });
+                var result = Song(st.title, st.artist);
+                result["playing"] = st.playing;
+                return Outcome.Ok(st.playing ? $"Está sonando {song}." : $"Lo último que sonó fue {song}; está en pausa.", result);
+        }
+        return null;
+    }
+
+    /// <summary>¿Suena algo en Windows? (con lo oculto en pausa, lo que suene es otra app).</summary>
+    static bool OtherPlaying(GlobalSystemMediaTransportControlsSessionManager manager) =>
+        manager.GetSessions().Any(x => x.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing);
+
+    /// <summary>Pausa lo que esté sonando (antes de poner música a escondidas, para que no suenen dos).</summary>
+    static async Task PauseOthers(GlobalSystemMediaTransportControlsSessionManager manager)
+    {
+        foreach (var x in manager.GetSessions())
+            if (x.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+                try { await x.TryPauseAsync(); } catch { }
     }
 
     /// <summary>Espera un instante a que cambie la canción para decir cuál suena.</summary>
@@ -161,8 +212,22 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                 var music = apps.MusicApp("youtube") is { IsWebApp: true } installed ? installed : AppsModule.BrowserMusic;
                 var done = new JsonObject { ["query"] = query, ["app"] = "YouTube Music" };
                 var said = radio ? $"Listo, te pongo música de {query} en YouTube Music." : $"Listo, pongo «{query}» en YouTube Music.";
-                // Ya abierta: se busca en esa misma ventana, como una persona (buscador → escribe → toca el resultado).
                 var open = WebMusic.FindWindow(music);
+                // A escondidas: si YouTube Music no está al frente, la canción suena en un reproductor oculto,
+                // sin abrir ni mostrar nada. Con YouTube Music al frente, se usa esa ventana (la estás mirando).
+                if (AppSettings.Current.HiddenMusic && (open == 0 || !Native.WinUi.IsForeground(open)))
+                {
+                    var hid = await FirstVideo(query, ct);
+                    if (hid != null)
+                    {
+                        if (HiddenMusic.Running) await HiddenMusic.PauseAsync(ct);
+                        await PauseOthers(await GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
+                        if (await HiddenMusic.PlayAsync(hid, ct) is not { } why) return Outcome.Ok(said, done);
+                        Log.Write($"Música a escondidas: {why}; se usa YouTube Music a la vista");
+                    }
+                    else Log.Write("Música a escondidas: no encontré la canción en YouTube; se usa YouTube Music a la vista");
+                }
+                // Ya abierta: se busca en esa misma ventana, como una persona (buscador → escribe → toca el resultado).
                 if (open != 0)
                 {
                     if (await WebMusic.SearchAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(12), ct, query) is { } played)

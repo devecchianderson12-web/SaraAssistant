@@ -17,6 +17,8 @@ sealed class SettingsDialog : LucyForm
     readonly TextBox relayUrl = Field();
     readonly CheckBox saveHistory = Check("Guardar el historial de órdenes");
     readonly CheckBox notify = Check("Avisarme en la bandeja cada vez que llega una orden");
+    readonly CheckBox hiddenMusic = Check("Poner la música a escondidas (sin abrir nada)");
+    readonly PillButton hiddenLogin = new("Iniciar sesión en YouTube Music");
     readonly CheckBox updates = Check("Buscar versiones nuevas sola (y avisarme)");
     readonly Label updateStatus = Theme.Label("", 9.5f, Theme.Muted);
     readonly PillButton updateNow = new("Actualizar") { Primary = true, Visible = false };
@@ -43,6 +45,7 @@ sealed class SettingsDialog : LucyForm
         notify.Checked = s.NotifyOrders;
         updates.Checked = s.CheckUpdates;
 
+        hiddenMusic.Checked = s.HiddenMusic;
         music.Items.Add("Automática (YouTube Music instalada, Spotify…)");
         music.SelectedIndex = 0;
         _ = FillMusicApps(apps);
@@ -59,7 +62,13 @@ sealed class SettingsDialog : LucyForm
             autostart, minimized);
         Add(Section("Música"),
             Caption("App para «poné música» y «poné …»"), music,
-            Note("Con YouTube Music instalada desde Chrome o Edge, Lucy usa esa ventana (si está cerrada la abre), busca ahí y pone el primer resultado. No abre pestañas."));
+            hiddenMusic,
+            Note("A escondidas: la canción suena sin abrir ni mostrar nada. Si YouTube Music está al frente, Lucy busca y la pone en esa ventana. Para usar tu cuenta (tus listas, sin publicidad con Premium) iniciá sesión una vez:"),
+            hiddenLogin);
+        hiddenLogin.Click += (_, _) =>
+        {
+            if (!Modules.HiddenMusic.OpenForLogin()) MessageBox.Show(this, "No encontré Chrome ni Edge en esta computadora.", "Lucy Remota");
+        };
         Add(Section("Conexión"),
             relay, Caption("Dirección del relé"), relayUrl,
             Note("En la misma red Wi-Fi se conectan directo. En redes distintas pasan por el relé de Cloudflare: las órdenes van cifradas de punta a punta y el relé no puede leerlas."));
@@ -129,6 +138,7 @@ sealed class SettingsDialog : LucyForm
         }
         s.PcName = pcName.Text.Trim();
         s.StartMinimized = minimized.Checked;
+        s.HiddenMusic = hiddenMusic.Checked;
         s.MusicApp = music.SelectedIndex <= 0 ? "" : music.SelectedItem?.ToString() ?? "";
         s.UseRelay = relay.Checked;
         s.RelayUrl = url.Length > 0 ? url : RelayClient.DefaultUrl;
