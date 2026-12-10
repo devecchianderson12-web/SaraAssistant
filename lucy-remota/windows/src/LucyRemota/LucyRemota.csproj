@@ -42,10 +42,6 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Extensión de Chrome/Edge para la música invisible: va adentro del .exe y se escribe al disco. -->
-    <EmbeddedResource Include="Extension\*.*" LogicalName="Extension/%(Filename)%(Extension)" />
-  </ItemGroup>
-  <ItemGroup>
     <ProjectReference Include="..\LucyRemota.Core\LucyRemota.Core.csproj" />
   </ItemGroup>
 </Project>

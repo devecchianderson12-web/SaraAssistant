@@ -108,8 +108,6 @@ static class SelfTest
         var again = await phone.CommandAsync("GET_TIME", null, id);
         if (again.Count == 1) Ok("orden repetida", "no se ejecutó dos veces"); else Fail("orden repetida", $"{again.Count} estados");
 
-        await ExtensionTest(phone);
-
         // Rendimiento: memoria de la PC con todo cargado.
         using var me = Process.GetCurrentProcess();
         me.Refresh();
@@ -274,7 +272,7 @@ static class SelfTest
                 Info("YouTube Music real · botones", d.Length > 1500 ? d[..1500] : d);
             }
             shot("musica-real.png");
-            await QuietTest(phone, "YouTube Music", ["abba dancing queen", "daft punk get lucky"], false, null);
+            await QuietTest(phone, "YouTube Music", ["abba dancing queen", "daft punk get lucky", "queen we will rock you"], false, null);
         }
         finally
         {
@@ -286,71 +284,6 @@ static class SelfTest
             }
             await Task.Delay(500);
             try { Directory.Delete(profile, true); } catch { }
-        }
-    }
-
-    /// <summary>
-    /// Música invisible con la extensión: una extensión simulada (mismo origen que la real) se conecta
-    /// al puente; «poné …» desde el teléfono tiene que llegarle como «play» con un video, sin abrir ventanas.
-    /// Y una página web (otro origen) no se puede conectar.
-    /// </summary>
-    static async Task ExtensionTest(PhoneSimulator phone)
-    {
-        var before = AppSettings.Current.Copy();
-        var oldBridge = MediaModule.Bridge;
-        await using var bridge = new LucyRemota.Core.Link.ExtensionBridge(s => Line("     · " + s));
-        bridge.Start([0]);
-        MediaModule.Bridge = bridge;
-        try
-        {
-            var s = AppSettings.Current.Copy();
-            s.HiddenMusic = true;
-            s.ExtensionBrowser = "chrome";
-            AppSettings.Save(s);
-
-            using (var evil = new System.Net.WebSockets.ClientWebSocket())
-            {
-                evil.Options.SetRequestHeader("Origin", "https://pagina-cualquiera.example");
-                try { await evil.ConnectAsync(new Uri($"ws://127.0.0.1:{bridge.Port}/lucy"), CancellationToken.None); Fail("extensión: sólo la de Lucy", "una página web se pudo conectar"); }
-                catch (System.Net.WebSockets.WebSocketException) { Ok("extensión: sólo la de Lucy", "una página web no se puede conectar"); }
-            }
-
-            using var ext = new System.Net.WebSockets.ClientWebSocket();
-            ext.Options.SetRequestHeader("Origin", $"chrome-extension://{LucyRemota.Core.Link.ExtensionBridge.ExtensionId}");
-            await ext.ConnectAsync(new Uri($"ws://127.0.0.1:{bridge.Port}/lucy"), CancellationToken.None);
-            async Task SendJ(JsonObject m) => await ext.SendAsync(Encoding.UTF8.GetBytes(m.ToJsonString()), System.Net.WebSockets.WebSocketMessageType.Text, true, CancellationToken.None);
-            await SendJ(new JsonObject { ["type"] = "hello", ["version"] = "1.0.0", ["ua"] = "Mozilla/5.0 Chrome/131" });
-            await bridge.WaitConnectedAsync(TimeSpan.FromSeconds(3));
-
-            string? got = null;
-            var answering = Task.Run(async () =>
-            {
-                var buf = new byte[65536];
-                while (ext.State == System.Net.WebSockets.WebSocketState.Open)
-                {
-                    var r = await ext.ReceiveAsync(buf, CancellationToken.None);
-                    var m = JsonNode.Parse(Encoding.UTF8.GetString(buf, 0, r.Count))!.AsObject();
-                    if (m["type"]?.ToString() != "play") continue;
-                    got = m["videoId"]?.ToString();
-                    await SendJ(new JsonObject { ["id"] = m["id"]!.GetValue<int>(), ["ok"] = true, ["how"] = "tab", ["playing"] = true });
-                    return;
-                }
-            });
-            int ChromeWindows() => Native.WinUi.TopLevel().Count(x => Native.WinUi.ClassName(x) == "Chrome_WidgetWin_1");
-            var windows = ChromeWindows();
-            var t = Stopwatch.StartNew();
-            var res = await phone.CommandAsync("MEDIA_PLAY", new JsonObject { ["query"] = "queen bohemian rhapsody" }, expiresMs: 30_000, waitSeconds: 40);
-            await Task.WhenAny(answering, Task.Delay(3000));
-            var detail = $"«{res[^1].Str("message")}» en {t.ElapsedMilliseconds} ms · video {got ?? "ninguno"}";
-            if (res[^1].Str("status") == "success" && got == null) Info("música invisible (extensión)", detail + " · YouTube no contestó la búsqueda en la máquina de pruebas");
-            else if (res[^1].Str("status") == "success" && got is { Length: 11 } && ChromeWindows() == windows) Ok("música invisible (extensión)", detail + " · sin ventanas nuevas");
-            else Fail("música invisible (extensión)", detail + $" · ventanas de Chrome {windows} → {ChromeWindows()}");
-        }
-        catch (Exception e) { Fail("música invisible (extensión)", e.Message); }
-        finally
-        {
-            MediaModule.Bridge = oldBridge;
-            AppSettings.Save(before);
         }
     }
 
@@ -372,38 +305,66 @@ static class SelfTest
             for (var i = 0; i < 40 && note == 0; i++) { await Task.Delay(250); note = notepad.MainWindowHandle; notepad.Refresh(); }
             if (note != 0) Native.Win32.BringToFront(note);
             await Task.Delay(800);
-            foreach (var minimized in new[] { false, true })
+            foreach (var mode in new[] { "detrás", "minimizada", "cerrada" })
             {
-                var name = $"a escondidas ({appTitle}, {(minimized ? "minimizada" : "detrás")})";
+                var name = $"a escondidas ({appTitle}, {mode})";
                 var app = App();
                 if (app == 0) { Fail(name, "no está abierta"); continue; }
-                if (minimized) Native.WinUi.MinimizeQuiet(app);
+                if (mode == "minimizada") Native.WinUi.MinimizeQuiet(app);
                 else if (Native.WinUi.IsMinimized(app)) Native.WinUi.ShowQuiet(app);
+                if (mode == "cerrada")
+                {
+                    Native.WinUi.Close(app);
+                    for (var i = 0; i < 40 && App() != 0; i++) await Task.Delay(100);
+                }
                 if (note != 0) Native.Win32.BringToFront(note);
                 await Task.Delay(600);
                 var front = Native.WinUi.Foreground();
-                var urlBefore = await Task.Run(() => WebMusic.Url(app));
-                var t = Stopwatch.StartNew();
-                var q = queries[minimized ? 1 : 0];
+                var urlBefore = app != 0 && mode != "cerrada" ? await Task.Run(() => WebMusic.Url(app)) : "";
+                var q = queries[mode == "detrás" ? 0 : mode == "minimizada" ? 1 : 2];
                 var expectTitle = testPage ? "Sonando: " + q : null;
+
+                // Mientras Lucy trabaja, cada 10 ms: ¿se ve YouTube Music? (al frente o restaurada sin ser transparente)
+                var seen = new List<string>();
+                using var watching = new CancellationTokenSource();
+                var watcher = Task.Run(async () =>
+                {
+                    while (!watching.IsCancellationRequested)
+                    {
+                        var h = App();
+                        if (h != 0 && !Native.WinUi.IsTransparent(h))
+                        {
+                            if (Native.WinUi.Foreground() == h) seen.Add("al frente");
+                            else if (mode != "detrás" && !Native.WinUi.IsMinimized(h)) seen.Add("restaurada");
+                        }
+                        try { await Task.Delay(10, watching.Token); } catch (OperationCanceledException) { }
+                    }
+                });
+                var t = Stopwatch.StartNew();
                 var res = await phone.CommandAsync("MEDIA_PLAY", new JsonObject { ["query"] = q }, expiresMs: 30_000, waitSeconds: 40);
                 var ms = t.ElapsedMilliseconds;
+                await Task.Delay(1000);
+                watching.Cancel();
+                await watcher;
                 string playing;
                 if (expectTitle != null && titleSoon != null) playing = await titleSoon(expectTitle);
-                else { await Task.Delay(5000); playing = (await phone.CommandAsync("MEDIA_NOW_PLAYING"))[^1].Str("message") ?? ""; }
-                var stayed = Native.WinUi.Foreground() == front && Native.WinUi.Foreground() != App();
-                var stillMin = !minimized || Native.WinUi.IsMinimized(App());
+                else { await Task.Delay(4000); playing = (await phone.CommandAsync("MEDIA_NOW_PLAYING"))[^1].Str("message") ?? ""; }
+                var now = App();
+                var stayed = Native.WinUi.Foreground() == front;
+                var stillHidden = mode == "detrás" || (now != 0 && Native.WinUi.IsMinimized(now));
+                var opaque = now != 0 && !Native.WinUi.IsTransparent(now);
                 var key = q.Split(' ').OrderByDescending(w => w.Length).First();
-                var urlAfter = await Task.Run(() => WebMusic.Url(App()));
+                var urlAfter = now != 0 ? await Task.Run(() => WebMusic.Url(now)) : "";
                 // En la máquina de pruebas no hay parlantes (Windows no informa qué suena): vale que cambió la canción.
                 var sounded = expectTitle != null ? playing.StartsWith(expectTitle)
                     : playing.Contains(key, StringComparison.OrdinalIgnoreCase) || (urlAfter.Contains("watch") && urlAfter != urlBefore);
-                var detail = $"«{res[^1].Str("message")}» en {ms} ms · cómo: {WebMusic.LastQuiet} · al frente quedó «{Native.WinUi.Title(Native.WinUi.Foreground())}» · suena: {playing} · {urlBefore} → {urlAfter}";
-                if (sounded && stayed && stillMin) Ok(name, detail);
+                var detail = $"«{res[^1].Str("message")}» en {ms} ms · se vio: {(seen.Count == 0 ? "nada" : string.Join(",", seen.Distinct()) + $" ({seen.Count} muestras de 10 ms)")} · al frente quedó «{Native.WinUi.Title(Native.WinUi.Foreground())}» · {urlBefore} → {urlAfter}";
+                if (sounded && stayed && stillHidden && opaque && seen.Count == 0) Ok(name, detail);
                 else
                 {
-                    Fail(name, detail + (stayed ? "" : " · PASÓ AL FRENTE") + (stillMin ? "" : " · SE RESTAURÓ"));
-                    if (App() is var h && h != 0) Info(name, (await Task.Run(() => WebMusic.Describe(h))) is var d && d.Length > 1500 ? d[..1500] : d);
+                    Fail(name, detail + (sounded ? "" : " · NO CAMBIÓ LA CANCIÓN") + (stayed ? "" : " · CAMBIÓ LA VENTANA DEL FRENTE")
+                        + (stillHidden ? "" : " · QUEDÓ RESTAURADA") + (opaque ? "" : " · QUEDÓ TRANSPARENTE"));
+                    if (now != 0) Info(name, (await Task.Run(() => WebMusic.Describe(now))) is var d && d.Length > 1200 ? d[..1200] : d);
                 }
             }
         }

@@ -93,6 +93,76 @@ static class WinUi
     /// <summary>La ventana principal a la que pertenece (la misma si ya es principal).</summary>
     public static nint Root(nint h) => h == 0 ? 0 : GetAncestor(h, 2 /* GA_ROOT */);
 
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] static extern nint GetWindowLongPtr(nint h, int index);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern nint SetWindowLongPtr(nint h, int index, nint value);
+    [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(nint h, uint key, byte alpha, uint flags);
+    [DllImport("user32.dll")] static extern bool GetLayeredWindowAttributes(nint h, out uint key, out byte alpha, out uint flags);
+    const int GWL_EXSTYLE = -20;
+    const nint WS_EX_LAYERED = 0x80000;
+    const uint LWA_ALPHA = 0x2;
+
+    /// <summary>
+    /// Vuelve una ventana (de cualquier programa) 100 % transparente mientras dure: se puede manejar
+    /// sin que se vea nada. Al terminar queda exactamente como estaba.
+    /// </summary>
+    public sealed class Invisible : IDisposable
+    {
+        readonly nint h;
+        readonly nint oldEx;
+        readonly bool hadAlpha;
+        readonly byte oldAlpha;
+        readonly uint oldKey, oldFlags;
+        bool done;
+
+        public Invisible(nint h)
+        {
+            this.h = h;
+            oldEx = GetWindowLongPtr(h, GWL_EXSTYLE);
+            if ((oldEx & WS_EX_LAYERED) != 0 && GetLayeredWindowAttributes(h, out oldKey, out oldAlpha, out oldFlags)) hadAlpha = true;
+            SetWindowLongPtr(h, GWL_EXSTYLE, oldEx | WS_EX_LAYERED);
+            SetLayeredWindowAttributes(h, 0, 0, LWA_ALPHA);
+        }
+
+        public void Dispose()
+        {
+            if (done) return;
+            done = true;
+            Restore(h, oldEx, hadAlpha, oldKey, oldAlpha, oldFlags);
+        }
+    }
+
+
+    static void Restore(nint h, nint oldEx, bool hadAlpha, uint key, byte alpha, uint flags)
+    {
+        if (hadAlpha) SetLayeredWindowAttributes(h, key, alpha, flags);
+        else SetLayeredWindowAttributes(h, 0, 255, LWA_ALPHA);
+        SetWindowLongPtr(h, GWL_EXSTYLE, oldEx);
+    }
+
+    /// <summary>¿Está invisible (transparente del todo)?</summary>
+    public static bool IsTransparent(nint h) =>
+        (GetWindowLongPtr(h, GWL_EXSTYLE) & WS_EX_LAYERED) != 0 && GetLayeredWindowAttributes(h, out _, out var a, out var f) && (f & LWA_ALPHA) != 0 && a == 0;
+
+    /// <summary>
+    /// Por si Lucy se cerró de golpe con una ventana de Chrome todavía invisible: al arrancar, toda
+    /// ventana de Chrome/Edge transparente del todo vuelve a verse.
+    /// </summary>
+    public static int RescueInvisible()
+    {
+        var fixedCount = 0;
+        EnumWindows((h, _) =>
+        {
+            if (ClassName(h) == "Chrome_WidgetWin_1" && IsTransparent(h))
+            {
+                SetLayeredWindowAttributes(h, 0, 255, LWA_ALPHA);
+                SetWindowLongPtr(h, GWL_EXSTYLE, GetWindowLongPtr(h, GWL_EXSTYLE) & ~WS_EX_LAYERED);
+                fixedCount++;
+            }
+            return true;
+        }, 0);
+        return fixedCount;
+    }
+
     /// <summary>La ventana que está al frente ahora.</summary>
     public static nint Foreground() => GetForegroundWindow();
 

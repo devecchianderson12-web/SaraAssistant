@@ -154,7 +154,7 @@ sealed class AppsModule : ISkillModule
         catch (Exception) { return null; }
     }
 
-    internal static string? BrowserPath(string exe)
+    static string? BrowserPath(string exe)
     {
         foreach (var root in new[] { Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
         {

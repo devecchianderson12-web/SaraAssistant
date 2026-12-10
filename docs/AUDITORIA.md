@@ -204,3 +204,8 @@ Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compi
 | Pedido | Cómo | Prueba |
 |---|---|---|
 | Poner la canción en tu YouTube Music sin que se vea ni un instante (como el botón «siguiente») | Extensión «Lucy Remota · música invisible» para Chrome/Edge (va dentro del .exe; se instala una vez desde Ajustes › Música). Lucy le pide por 127.0.0.1 «poné este video» y la extensión le cambia la dirección a la pestaña/app de YouTube Music por dentro: la ventana no se activa ni se muestra. Si YouTube Music está cerrado, lo abre en una ventana minimizada; si el navegador está cerrado, lo arranca sin ventanas. Sólo acepta la extensión de Lucy (se comprueba el origen). Sin la extensión, queda el modo anterior | `ExtensionBridgeTests`; prueba de la extensión real en Chromium con YouTube Music simulado (pestaña detrás → cambia sin activarse; cerrado → ventana minimizada); autoprueba en Windows con extensión simulada |
+
+### Lucy PC 1.6.2 (10/12) — «instalar y usar, sin que se vea nada»
+| Pedido | Cómo | Prueba |
+|---|---|---|
+| Sin extensiones ni pasos manuales (un usuario básico no puede) | Se quitó la extensión. Mientras Lucy busca y toca la canción en tu YouTube Music, la ventana queda 100 % transparente (como hacen los programas de transparencia de Windows); después vuelve a donde estaba (detrás o minimizada), tu ventana vuelve al frente y recién ahí se le devuelve la opacidad. Cerrada: apenas aparece se vuelve transparente y se minimiza. Si Lucy se cerrara de golpe, al arrancar devuelve la opacidad a cualquier ventana de Chrome que hubiera quedado invisible | Autoprueba en Windows con YouTube Music real y el Bloc de notas al frente: detrás, minimizada y cerrada, mirando cada 10 ms si se ve |

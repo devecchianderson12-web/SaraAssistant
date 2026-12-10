@@ -15,9 +15,6 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(6) };
     public string Name => "media";
 
-    /// <summary>Puente con la extensión de Chrome/Edge (música invisible); null si no hay.</summary>
-    public static LucyRemota.Core.Link.ExtensionBridge? Bridge { get; set; }
-
     public IReadOnlyList<IntentSpec> Intents { get; } =
     [
         new("MEDIA_PLAY", "media", "Pone música: lo que estaba sonando, o busca una canción/artista.", Risk.Change,
@@ -165,81 +162,49 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                 var done = new JsonObject { ["query"] = query, ["app"] = "YouTube Music" };
                 var said = radio ? $"Listo, te pongo música de {query} en YouTube Music." : $"Listo, pongo «{query}» en YouTube Music.";
                 var quiet = AppSettings.Current.HiddenMusic;
-                // Invisible de verdad: la extensión le cambia la canción a tu YouTube Music por dentro (como
-                // el botón «siguiente»): no se activa ni se ve ninguna ventana.
-                if (quiet && Bridge is { } bridge && await ExtensionSetup.WakeAsync(bridge, ct))
-                {
-                    var vid = await FirstVideo(query, ct);
-                    if (vid != null)
-                    {
-                        var r = await bridge.CallAsync(new JsonObject { ["type"] = "play", ["videoId"] = vid, ["radio"] = true }, TimeSpan.FromSeconds(25), ct);
-                        if (r?["ok"]?.GetValue<bool>() == true)
-                        {
-                            Log.Write($"Música invisible: «{query}» ({r["how"]}, sonando={r["playing"]})");
-                            return Outcome.Ok(said, done);
-                        }
-                        Log.Write("Música invisible: la extensión no pudo (" + (r?["error"]?.ToString() ?? "no contestó") + ")");
-                    }
-                }
                 var open = WebMusic.FindWindow(music);
-                // A escondidas: en tu YouTube Music ya abierto, detrás de otras ventanas o minimizado, sin
-                // traerlo al frente (si lo estás mirando, se usa igual, a la vista).
+                // A escondidas: tu YouTube Music (detrás de otras ventanas o minimizado) se vuelve 100 %
+                // transparente mientras Lucy busca y pone la canción, y después queda como estaba (detrás o
+                // minimizado, con tu ventana al frente). No se ve nada. Si lo estás mirando, se hace a la vista.
                 if (open != 0 && quiet && !Native.WinUi.IsForeground(open))
                 {
-                    var frontNow = Native.WinUi.Foreground();
-                    // Detrás de otras ventanas: se minimiza un momento, así no aparece al frente mientras se busca.
-                    var behind = !Native.WinUi.IsMinimized(open);
-                    if (behind) { Native.WinUi.MinimizeQuiet(open); await Task.Delay(500, ct); }
-                    var quietOk = await WebMusic.SearchQuietAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(8), ct, query, strictOnly: true) is { } label ? label : null;
-                    GiveBackFront(open, frontNow);
-                    if (behind)
+                    var front = Native.WinUi.Foreground();
+                    var wasMinimized = Native.WinUi.IsMinimized(open);
+                    bool ok;
+                    using (new Native.WinUi.Invisible(open))
                     {
-                        // Vuelve a donde estaba: restaurada, detrás de tu ventana.
-                        Native.WinUi.ShowQuiet(open);
-                        Native.WinUi.SendToBack(open);
-                        if (Native.WinUi.Foreground() != frontNow && frontNow != 0) Native.Win32.BringToFront(frontNow);
+                        ok = await WebMusic.SearchAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(12), ct, query) is { };
+                        await PutBackAsync(open, front, wasMinimized, ct);
                     }
-                    if (quietOk != null)
-                    {
-                        WebMusic.LastQuiet += $" · tocó «{quietOk}»";
-                        Log.Write($"Música a escondidas: «{query}» ({WebMusic.LastQuiet})");
-                        return Outcome.Ok(said, done);
-                    }
-                    Log.Write($"Música a escondidas: no se pudo ({WebMusic.LastQuiet}); se hace al frente y se vuelve a dejar como estaba");
+                    if (ok) return Outcome.Ok(said, done);
+                    Log.Write("Música a escondidas: no se pudo tocar la canción adentro; se abre en la canción");
                 }
-                // Ya abierta: se busca en esa misma ventana, como una persona (buscador → escribe → toca el resultado).
+                else if (open != 0)
+                {
+                    // Ya abierta y al frente: se busca en esa misma ventana, como una persona.
+                    if (await WebMusic.SearchAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(12), ct, query) is { })
+                        return Outcome.Ok(said, done);
+                }
                 if (open != 0)
                 {
-                    var before = Native.WinUi.Foreground();
-                    var wasMinimized = Native.WinUi.IsMinimized(open);
-                    var ok = await WebMusic.SearchAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(12), ct, query) is { };
-                    if (quiet && before != open && before != 0)
-                    {
-                        // Se deja todo como estaba: YouTube Music atrás (o minimizado) y tu ventana al frente.
-                        if (wasMinimized) Native.WinUi.MinimizeQuiet(open);
-                        else Native.WinUi.SendToBack(open);
-                        Native.Win32.BringToFront(before);
-                    }
-                    if (ok)
-                    {
-                        return Outcome.Ok(said, done);
-                    }
                     // No se pudo tocar adentro (otra página tapando, PC lenta): recién ahí se abre en la canción.
                     Native.WinUi.Close(open);
                     for (var t = 0; t < 30 && WebMusic.FindWindow(music) != 0; t++) await Task.Delay(100, ct);
                 }
                 var id = await FirstVideo(query, ct);
                 var url = id != null ? "https://music.youtube.com/watch?v=" + id + (radio ? "&list=RDAMVM" + id : "") : info.searchUrl(query);
-                var front = Native.WinUi.Foreground();
+                var front0 = Native.WinUi.Foreground();
+                var known = quiet ? Native.WinUi.TopLevel().ToHashSet() : new HashSet<nint>();
                 if (!apps.LaunchAt(music, url)) M.ShellOpen(url);
-                if (quiet && front != 0)
+                if (quiet && front0 != 0)
                 {
-                    // Cerrada: se abre ya en la canción y se minimiza enseguida, devolviendo el frente a tu ventana.
-                    var opened = await WebMusic.WaitWindow(() => WebMusic.FindWindow(music), TimeSpan.FromSeconds(10), ct);
+                    // Cerrada: se abre ya en la canción; apenas aparece la ventana se vuelve transparente y se
+                    // minimiza, así no se llega a ver.
+                    var opened = await NewChromeWindowAsync(known, TimeSpan.FromSeconds(10), ct);
                     if (opened != 0)
                     {
-                        Native.WinUi.MinimizeQuiet(opened);
-                        Native.Win32.BringToFront(front);
+                        using (new Native.WinUi.Invisible(opened))
+                            await PutBackAsync(opened, front0, minimize: true, ct);
                     }
                 }
                 return Outcome.Ok(said, done);
@@ -264,15 +229,28 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
     }
 
     /// <summary>
-    /// Chrome a veces se pone al frente cuando se le toca algo por accesibilidad: si pasó, YouTube Music
-    /// vuelve atrás (o sigue minimizado) y tu ventana vuelve al frente, en un instante.
+    /// Deja YouTube Music donde estaba (minimizado, o detrás de todo) y tu ventana al frente; espera a que
+    /// termine la animación de Windows mientras sigue transparente.
     /// </summary>
-    static void GiveBackFront(nint app, nint front)
+    static async Task PutBackAsync(nint app, nint front, bool minimize, CancellationToken ct)
     {
-        if (front == 0 || front == app || Native.WinUi.Foreground() == front) return;
-        WebMusic.LastQuiet += $" [se devolvió el frente; lo había tomado «{Native.WinUi.Title(Native.WinUi.Foreground())}»]";
-        if (!Native.WinUi.IsMinimized(app)) Native.WinUi.SendToBack(app);
-        Native.Win32.BringToFront(front);
+        if (minimize) Native.WinUi.MinimizeQuiet(app);
+        else Native.WinUi.SendToBack(app);
+        if (front != 0 && front != app) Native.Win32.BringToFront(front);
+        await Task.Delay(400, ct);
+    }
+
+    /// <summary>La primera ventana nueva de Chrome/Edge que aparece (revisa cada 10 ms).</summary>
+    static async Task<nint> NewChromeWindowAsync(HashSet<nint> known, TimeSpan timeout, CancellationToken ct)
+    {
+        var until = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < until)
+        {
+            foreach (var h in Native.WinUi.TopLevel())
+                if (!known.Contains(h) && Native.WinUi.ClassName(h) == "Chrome_WidgetWin_1") return h;
+            await Task.Delay(10, ct);
+        }
+        return 0;
     }
 
     static async Task<string?> FirstVideo(string query, CancellationToken ct)
