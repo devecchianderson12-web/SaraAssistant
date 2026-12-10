@@ -17,6 +17,8 @@ sealed class SettingsDialog : LucyForm
     readonly TextBox relayUrl = Field();
     readonly CheckBox saveHistory = Check("Guardar el historial de órdenes");
     readonly CheckBox notify = Check("Avisarme en la bandeja cada vez que llega una orden");
+    readonly PillButton extInstall = new("Instalar la extensión (música invisible)") { Primary = true };
+    readonly Label extStatus = Theme.Label("", 9.5f, Theme.Muted);
     readonly CheckBox hiddenMusic = Check("Poner la música a escondidas (sin traer YouTube Music al frente)");
     readonly CheckBox updates = Check("Buscar versiones nuevas sola (y avisarme)");
     readonly Label updateStatus = Theme.Label("", 9.5f, Theme.Muted);
@@ -45,6 +47,27 @@ sealed class SettingsDialog : LucyForm
         updates.Checked = s.CheckUpdates;
 
         hiddenMusic.Checked = s.HiddenMusic;
+        void ShowExt()
+        {
+            var b = Modules.MediaModule.Bridge;
+            extStatus.Text = b?.Connected == true
+                ? $"Extensión conectada ({(b.IsEdge ? "Edge" : "Chrome")}): la música se pone sin mostrar nada."
+                : s.ExtensionBrowser.Length > 0
+                    ? "Extensión instalada; se conecta sola cuando hace falta."
+                    : "Sin la extensión, YouTube Music puede verse un momento al cambiar de canción.";
+        }
+        ShowExt();
+        if (Modules.MediaModule.Bridge is { } br)
+        {
+            void OnChanged() { if (!IsDisposed) BeginInvoke(ShowExt); }
+            br.Changed += OnChanged;
+            FormClosed += (_, _) => br.Changed -= OnChanged;
+        }
+        extInstall.Click += (_, _) =>
+        {
+            var steps = ExtensionSetup.OpenInstall();
+            MessageBox.Show(this, steps ?? "No encontré Chrome ni Edge en esta computadora.", "Lucy Remota · música invisible");
+        };
         music.Items.Add("Automática (YouTube Music instalada, Spotify…)");
         music.SelectedIndex = 0;
         _ = FillMusicApps(apps);
@@ -61,7 +84,7 @@ sealed class SettingsDialog : LucyForm
             autostart, minimized);
         Add(Section("Música"),
             Caption("App para «poné música» y «poné …»"), music,
-            hiddenMusic,
+            hiddenMusic, extInstall, extStatus,
             Note("Con YouTube Music instalada desde Chrome o Edge, Lucy usa esa ventana: busca ahí y pone el primer resultado. No abre pestañas. A escondidas: si YouTube Music está detrás o minimizado, lo hace sin traerlo al frente; si está cerrado, lo abre minimizado."));
         Add(Section("Conexión"),
             relay, Caption("Dirección del relé"), relayUrl,

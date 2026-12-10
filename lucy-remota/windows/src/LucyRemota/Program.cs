@@ -47,6 +47,20 @@ static class Program
         var store = new PcStore();
         var history = new History();
         var apps = new AppsModule();
+        // Extensión de música invisible: sus archivos al día y el puente (sólo en 127.0.0.1).
+        ExtensionSetup.Write();
+        var bridge = new LucyRemota.Core.Link.ExtensionBridge(Log.Write);
+        bridge.Changed += () =>
+        {
+            if (!bridge.Connected) return;
+            var which = bridge.IsEdge ? "edge" : "chrome";
+            if (AppSettings.Current.ExtensionBrowser == which) return;
+            var s = AppSettings.Current.Copy();
+            s.ExtensionBrowser = which;
+            AppSettings.Save(s);
+        };
+        bridge.Start();
+        MediaModule.Bridge = bridge;
         var registry = new CommandRegistry([new AudioModule(), new MediaModule(apps), apps, new SystemModule(), new InfoModule()]);
         registry.Logged += history.Add;
         MusicTaste.Start();

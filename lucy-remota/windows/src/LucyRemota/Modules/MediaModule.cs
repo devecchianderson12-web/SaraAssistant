@@ -15,6 +15,9 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(6) };
     public string Name => "media";
 
+    /// <summary>Puente con la extensión de Chrome/Edge (música invisible); null si no hay.</summary>
+    public static LucyRemota.Core.Link.ExtensionBridge? Bridge { get; set; }
+
     public IReadOnlyList<IntentSpec> Intents { get; } =
     [
         new("MEDIA_PLAY", "media", "Pone música: lo que estaba sonando, o busca una canción/artista.", Risk.Change,
@@ -162,6 +165,22 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                 var done = new JsonObject { ["query"] = query, ["app"] = "YouTube Music" };
                 var said = radio ? $"Listo, te pongo música de {query} en YouTube Music." : $"Listo, pongo «{query}» en YouTube Music.";
                 var quiet = AppSettings.Current.HiddenMusic;
+                // Invisible de verdad: la extensión le cambia la canción a tu YouTube Music por dentro (como
+                // el botón «siguiente»): no se activa ni se ve ninguna ventana.
+                if (quiet && Bridge is { } bridge && await ExtensionSetup.WakeAsync(bridge, ct))
+                {
+                    var vid = await FirstVideo(query, ct);
+                    if (vid != null)
+                    {
+                        var r = await bridge.CallAsync(new JsonObject { ["type"] = "play", ["videoId"] = vid, ["radio"] = true }, TimeSpan.FromSeconds(25), ct);
+                        if (r?["ok"]?.GetValue<bool>() == true)
+                        {
+                            Log.Write($"Música invisible: «{query}» ({r["how"]}, sonando={r["playing"]})");
+                            return Outcome.Ok(said, done);
+                        }
+                        Log.Write("Música invisible: la extensión no pudo (" + (r?["error"]?.ToString() ?? "no contestó") + ")");
+                    }
+                }
                 var open = WebMusic.FindWindow(music);
                 // A escondidas: en tu YouTube Music ya abierto, detrás de otras ventanas o minimizado, sin
                 // traerlo al frente (si lo estás mirando, se usa igual, a la vista).

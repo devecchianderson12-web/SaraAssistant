@@ -22,6 +22,8 @@ sealed class AppSettings
     public bool LocalLucy { get; set; }
     /// <summary>Música «a escondidas»: Lucy maneja tu YouTube Music sin traerlo al frente ni mostrarlo.</summary>
     public bool HiddenMusic { get; set; } = true;
+    /// <summary>Navegador donde está instalada la extensión de música invisible («chrome», «edge» o vacío).</summary>
+    public string ExtensionBrowser { get; set; } = "";
     /// <summary>Lo último que pediste escuchar (para «poné música» sin decir qué).</summary>
     public string LastMusicQuery { get; set; } = "";
 

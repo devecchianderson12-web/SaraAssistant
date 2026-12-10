@@ -108,6 +108,8 @@ static class SelfTest
         var again = await phone.CommandAsync("GET_TIME", null, id);
         if (again.Count == 1) Ok("orden repetida", "no se ejecutó dos veces"); else Fail("orden repetida", $"{again.Count} estados");
 
+        await ExtensionTest(phone);
+
         // Rendimiento: memoria de la PC con todo cargado.
         using var me = Process.GetCurrentProcess();
         me.Refresh();
@@ -284,6 +286,71 @@ static class SelfTest
             }
             await Task.Delay(500);
             try { Directory.Delete(profile, true); } catch { }
+        }
+    }
+
+    /// <summary>
+    /// Música invisible con la extensión: una extensión simulada (mismo origen que la real) se conecta
+    /// al puente; «poné …» desde el teléfono tiene que llegarle como «play» con un video, sin abrir ventanas.
+    /// Y una página web (otro origen) no se puede conectar.
+    /// </summary>
+    static async Task ExtensionTest(PhoneSimulator phone)
+    {
+        var before = AppSettings.Current.Copy();
+        var oldBridge = MediaModule.Bridge;
+        await using var bridge = new LucyRemota.Core.Link.ExtensionBridge(s => Line("     · " + s));
+        bridge.Start([0]);
+        MediaModule.Bridge = bridge;
+        try
+        {
+            var s = AppSettings.Current.Copy();
+            s.HiddenMusic = true;
+            s.ExtensionBrowser = "chrome";
+            AppSettings.Save(s);
+
+            using (var evil = new System.Net.WebSockets.ClientWebSocket())
+            {
+                evil.Options.SetRequestHeader("Origin", "https://pagina-cualquiera.example");
+                try { await evil.ConnectAsync(new Uri($"ws://127.0.0.1:{bridge.Port}/lucy"), CancellationToken.None); Fail("extensión: sólo la de Lucy", "una página web se pudo conectar"); }
+                catch (System.Net.WebSockets.WebSocketException) { Ok("extensión: sólo la de Lucy", "una página web no se puede conectar"); }
+            }
+
+            using var ext = new System.Net.WebSockets.ClientWebSocket();
+            ext.Options.SetRequestHeader("Origin", $"chrome-extension://{LucyRemota.Core.Link.ExtensionBridge.ExtensionId}");
+            await ext.ConnectAsync(new Uri($"ws://127.0.0.1:{bridge.Port}/lucy"), CancellationToken.None);
+            async Task SendJ(JsonObject m) => await ext.SendAsync(Encoding.UTF8.GetBytes(m.ToJsonString()), System.Net.WebSockets.WebSocketMessageType.Text, true, CancellationToken.None);
+            await SendJ(new JsonObject { ["type"] = "hello", ["version"] = "1.0.0", ["ua"] = "Mozilla/5.0 Chrome/131" });
+            await bridge.WaitConnectedAsync(TimeSpan.FromSeconds(3));
+
+            string? got = null;
+            var answering = Task.Run(async () =>
+            {
+                var buf = new byte[65536];
+                while (ext.State == System.Net.WebSockets.WebSocketState.Open)
+                {
+                    var r = await ext.ReceiveAsync(buf, CancellationToken.None);
+                    var m = JsonNode.Parse(Encoding.UTF8.GetString(buf, 0, r.Count))!.AsObject();
+                    if (m["type"]?.ToString() != "play") continue;
+                    got = m["videoId"]?.ToString();
+                    await SendJ(new JsonObject { ["id"] = m["id"]!.GetValue<int>(), ["ok"] = true, ["how"] = "tab", ["playing"] = true });
+                    return;
+                }
+            });
+            int ChromeWindows() => Native.WinUi.TopLevel().Count(x => Native.WinUi.ClassName(x) == "Chrome_WidgetWin_1");
+            var windows = ChromeWindows();
+            var t = Stopwatch.StartNew();
+            var res = await phone.CommandAsync("MEDIA_PLAY", new JsonObject { ["query"] = "queen bohemian rhapsody" }, expiresMs: 30_000, waitSeconds: 40);
+            await Task.WhenAny(answering, Task.Delay(3000));
+            var detail = $"«{res[^1].Str("message")}» en {t.ElapsedMilliseconds} ms · video {got ?? "ninguno"}";
+            if (res[^1].Str("status") == "success" && got == null) Info("música invisible (extensión)", detail + " · YouTube no contestó la búsqueda en la máquina de pruebas");
+            else if (res[^1].Str("status") == "success" && got is { Length: 11 } && ChromeWindows() == windows) Ok("música invisible (extensión)", detail + " · sin ventanas nuevas");
+            else Fail("música invisible (extensión)", detail + $" · ventanas de Chrome {windows} → {ChromeWindows()}");
+        }
+        catch (Exception e) { Fail("música invisible (extensión)", e.Message); }
+        finally
+        {
+            MediaModule.Bridge = oldBridge;
+            AppSettings.Save(before);
         }
     }
 
