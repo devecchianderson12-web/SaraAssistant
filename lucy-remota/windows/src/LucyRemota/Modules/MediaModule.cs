@@ -262,7 +262,9 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
             req.Headers.TryAddWithoutValidation("Accept-Language", "es");
             using var res = await Http.SendAsync(req, ct);
             var html = await res.Content.ReadAsStringAsync(ct);
-            var m = VideoId().Match(html);
+            // El primer resultado de verdad (no un video destacado o de otra fila de la página).
+            var m = ResultVideoId().Match(html);
+            if (!m.Success) m = VideoId().Match(html);
             return m.Success ? m.Groups[1].Value : null;
         }
         catch (Exception) { return null; }
@@ -270,6 +272,9 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
 
     [GeneratedRegex("\"videoId\":\"([A-Za-z0-9_-]{11})\"")]
     private static partial Regex VideoId();
+
+    [GeneratedRegex("\"videoRenderer\":\\{\"videoId\":\"([A-Za-z0-9_-]{11})\"")]
+    private static partial Regex ResultVideoId();
 
     static string? Describe(string? title, string? artist) =>
         string.IsNullOrWhiteSpace(title) ? null : $"«{title}»" + (string.IsNullOrWhiteSpace(artist) ? "" : $" de {artist}");
