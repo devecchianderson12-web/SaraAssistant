@@ -209,6 +209,8 @@ Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compi
 
 - Problema: en una PC nueva, con YouTube Music abierto como pestaña de Chrome/Edge (no como app), Lucy no lo encontraba y abría otro: sonaban dos, uno encima del otro.
 - Ahora: si no hay app abierta, Lucy busca la pestaña de YouTube Music en las ventanas de Chrome/Edge, pasa a esa pestaña, busca y pone la canción, y vuelve a la pestaña que estabas viendo. Con el navegador detrás o minimizado, todo pasa con la ventana invisible. Si no puede tocar la canción, lleva esa misma pestaña a la canción (nunca abre otra).
+- La ventana de tu YouTube Music se busca también por el programa (no sólo por el título) y en apps de la Tienda o de escritorio; el registro anota cuál encontró.
+- Seguro: si Lucy no puede cerrar la ventana vieja, ya no abre otra (antes podían quedar dos sonando).
 - Se reconoce también la barra de direcciones de Chrome en español («Barra de direcciones…»).
 - Prueba nueva en la máquina de pruebas: «pestaña de YouTube Music».
 

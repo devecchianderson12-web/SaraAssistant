@@ -87,6 +87,8 @@ static class WinUi
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint h, out uint pid);
 
     /// <summary>¿Las dos ventanas son del mismo programa?</summary>
+    public static uint ProcessId(nint h) => GetWindowThreadProcessId(h, out var pid) != 0 ? pid : 0;
+
     public static bool SameProcess(nint a, nint b) =>
         a != 0 && b != 0 && GetWindowThreadProcessId(a, out var pa) != 0 && GetWindowThreadProcessId(b, out var pb) != 0 && pa == pb;
 

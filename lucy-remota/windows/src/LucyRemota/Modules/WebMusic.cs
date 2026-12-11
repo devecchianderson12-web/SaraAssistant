@@ -29,17 +29,42 @@ static partial class WebMusic
     {
         var crx = app.WebId is { Length: 32 } id ? id : null;
         var name = Core.Commands.NameMatcher.Normalize(app.Name);
-        nint byTitle = 0;
+        nint byTitle = 0, byProcess = 0;
         foreach (var h in WinUi.TopLevel())
         {
-            if (WinUi.ClassName(h) != "Chrome_WidgetWin_1") continue;
             var title = WinUi.Title(h);
             if (title.Length == 0) continue;
-            if (crx != null && WinUi.AppId(h) is { } a && WebAppId(a) == crx) return h;
-            if (title.Contains("Google Chrome") || title.Contains("Edge") || title.Contains("Brave")) continue;
+            var cls = WinUi.ClassName(h);
+            if (cls == "Chrome_WidgetWin_1" && crx != null && WinUi.AppId(h) is { } a && WebAppId(a) == crx) return h;
+            if (IsBrowserWindow(title)) continue;
+            // Por el título (app de Chrome/Edge, app de la Tienda o app de escritorio de YouTube Music).
             if (byTitle == 0 && name.Length > 0 && Core.Commands.NameMatcher.Normalize(title).Contains(name)) byTitle = h;
+            // O por el programa: «YouTube Music.exe» y parecidos (el título a veces es sólo la canción).
+            if (byProcess == 0 && name.Length > 0 && ProcessName(h) is { } exe
+                && Core.Commands.NameMatcher.Normalize(exe.Replace('-', ' ').Replace('_', ' ')).Contains(name)) byProcess = h;
         }
-        return byTitle;
+        return byTitle != 0 ? byTitle : byProcess;
+    }
+
+    /// <summary>Ventana común del navegador (con pestañas): su título termina en el nombre del navegador.</summary>
+    static bool IsBrowserWindow(string title)
+    {
+        var t = title.Replace("\u200b", "").TrimEnd();
+        return t.EndsWith("Google Chrome", StringComparison.OrdinalIgnoreCase) || t.EndsWith("Microsoft Edge", StringComparison.OrdinalIgnoreCase)
+            || t.EndsWith("Brave", StringComparison.OrdinalIgnoreCase) || t.EndsWith("Opera", StringComparison.OrdinalIgnoreCase)
+            || t.EndsWith("Mozilla Firefox", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static string? ProcessName(nint h)
+    {
+        try
+        {
+            var pid = WinUi.ProcessId(h);
+            if (pid == 0) return null;
+            using var p = System.Diagnostics.Process.GetProcessById((int)pid);
+            return p.ProcessName;
+        }
+        catch (Exception) { return null; }
     }
 
     /// <summary>YouTube Music abierto como pestaña de Chrome/Edge (no como app): la ventana y la pestaña.</summary>

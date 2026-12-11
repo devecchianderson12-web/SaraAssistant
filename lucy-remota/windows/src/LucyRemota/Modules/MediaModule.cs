@@ -163,6 +163,9 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                 var said = radio ? $"Listo, te pongo música de {query} en YouTube Music." : $"Listo, pongo «{query}» en YouTube Music.";
                 var quiet = AppSettings.Current.HiddenMusic;
                 var open = WebMusic.FindWindow(music);
+                Log.Write(open != 0
+                    ? $"Música: YouTube Music abierto «{Native.WinUi.Title(open)}» ({Native.WinUi.ClassName(open)}, {WebMusic.ProcessName(open)}), a escondidas: {quiet}"
+                    : $"Música: YouTube Music no está abierto ({music.Name}, {music.WebId})");
                 // No está como app pero sí en una pestaña de Chrome/Edge: se usa esa pestaña (nunca se abre
                 // otro YouTube Music, que sonarían dos).
                 if (open == 0 && await Task.Run(WebMusic.FindTab, ct) is { } tab)
@@ -194,7 +197,13 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                 {
                     // No se pudo tocar adentro (otra página tapando, PC lenta): recién ahí se abre en la canción.
                     Native.WinUi.Close(open);
-                    for (var t = 0; t < 30 && WebMusic.FindWindow(music) != 0; t++) await Task.Delay(100, ct);
+                    for (var t = 0; t < 50 && WebMusic.FindWindow(music) != 0; t++) await Task.Delay(100, ct);
+                    // Si no se cerró (se va a la bandeja, o pidió confirmar), no se abre otro: sonarían dos.
+                    if (WebMusic.FindWindow(music) != 0)
+                    {
+                        Log.Write("Música: YouTube Music no se cerró; no se abre otro");
+                        return Outcome.Fail("No pude poner la canción en tu YouTube Music. Probá de nuevo.");
+                    }
                 }
                 var id = await FirstVideo(query, ct);
                 var url = id != null ? "https://music.youtube.com/watch?v=" + id + (radio ? "&list=RDAMVM" + id : "") : info.searchUrl(query);
