@@ -393,7 +393,6 @@ static class SelfTest
         foreach (var p in Process.GetProcessesByName("chrome")) { try { p.Kill(entireProcessTree: true); } catch { } }
         await Task.Delay(1500);
         Process? notepad = null;
-        int Windows() => Native.WinUi.TopLevel().Count(x => Native.WinUi.ClassName(x) == "Chrome_WidgetWin_1" && Native.WinUi.Title(x).Length > 0);
         try
         {
             Process.Start(new ProcessStartInfo(chrome) { UseShellExecute = false, ArgumentList = { "--lang=es", "--no-first-run", "--no-default-browser-check", "--new-window", "https://music.youtube.com/" } })?.Dispose();
@@ -405,7 +404,21 @@ static class SelfTest
             Process.Start(new ProcessStartInfo(chrome) { UseShellExecute = false, ArgumentList = { "https://example.com/" } })?.Dispose();
             await Task.Delay(4000);
             var win = tab.Window;
-            var tabBefore = WebMusic.TabName(tab.Tab);
+            // La dirección de la pestaña de YouTube Music (se pasa a ella un momento y se vuelve).
+            async Task<string> TabUrl()
+            {
+                var t = await Task.Run(WebMusic.FindTab);
+                if (t == null) return "";
+                var prev = await Task.Run(() => WebMusic.SelectedTab(t.Tab));
+                WebMusic.SelectTab(t.Tab);
+                await Task.Delay(700);
+                var url = await Task.Run(() => WebMusic.Url(t.Window));
+                if (prev != null) WebMusic.SelectTab(prev);
+                await Task.Delay(500);
+                return url;
+            }
+            int AppWindows() => Native.WinUi.TopLevel().Count(x => Native.WinUi.ClassName(x) == "Chrome_WidgetWin_1" && Native.WinUi.Title(x).Contains("YouTube Music") && !Native.WinUi.Title(x).Contains("Google Chrome"));
+            var tabBefore = await TabUrl();
             var titleBefore = Native.WinUi.Title(win);
             notepad = Process.Start("notepad.exe");
             nint note = 0;
@@ -413,7 +426,7 @@ static class SelfTest
             if (note != 0) Native.Win32.BringToFront(note);
             await Task.Delay(800);
             var front = Native.WinUi.Foreground();
-            var windowsBefore = Windows();
+            var windowsBefore = AppWindows();
             var seen = 0;
             using var watching = new CancellationTokenSource();
             var watcher = Task.Run(async () =>
@@ -432,14 +445,13 @@ static class SelfTest
             watching.Cancel();
             await watcher;
             await Task.Delay(4000);
-            var after = await Task.Run(WebMusic.FindTab);
-            var tabAfter = after != null ? WebMusic.TabName(after.Tab) : "";
-            var windowsAfter = Windows();
+            var windowsAfter = AppWindows();
             var stayed = Native.WinUi.Foreground() == front;
             var backTab = Native.WinUi.Title(win) == titleBefore;
             var opaque = !Native.WinUi.IsTransparent(win);
-            var changed = tabAfter.Length > 0 && tabAfter != tabBefore;
-            var detail = $"«{res[^1].Str("message")}» en {ms} ms · ventanas de Chrome {windowsBefore} → {windowsAfter} · pestaña «{tabBefore}» → «{tabAfter}» · ventana «{titleBefore}» → «{Native.WinUi.Title(win)}» · se vio: {(seen == 0 ? "nada" : seen + " muestras")}";
+            var tabAfter = await TabUrl();
+            var changed = tabAfter.Contains("watch") && tabAfter != tabBefore;
+            var detail = $"«{res[^1].Str("message")}» en {ms} ms · ventanas de app de YouTube Music {windowsBefore} → {windowsAfter} · pestaña {tabBefore} → {tabAfter} · ventana «{titleBefore}» → «{Native.WinUi.Title(win)}» · se vio: {(seen == 0 ? "nada" : seen + " muestras")}";
             if (windowsAfter == windowsBefore && changed && stayed && backTab && opaque && seen == 0) Ok(name, detail);
             else Fail(name, detail + (windowsAfter == windowsBefore ? "" : " · ABRIÓ OTRA VENTANA") + (changed ? "" : " · NO CAMBIÓ LA CANCIÓN")
                 + (stayed ? "" : " · CAMBIÓ LA VENTANA DEL FRENTE") + (backTab ? "" : " · NO VOLVIÓ A TU PESTAÑA") + (opaque ? "" : " · QUEDÓ TRANSPARENTE"));

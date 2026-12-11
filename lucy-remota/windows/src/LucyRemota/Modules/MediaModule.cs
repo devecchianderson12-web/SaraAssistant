@@ -163,6 +163,7 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                 var said = radio ? $"Listo, te pongo música de {query} en YouTube Music." : $"Listo, pongo «{query}» en YouTube Music.";
                 var quiet = AppSettings.Current.HiddenMusic;
                 var open = WebMusic.FindWindow(music);
+                WebMusic.Remember(music, open);
                 Log.Write(open != 0
                     ? $"Música: YouTube Music abierto «{Native.WinUi.Title(open)}» ({Native.WinUi.ClassName(open)}, {WebMusic.ProcessName(open)}), a escondidas: {quiet}"
                     : $"Música: YouTube Music no está abierto ({music.Name}, {music.WebId})");
@@ -208,18 +209,24 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                 var id = await FirstVideo(query, ct);
                 var url = id != null ? "https://music.youtube.com/watch?v=" + id + (radio ? "&list=RDAMVM" + id : "") : info.searchUrl(query);
                 var front0 = Native.WinUi.Foreground();
-                var known = quiet ? Native.WinUi.TopLevel().ToHashSet() : new HashSet<nint>();
+                var known = Native.WinUi.TopLevel().ToHashSet();
                 if (!apps.LaunchAt(music, url)) M.ShellOpen(url);
                 if (quiet && front0 != 0)
                 {
                     // Cerrada: se abre ya en la canción; apenas aparece la ventana se vuelve transparente y se
                     // minimiza, así no se llega a ver.
                     var opened = await NewChromeWindowAsync(known, TimeSpan.FromSeconds(10), ct);
+                    WebMusic.Remember(music, opened);
                     if (opened != 0)
                     {
                         using (new Native.WinUi.Invisible(opened))
                             await PutBackAsync(opened, front0, minimize: true, ct);
                     }
+                }
+                else
+                {
+                    // Se recuerda la ventana nueva: si pedís otra canción enseguida, se usa ésa y no se abre otra.
+                    _ = Task.Run(async () => WebMusic.Remember(music, await NewChromeWindowAsync(known, TimeSpan.FromSeconds(10), CancellationToken.None)));
                 }
                 return Outcome.Ok(said, done);
             }

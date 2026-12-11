@@ -38,12 +38,29 @@ static partial class WebMusic
             if (cls == "Chrome_WidgetWin_1" && crx != null && WinUi.AppId(h) is { } a && WebAppId(a) == crx) return h;
             if (IsBrowserWindow(title)) continue;
             // Por el título (app de Chrome/Edge, app de la Tienda o app de escritorio de YouTube Music).
-            if (byTitle == 0 && name.Length > 0 && Core.Commands.NameMatcher.Normalize(title).Contains(name)) byTitle = h;
+            if (byTitle == 0 && name.Length > 0 && (Core.Commands.NameMatcher.Normalize(title).Contains(name)
+                || (name == "youtube music" && title.Contains("music.youtube.com", StringComparison.OrdinalIgnoreCase)))) byTitle = h;
             // O por el programa: «YouTube Music.exe» y parecidos (el título a veces es sólo la canción).
             if (byProcess == 0 && name.Length > 0 && ProcessName(h) is { } exe
                 && Core.Commands.NameMatcher.Normalize(exe.Replace('-', ' ').Replace('_', ' ')).Contains(name)) byProcess = h;
         }
-        return byTitle != 0 ? byTitle : byProcess;
+        if (byTitle != 0 || byProcess != 0) return byTitle != 0 ? byTitle : byProcess;
+        // La ventana que Lucy abrió o usó la última vez (recién abierta todavía no tiene el título «YouTube Music»).
+        lock (Remembered)
+        {
+            if (Remembered.TryGetValue(app.AppId, out var known) && WinUi.Exists(known) && WinUi.ClassName(known) == "Chrome_WidgetWin_1"
+                && !IsBrowserWindow(WinUi.Title(known))) return known;
+        }
+        return 0;
+    }
+
+    static readonly Dictionary<string, nint> Remembered = [];
+
+    /// <summary>Recuerda la ventana de esa app (la que Lucy abrió o encontró), para no abrir otra.</summary>
+    public static void Remember(Modules.InstalledApp app, nint h)
+    {
+        if (h == 0) return;
+        lock (Remembered) Remembered[app.AppId] = h;
     }
 
     /// <summary>Ventana común del navegador (con pestañas): su título termina en el nombre del navegador.</summary>

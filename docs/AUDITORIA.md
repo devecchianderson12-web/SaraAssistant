@@ -205,9 +205,12 @@ Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compi
 |---|---|---|
 | Poner la canción en tu YouTube Music sin que se vea ni un instante (como el botón «siguiente») | Extensión «Lucy Remota · música invisible» para Chrome/Edge (va dentro del .exe; se instala una vez desde Ajustes › Música). Lucy le pide por 127.0.0.1 «poné este video» y la extensión le cambia la dirección a la pestaña/app de YouTube Music por dentro: la ventana no se activa ni se muestra. Si YouTube Music está cerrado, lo abre en una ventana minimizada; si el navegador está cerrado, lo arranca sin ventanas. Sólo acepta la extensión de Lucy (se comprueba el origen). Sin la extensión, queda el modo anterior | `ExtensionBridgeTests`; prueba de la extensión real en Chromium con YouTube Music simulado (pestaña detrás → cambia sin activarse; cerrado → ventana minimizada); autoprueba en Windows con extensión simulada |
 
-### Lucy PC 1.6.3 (11/12) — YouTube Music en una pestaña del navegador
+### Lucy PC 1.6.3 (11/12) — interfaz nueva, privacidad y nunca dos YouTube Music
 
-- Problema: en una PC nueva, con YouTube Music abierto como pestaña de Chrome/Edge (no como app), Lucy no lo encontraba y abría otro: sonaban dos, uno encima del otro.
+- Interfaz nueva con el diseño de DualScreen (barra lateral: Inicio, Teléfonos, Historial, Lucy en esta PC, Actualizaciones, Configuración; tarjetas que se despliegan; interruptores), con los colores y el anillo de Lucy. Los ajustes se guardan solos.
+- Privacidad y acceso: «Mostrar notificaciones en esta PC» (apagado = ningún aviso: todos pasan por un solo lugar) y «Ocultar aplicación» (sin ícono, sin barra de tareas ni Alt+Tab; sigue funcionando; vuelve a verse abriendo el .exe otra vez o con Ctrl+Alt+Shift+L).
+- Causa de los dos YouTube Music encontrada en la máquina de pruebas: recién abierto, la ventana todavía no se llama «YouTube Music» y la siguiente orden abría otra. Ahora Lucy recuerda la ventana que abrió y la usa.
+- Antes: en una PC nueva, con YouTube Music abierto como pestaña de Chrome/Edge (no como app), Lucy no lo encontraba y abría otro: sonaban dos, uno encima del otro.
 - Ahora: si no hay app abierta, Lucy busca la pestaña de YouTube Music en las ventanas de Chrome/Edge, pasa a esa pestaña, busca y pone la canción, y vuelve a la pestaña que estabas viendo. Con el navegador detrás o minimizado, todo pasa con la ventana invisible. Si no puede tocar la canción, lleva esa misma pestaña a la canción (nunca abre otra).
 - La ventana de tu YouTube Music se busca también por el programa (no sólo por el título) y en apps de la Tienda o de escritorio; el registro anota cuál encontró.
 - Seguro: si Lucy no puede cerrar la ventana vieja, ya no abre otra (antes podían quedar dos sonando).

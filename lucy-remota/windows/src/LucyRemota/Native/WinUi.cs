@@ -87,6 +87,11 @@ static class WinUi
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint h, out uint pid);
 
     /// <summary>¿Las dos ventanas son del mismo programa?</summary>
+    [DllImport("user32.dll")] static extern bool IsWindow(nint h);
+
+    /// <summary>La ventana existe y se ve (o está minimizada).</summary>
+    public static bool Exists(nint h) => h != 0 && IsWindow(h) && IsWindowVisible(h);
+
     public static uint ProcessId(nint h) => GetWindowThreadProcessId(h, out var pid) != 0 ? pid : 0;
 
     public static bool SameProcess(nint a, nint b) =>
