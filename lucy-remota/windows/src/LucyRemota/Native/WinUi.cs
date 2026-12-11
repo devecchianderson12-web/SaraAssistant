@@ -49,7 +49,7 @@ static class WinUi
     struct Input { public uint Type; public InputUnion U; }
 
     const uint INPUT_KEYBOARD = 1, KEYEVENTF_KEYUP = 0x2, KEYEVENTF_UNICODE = 0x4;
-    public const ushort VK_RETURN = 0x0D, VK_ESCAPE = 0x1B, VK_CONTROL = 0x11, VK_A = 0x41;
+    public const ushort VK_RETURN = 0x0D, VK_ESCAPE = 0x1B, VK_CONTROL = 0x11, VK_A = 0x41, VK_L = 0x4C;
 
     /// <summary>Ventanas visibles de primer nivel.</summary>
     public static List<nint> TopLevel()

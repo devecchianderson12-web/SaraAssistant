@@ -273,6 +273,7 @@ static class SelfTest
             }
             shot("musica-real.png");
             await QuietTest(phone, "YouTube Music", ["abba dancing queen", "daft punk get lucky", "queen we will rock you"], false, null);
+            await TabTest(phone, chrome);
         }
         finally
         {
@@ -369,6 +370,71 @@ static class SelfTest
             }
         }
         catch (Exception e) { Fail("a escondidas", e.Message); }
+        finally { try { notepad?.Kill(); } catch { } }
+    }
+
+    /// <summary>
+    /// YouTube Music como pestaña de Chrome (no como app), con otra pestaña al frente y el Bloc de notas
+    /// encima: tiene que sonar en esa pestaña, sin abrir otro YouTube Music ni mostrar nada.
+    /// </summary>
+    static async Task TabTest(PhoneSimulator phone, string chrome)
+    {
+        const string name = "pestaña de YouTube Music";
+        foreach (var p in Process.GetProcessesByName("chrome")) { try { p.Kill(entireProcessTree: true); } catch { } }
+        await Task.Delay(1500);
+        Process? notepad = null;
+        int Windows() => Native.WinUi.TopLevel().Count(x => Native.WinUi.ClassName(x) == "Chrome_WidgetWin_1" && Native.WinUi.Title(x).Length > 0);
+        try
+        {
+            Process.Start(new ProcessStartInfo(chrome) { UseShellExecute = false, ArgumentList = { "--lang=es", "--no-first-run", "--no-default-browser-check", "--new-window", "https://music.youtube.com/" } })?.Dispose();
+            WebMusic.BrowserTab? tab = null;
+            for (var i = 0; i < 60 && tab == null; i++) { await Task.Delay(500); tab = await Task.Run(WebMusic.FindTab); }
+            if (tab == null) { Fail(name, "no apareció la pestaña: " + string.Join(" | ", Native.WinUi.TopLevel().Where(x => Native.WinUi.ClassName(x) == "Chrome_WidgetWin_1" && Native.WinUi.Title(x).Length > 0).Select(Native.WinUi.Title))); return; }
+            await Task.Delay(5000);
+            // Otra pestaña al frente en la misma ventana.
+            Process.Start(new ProcessStartInfo(chrome) { UseShellExecute = false, ArgumentList = { "https://example.com/" } })?.Dispose();
+            await Task.Delay(4000);
+            var win = tab.Window;
+            var tabBefore = WebMusic.TabName(tab.Tab);
+            var titleBefore = Native.WinUi.Title(win);
+            notepad = Process.Start("notepad.exe");
+            nint note = 0;
+            for (var i = 0; i < 40 && note == 0; i++) { await Task.Delay(250); note = notepad.MainWindowHandle; notepad.Refresh(); }
+            if (note != 0) Native.Win32.BringToFront(note);
+            await Task.Delay(800);
+            var front = Native.WinUi.Foreground();
+            var windowsBefore = Windows();
+            var seen = 0;
+            using var watching = new CancellationTokenSource();
+            var watcher = Task.Run(async () =>
+            {
+                while (!watching.IsCancellationRequested)
+                {
+                    foreach (var h in Native.WinUi.TopLevel())
+                        if (Native.WinUi.ClassName(h) == "Chrome_WidgetWin_1" && Native.WinUi.Foreground() == h && !Native.WinUi.IsTransparent(h)) seen++;
+                    try { await Task.Delay(10, watching.Token); } catch (OperationCanceledException) { }
+                }
+            });
+            var t = Stopwatch.StartNew();
+            var res = await phone.CommandAsync("MEDIA_PLAY", new JsonObject { ["query"] = "abba mamma mia" }, expiresMs: 30_000, waitSeconds: 40);
+            var ms = t.ElapsedMilliseconds;
+            await Task.Delay(1000);
+            watching.Cancel();
+            await watcher;
+            await Task.Delay(4000);
+            var after = await Task.Run(WebMusic.FindTab);
+            var tabAfter = after != null ? WebMusic.TabName(after.Tab) : "";
+            var windowsAfter = Windows();
+            var stayed = Native.WinUi.Foreground() == front;
+            var backTab = Native.WinUi.Title(win) == titleBefore;
+            var opaque = !Native.WinUi.IsTransparent(win);
+            var changed = tabAfter.Length > 0 && tabAfter != tabBefore;
+            var detail = $"«{res[^1].Str("message")}» en {ms} ms · ventanas de Chrome {windowsBefore} → {windowsAfter} · pestaña «{tabBefore}» → «{tabAfter}» · ventana «{titleBefore}» → «{Native.WinUi.Title(win)}» · se vio: {(seen == 0 ? "nada" : seen + " muestras")}";
+            if (windowsAfter == windowsBefore && changed && stayed && backTab && opaque && seen == 0) Ok(name, detail);
+            else Fail(name, detail + (windowsAfter == windowsBefore ? "" : " · ABRIÓ OTRA VENTANA") + (changed ? "" : " · NO CAMBIÓ LA CANCIÓN")
+                + (stayed ? "" : " · CAMBIÓ LA VENTANA DEL FRENTE") + (backTab ? "" : " · NO VOLVIÓ A TU PESTAÑA") + (opaque ? "" : " · QUEDÓ TRANSPARENTE"));
+        }
+        catch (Exception e) { Fail(name, e.Message); }
         finally { try { notepad?.Kill(); } catch { } }
     }
 

@@ -163,6 +163,11 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                 var said = radio ? $"Listo, te pongo música de {query} en YouTube Music." : $"Listo, pongo «{query}» en YouTube Music.";
                 var quiet = AppSettings.Current.HiddenMusic;
                 var open = WebMusic.FindWindow(music);
+                // No está como app pero sí en una pestaña de Chrome/Edge: se usa esa pestaña (nunca se abre
+                // otro YouTube Music, que sonarían dos).
+                if (open == 0 && await Task.Run(WebMusic.FindTab, ct) is { } tab)
+                    return await PlayInTabAsync(tab, query, radio, quiet, ct) ? Outcome.Ok(said, done)
+                        : Outcome.Fail("No pude poner la canción en tu pestaña de YouTube Music.");
                 // A escondidas: tu YouTube Music (detrás de otras ventanas o minimizado) se vuelve 100 %
                 // transparente mientras Lucy busca y pone la canción, y después queda como estaba (detrás o
                 // minimizado, con tu ventana al frente). No se ve nada. Si lo estás mirando, se hace a la vista.
@@ -226,6 +231,47 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                 return Outcome.Ok($"Te busqué «{query}» en {info.label}.", new JsonObject { ["query"] = query, ["app"] = info.label });
             }
         }
+    }
+
+    /// <summary>
+    /// YouTube Music en una pestaña del navegador: se pasa a esa pestaña, se busca y se toca la canción
+    /// (si no se puede, se lleva esa misma pestaña a la canción) y se vuelve a la pestaña que estabas viendo.
+    /// Si el navegador está detrás o minimizado, todo pasa con la ventana invisible.
+    /// </summary>
+    async Task<bool> PlayInTabAsync(WebMusic.BrowserTab tab, string query, bool radio, bool quiet, CancellationToken ct)
+    {
+        var h = tab.Window;
+        var front = Native.WinUi.Foreground();
+        var hide = quiet && front != h;
+        var wasMinimized = Native.WinUi.IsMinimized(h);
+        var previous = await Task.Run(() => WebMusic.SelectedTab(tab.Tab), ct);
+        var switched = !WebMusic.IsSelected(tab.Tab);
+        Log.Write($"Música en pestaña del navegador «{WebMusic.TabName(tab.Tab)}» (a escondidas: {hide})");
+        using var invisible = hide ? new Native.WinUi.Invisible(h) : null;
+        var ok = false;
+        try
+        {
+            if (switched)
+            {
+                WebMusic.SelectTab(tab.Tab);
+                await Task.Delay(400, ct);
+            }
+            ok = await WebMusic.SearchAsync(h, query, ct) && await WebMusic.PlayFirstAsync(h, TimeSpan.FromSeconds(12), ct, query) is { };
+            if (!ok)
+            {
+                Log.Write("Música en pestaña: no se pudo tocar la canción; se lleva la pestaña a la canción");
+                var id = await FirstVideo(query, ct);
+                var url = id != null ? "https://music.youtube.com/watch?v=" + id + (radio ? "&list=RDAMVM" + id : "") : ServiceInfo["youtube_music"].searchUrl(query);
+                ok = await WebMusic.NavigateAsync(h, url, ct);
+                await Task.Delay(800, ct);
+            }
+        }
+        finally
+        {
+            if (switched && previous != null) WebMusic.SelectTab(previous);
+            if (hide) await PutBackAsync(h, front, wasMinimized, CancellationToken.None);
+        }
+        return ok;
     }
 
     /// <summary>
