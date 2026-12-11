@@ -1,0 +1,55 @@
+     · Vinculación abierta (5 minutos)
+     · Teléfono vinculado: Teléfono de prueba
+     · Conectada con Teléfono de prueba (127.0.0.1)
+OK   vinculación por QR en 111 ms
+OK   catálogo de intenciones 29 intenciones
+OK   GET_TIME success «Son las 21 y 17.» (27 ms) {"time":"21:17","date":"2026-12-11"}
+OK   GET_SYSTEM_INFO success «No tiene batería: está enchufada, 29 GB libres de 150 en el disco, y la memoria está usada al 23 %.» (5 ms) {"disk_free_gb":29,"memory_load":23}
+INFO GET_VOLUME error «No pude hacerlo: Element not found. (0x80070490)» (5 ms) 
+INFO SET_VOLUME error «No pude hacerlo: Element not found. (0x80070490)» (1 ms) 
+OK   LIST_APPLICATIONS success «Hay 166 programas.» (218 ms) {"apps":["Firefox","Firefox Private Browsing","Anaconda Prompt","Anaconda PowerShell Prompt","Blend for Visual Studio","Python 3.11 Manuals (64-bit)","Python 3.11 (64-bit)","Python 3.12 Manuals (64-bit)","Python 3.12 (64-bit)","Python 3.13 Manuals (64-bit)","Python 3.13 (64-bit)","Python 3.14 Manual…
+OK   apps del menú Inicio 166: Firefox, Firefox Private Browsing, Anaconda Prompt, Anaconda PowerShell Prompt, Blend for Visual Studio, Python 3.11 Manuals (64-bit), Python 3.11 (64-bit), Python 3.12 Manuals (64-bit)
+OK   MEDIA_NOW_PLAYING success «No está sonando nada en la computadora.» (131 ms) {"playing":false}
+OK   TAKE_SCREENSHOT success «Listo, saqué una captura. Está en Imágenes, carpeta Lucy Remota.» (61 ms) {"path":"C:\\Users\\runneradmin\\Pictures\\Lucy Remota\\Captura 2026-12-11 21.17.22.png"}
+OK   captura guardada C:\Users\runneradmin\Pictures\Lucy Remota\Captura 2026-12-11 21.17.22.png
+OK   GET_SCREEN success «Te mando la pantalla.» (56 ms) {"image":"/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAA8KCw0LCQ8NDA0REA8RFiUYFhQUFi0gIhslNS84NzQvNDM7QlVIOz9QPzM0SmRLUFdaX2BfOUdob2dcblVdX1v/2wBDARARERYTFisYGCtbPTQ9W1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1v/wAARCAMABAADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAg…
+OK   pantalla al teléfono 161 KB, 1024×768
+OK   NOTIFY success «Listo.» (3 ms) {"paused":false}
+OK   SHUTDOWN needs_confirmation «¿Apago la computadora?» (0 ms) 
+OK   MINIMIZE_WINDOWS success «Listo, minimicé todas las ventanas.» (5 ms) 
+OK   RESTORE_WINDOWS success «Listo, volví a mostrar las ventanas.» (7 ms) 
+OK   OPEN_APPLICATION success «Abriendo Notepad en tu computadora.» (28 ms) {"app":"Notepad"}
+OK   CLOSE_APPLICATION success «Listo, cerré Notepad.» (12 ms) {"app":"Notepad","windows":1}
+OK   OPEN_APPLICATION error «No encontré Photoshop instalado en la computadora.» (5 ms) 
+OK   FORMAT_DISK unsupported «Eso todavía no lo sé hacer en la computadora.» (1 ms) 
+OK   SET_VOLUME invalid «La orden vino mal: «level» fuera de rango (0…100)» (3 ms) 
+OK   OPEN_SYSTEM_PAGE invalid «La orden vino mal: «page» no admite «cmd.exe /c del»» (1 ms) 
+OK   SHUTDOWN needs_confirmation «¿Apago la computadora?» (1 ms) 
+OK   GET_TIME success «Son las 21 y 17.» (1 ms) {"time":"21:17","date":"2026-12-11"}
+OK   orden repetida no se ejecutó dos veces
+INFO memoria 110 MB en uso, 48 MB privados
+     · Vinculación abierta (5 minutos)
+OK   ventanas capturas: receptor, vincular y cada página
+OK   buscar actualizaciones última publicada: LucyRemota-v1.6.2.exe (esta: V1.6.3)
+OK   app web instalada «Música de prueba» reconocida por su acceso directo (app:file:///D:/a/Sar…)
+FAIL poné Queen (app cerrada) success «Listo, pongo «queen bohemian» en YouTube Music.», título «»
+OK   sin pestañas nuevas una sola ventana de Chrome
+FAIL poné ABBA (app abierta) success «Listo, pongo «abba» en YouTube Music.», título «»
+OK   sin pestañas nuevas una sola ventana de Chrome
+FAIL poné música, sin decir qué (app abierta) success «Listo, te pongo música de mix éxitos del momento en YouTube Music.», título «»
+OK   sin pestañas nuevas una sola ventana de Chrome
+INFO registro de música 2026-12-11 21:17:35 Música: YouTube Music no está abierto (YouTube Music, app:https://music.youtube.com/) ‖ 2026-12-11 21:17:40 Música: YouTube Music abierto «music.youtube.com_/watch» (Chrome_WidgetWin_1, chrome), a escondidas: False ‖ 2026-12-11 21:18:00 Música: YouTube Music abierto «YouTube Music» (Chrome_WidgetWin_1, chrome), a escondidas: False
+INFO sin app de música usa: YouTube Music (app:https://music.youtube.com/)
+INFO YouTube Music real success «Listo, pongo «queen bohemian rhapsody» en YouTube Music.» en 1715 ms
+INFO YouTube Music real · qué suena No está sonando nada en la computadora.
+INFO YouTube Music real · ventanas YouTube Music
+INFO YouTube Music real · botones ventana -32000,-32000--31840,-31972; [ControlType.Button «» @-31988,-31993 16x16] [ControlType.Button «Minimize» @-32129,-31999 45x31] [ControlType.Button «Maximize» @-32084,-31999 46x31] [ControlType.Button «Close» @-32038,-31999 46x31] [ControlType.Edit «Address and search bar» =«music.youtube.com/watch?v=fJ9rUzIMcZQ» @-2147483648,-2147483648 -2147483648x-2147483648] 
+OK   a escondidas (YouTube Music, detrás) «Listo, pongo «abba dancing queen» en YouTube Music.» en 2558 ms · se vio: nada · al frente quedó «Untitled - Notepad» · music.youtube.com/watch?v=fJ9rUzIMcZQ → music.youtube.com/watch?v=xFrGuyw1V8s
+OK   a escondidas (YouTube Music, minimizada) «Listo, pongo «daft punk get lucky» en YouTube Music.» en 2145 ms · se vio: nada · al frente quedó «Untitled - Notepad» · music.youtube.com/watch?v=xFrGuyw1V8s → music.youtube.com/watch?v=4D7u5KF7SP8
+OK   a escondidas (YouTube Music, cerrada) «Listo, pongo «queen we will rock you» en YouTube Music.» en 1642 ms · se vio: nada · al frente quedó «Untitled - Notepad» ·  → music.youtube.com/watch?v=-tJYN-eG1zk
+OK   pestaña de YouTube Music «Listo, pongo «abba mamma mia» en YouTube Music.» en 2704 ms · ventanas de app de YouTube Music 0 → 0 · pestaña music.youtube.com → music.youtube.com/watch?v=unfzfe8f9NI · ventana «Example Domain - Google Chrome» → «Example Domain - Google Chrome» · se vio: nada
+INFO registro de música (final) 2026-12-11 21:17:35 Música: YouTube Music no está abierto (YouTube Music, app:https://music.youtube.com/) ‖ 2026-12-11 21:17:40 Música: YouTube Music abierto «music.youtube.com_/watch» (Chrome_WidgetWin_1, chrome), a escondidas: False ‖ 2026-12-11 21:18:00 Música: YouTube Music abierto «YouTube Music» (Chrome_WidgetWin_1, chrome), a escondidas: False ‖ 2026-12-11 21:18:10 Música: YouTube Music no está abierto (YouTube Music, app:https://music.youtube.com/) ‖ 2026-12-11 21:18:20 Música: YouTube Music abierto «YouTube Music» (Chrome_WidgetWin_1, chrome), a escondidas: True ‖ 2026-12-11 21:18:28 Música: YouTube Music abierto «YouTube Music» (Chrome_WidgetWin_1, chrome), a escondidas: True ‖ 2026-12-11 21:18:36 Música: YouTube Music no está abierto (YouTube Music, app:https://music.youtube.com/) ‖ 2026-12-11 21:18:57 Música: YouTube Music no está abierto (YouTube Music, app:https://music.youtube.com/) ‖ 2026-12-11 21:18:57 Música en pestaña del navegador «YouTube Music» (a escondidas: True)
+AVISO la prueba de música con Chrome falló 3 vez/veces (no bloquea)
+     · Sesión con Teléfono de prueba terminada: The operation was canceled.
+Tiempo total: 111406 ms
+RESULTADO: todo OK
