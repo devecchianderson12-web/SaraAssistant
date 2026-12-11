@@ -22,6 +22,10 @@ sealed class AppSettings
     public bool LocalLucy { get; set; }
     /// <summary>Música «a escondidas»: Lucy maneja tu YouTube Music sin traerlo al frente ni mostrarlo.</summary>
     public bool HiddenMusic { get; set; } = true;
+    /// <summary>Avisos de Lucy Remota en esta PC. Apagado = ninguno (ni órdenes, ni llamadas, ni actualizaciones).</summary>
+    public bool ShowNotifications { get; set; } = true;
+    /// <summary>Ocultar la aplicación: sin ícono en la bandeja, sin barra de tareas ni Alt+Tab. Sigue funcionando.</summary>
+    public bool HideApp { get; set; }
     /// <summary>Lo último que pediste escuchar (para «poné música» sin decir qué).</summary>
     public string LastMusicQuery { get; set; } = "";
 

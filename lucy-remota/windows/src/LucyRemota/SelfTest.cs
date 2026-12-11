@@ -129,19 +129,14 @@ static class SelfTest
         dialog.Show(form);
         Shot("vincular.png");
         dialog.Close();
-        var phonesDialog = new PhonesDialog(link, store);
-        phonesDialog.Show(form);
-        Shot("telefonos.png");
-        phonesDialog.Close();
-        var historyDialog = new HistoryDialog(history);
-        historyDialog.Show(form);
-        Shot("historial.png");
-        historyDialog.Close();
-        var settingsDialog = new SettingsDialog(form, apps, store);
-        settingsDialog.Show(form);
-        Shot("ajustes.png");
-        settingsDialog.Close();
-        Ok("ventanas", "capturas: receptor, vincular, telefonos, historial, ajustes");
+        string[] names = ["inicio", "telefonos", "historial", "lucy-en-esta-pc", "actualizaciones", "configuracion"];
+        for (var i = 0; i < form.PageCount; i++)
+        {
+            form.ShowPage(i);
+            Shot($"pagina-{(i < names.Length ? names[i] : i.ToString())}.png");
+        }
+        form.ShowPage(0);
+        Ok("ventanas", "capturas: receptor, vincular y cada página");
         form.Hide();
 
         // Actualizaciones: encuentra el .exe en el release (como lo haría el botón «Actualizar»).
@@ -244,6 +239,7 @@ static class SelfTest
                 if (windows == 1) Ok("sin pestañas nuevas", "una sola ventana de Chrome");
                 else Fail("sin pestañas nuevas", string.Join(" | ", Native.WinUi.TopLevel().Where(x => Native.WinUi.ClassName(x) == "Chrome_WidgetWin_1" && Native.WinUi.Title(x).Length > 0).Select(Native.WinUi.Title)));
             }
+            Info("registro de música", MusicLog());
             shot("musica.png");
             foreach (var p in Process.GetProcessesByName("chrome")) { try { p.Kill(entireProcessTree: true); } catch { } }
             await Task.Delay(1000);
@@ -274,6 +270,7 @@ static class SelfTest
             shot("musica-real.png");
             await QuietTest(phone, "YouTube Music", ["abba dancing queen", "daft punk get lucky", "queen we will rock you"], false, null);
             await TabTest(phone, chrome);
+            Info("registro de música (final)", MusicLog());
         }
         finally
         {
@@ -371,6 +368,19 @@ static class SelfTest
         }
         catch (Exception e) { Fail("a escondidas", e.Message); }
         finally { try { notepad?.Kill(); } catch { } }
+    }
+
+    /// <summary>Las últimas líneas del registro sobre música (para ver qué ventana encontró Lucy).</summary>
+    static string MusicLog()
+    {
+        try
+        {
+            using var f = new FileStream(Paths.File("registro.txt"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var r = new StreamReader(f);
+            var lines = r.ReadToEnd().Split('\n').Where(l => l.Contains("úsica") || l.Contains("YouTube")).TakeLast(14);
+            return string.Join(" ‖ ", lines.Select(l => l.Trim()));
+        }
+        catch (Exception e) { return "sin registro: " + e.Message; }
     }
 
     /// <summary>

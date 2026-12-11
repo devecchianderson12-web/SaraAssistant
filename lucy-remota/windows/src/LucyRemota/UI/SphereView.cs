@@ -41,8 +41,17 @@ sealed class SphereView : Control
         return Color.FromArgb((int)(Math.Clamp(alpha, 0, 1) * 255), 0xFF, Mix(0x2E, 0xB4, k), Mix(0xA6, 0x2E, k));
     }
 
+    /// <summary>Color de fondo fijo (dentro de una tarjeta); null = el degradado del formulario.</summary>
+    public Color? Backdrop { get; set; }
+
     protected override void OnPaintBackground(PaintEventArgs e)
     {
+        if (Backdrop is { } solid)
+        {
+            using var b = new SolidBrush(solid);
+            e.Graphics.FillRectangle(b, ClientRectangle);
+            return;
+        }
         // Transparente sobre el degradado del formulario.
         if (Parent is { } p)
         {

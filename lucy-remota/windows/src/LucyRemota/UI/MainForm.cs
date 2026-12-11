@@ -1,12 +1,14 @@
+using System.Runtime.InteropServices;
 using LucyRemota.Core.Commands;
 using LucyRemota.Core.Link;
 
 namespace LucyRemota.UI;
 
 /// <summary>
-/// Ventana de Lucy Remota (Receptor), con la estética de Lucy: la esfera en el centro (late cuando
-/// llega una orden), el estado de la conexión y la última orden, y botones redondeados abajo.
-/// Al cerrarla queda en la bandeja; «Salir» la cierra del todo.
+/// Ventana de Lucy Remota con el diseño de DualScreen: barra lateral (Inicio, Teléfonos, Historial,
+/// Lucy en esta PC, Actualizaciones, Configuración) y páginas con tarjetas, en los colores de Lucy y con
+/// su anillo. Al cerrarla queda en la bandeja; «Salir» la cierra del todo. Se puede ocultar del todo
+/// (sin ícono ni barra de tareas): vuelve a verse abriendo el .exe otra vez o con Ctrl+Alt+Shift+L.
 /// </summary>
 sealed class MainForm : LucyForm
 {
@@ -15,26 +17,47 @@ sealed class MainForm : LucyForm
     readonly History history;
     readonly Modules.AppsModule apps;
     readonly LocalLucy local;
-    readonly Label localStatus = Theme.Label("", 14f, style: FontStyle.Bold);
-    readonly Label localDetail = Theme.Label("", 10.5f, Theme.Muted);
-    readonly PillButton localToggle = new("Activar") { Primary = true };
-    readonly ComboBox micBox = new()
-    {
-        Width = 300, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Theme.SurfaceSolid,
-        ForeColor = Theme.Text, Font = Theme.Ui(10f),
-    };
-    bool micsLoaded;
-    readonly PillButton updateButton = new("Actualizar") { Primary = true, Visible = false };
-    Updater.Release? pendingUpdate;
-    bool installing;
-    readonly SphereView sphere = new() { Dock = DockStyle.Fill };
-    readonly Label status = Theme.Label("", 14f, style: FontStyle.Bold);
-    readonly Label detail = Theme.Label("", 10.5f, Theme.Muted);
     readonly NotifyIcon tray;
     readonly bool startHidden;
     bool exiting;
     bool toldTray;
     PairDialog? pairDialog;
+    Updater.Release? pendingUpdate;
+    bool installing;
+
+    // Navegación
+    readonly List<(NavButton nav, Page page, Action? onShow)> pages = [];
+    readonly ContentHost host = new() { Dock = DockStyle.Fill };
+    readonly PillButton sideUpdate = new("Actualizar") { Primary = true };
+    NavButton? updatesNav;
+    Page? current;
+
+    // Inicio
+    readonly SphereView sphere = new() { Size = new Size(150, 150), Backdrop = Theme.Card };
+    readonly Label status = Flow.Text("", 17f, style: FontStyle.Bold);
+    readonly Label detail = Flow.Text("", 10.5f, Theme.Muted);
+    readonly Label lastOrder = Flow.Text("", 10.5f);
+    readonly Label lastOrderDetail = Flow.Caption("");
+
+    // Lucy en esta PC (resumen en Inicio y página propia)
+    readonly Label localStatus = Flow.Text("", 11.5f, style: FontStyle.Bold);
+    readonly Label localDetail = Flow.Caption("");
+    readonly PillButton localToggle = new("Activar") { Primary = true };
+    readonly Label localStatus2 = Flow.Text("", 14f, style: FontStyle.Bold);
+    readonly Label localDetail2 = Flow.Text("", 10.5f, Theme.Muted);
+    readonly PillButton localToggle2 = new("Activar") { Primary = true };
+    readonly ComboBox micBox = Flow.Combo(280);
+    bool micsLoaded;
+
+    // Teléfonos e historial (se arman al mostrarse)
+    readonly VBox devicesBox = new();
+    readonly Card historyCard = new() { Padding = new Padding(8, 6, 8, 6) };
+    bool historyDirty = true;
+
+    // Actualizaciones
+    readonly Label versionLabel = Flow.Text($"Versión instalada: V{Updater.CurrentName}", 11f, style: FontStyle.Bold);
+    readonly Label updateStatus = Flow.Caption("Tocá «Buscar actualizaciones» para ver si hay una versión nueva.");
+    readonly PillButton updateNow = new("Actualizar") { Primary = true };
 
     internal static readonly Dictionary<string, string> Friendly = new()
     {
@@ -62,107 +85,57 @@ sealed class MainForm : LucyForm
         this.link = link;
         this.store = store;
         this.history = history;
-        this.startHidden = startHidden;
+        this.startHidden = startHidden || AppSettings.Current.HideApp;
         Text = $"Lucy Remota · V{Updater.CurrentName}";
         Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? SystemIcons.Application;
-        MinimumSize = new Size(420, 560);
-        Size = new Size(540, 680);
+        MinimumSize = new Size(780, 540);
+        Size = new Size(1000, 700);
         StartPosition = FormStartPosition.CenterScreen;
 
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, Padding = new Padding(20, 16, 20, 0), BackColor = Color.Transparent, WrapContents = false };
-        top.Controls.Add(Theme.Label("Lucy Remota", 15f, style: FontStyle.Bold));
-        var subtitle = Theme.Label("Receptor · tu teléfono manda, esta computadora hace", 9.5f, Theme.Muted);
-        top.Controls.Add(subtitle);
-        // Dos apartados: con el teléfono (remoto) o Lucy completa en esta PC (sin teléfono).
-        var tabs = new FlowLayoutPanel { AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 10, 0, 0), WrapContents = false };
-        var phoneTab = new PillButton("Con el teléfono") { Primary = true };
-        var localTab = new PillButton("Lucy en esta PC");
-        foreach (var b in new[] { phoneTab, localTab }) { b.Size = b.GetPreferredSize(Size.Empty); b.Margin = new Padding(0, 0, 8, 0); tabs.Controls.Add(b); }
-        top.Controls.Add(tabs);
+        // ---- Barra lateral
+        var side = new Panel { Dock = DockStyle.Left, Width = 236, BackColor = Color.Transparent, Padding = new Padding(10, 6, 10, 12) };
+        var nav = new VBox { Dock = DockStyle.Fill };
+        var logo = new PictureBox { Size = new Size(30, 30), SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Transparent };
+        try { logo.Image = new Icon(Icon, 32, 32).ToBitmap(); } catch (Exception) { }
+        var brandText = new VBox();
+        brandText.Add(Flow.Text("Lucy Remota", 12f, style: FontStyle.Bold), Flow.Caption($"Receptor · V{Updater.CurrentName}"));
+        nav.Add(new Columns(logo, brandText, null) { Padding = new Padding(6, 8, 6, 16) });
+        var bottom = new Panel { Dock = DockStyle.Bottom, Height = 50, BackColor = Color.Transparent };
+        sideUpdate.Visible = false;
+        sideUpdate.Click += async (_, _) => { if (pendingUpdate != null) await InstallUpdateAsync(pendingUpdate); };
+        bottom.Controls.Add(sideUpdate);
+        bottom.Resize += (_, _) => sideUpdate.SetBounds(4, 6, bottom.Width - 8, 38);
+        side.Controls.Add(nav);
+        side.Controls.Add(bottom);
 
-        var bottom = new TableLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, ColumnCount = 1, Padding = new Padding(16, 0, 16, 16), BackColor = Color.Transparent };
-        bottom.Controls.Add(Centered(status));
-        bottom.Controls.Add(Centered(detail));
-        var buttons = new FlowLayoutPanel { AutoSize = true, Anchor = AnchorStyles.None, BackColor = Color.Transparent, Margin = new Padding(0, 12, 0, 0), WrapContents = true };
-        var pair = new PillButton("Vincular") { Primary = true };
-        pair.Click += (_, _) => OpenPairing();
-        var phones = new PillButton("Teléfonos");
-        phones.Click += (_, _) => new PhonesDialog(link, store).ShowDialog(this);
-        var orders = new PillButton("Historial");
-        orders.Click += (_, _) => new HistoryDialog(history).ShowDialog(this);
-        var settings = new PillButton("Ajustes");
-        settings.Click += (_, _) => OpenSettings();
-        var more = new PillButton("Más");
-        more.Click += (_, _) => MoreMenu().Show(more, new Point(0, more.Height));
-        updateButton.Click += async (_, _) => { if (pendingUpdate != null) await InstallUpdateAsync(pendingUpdate); };
-        foreach (var b in new PillButton[] { pair, phones, orders, settings, more, updateButton }) { b.Size = b.GetPreferredSize(Size.Empty); buttons.Controls.Add(b); }
-        bottom.Controls.Add(buttons);
+        Controls.Add(host);
+        Controls.Add(side);
 
-        // ---- «Lucy en esta PC»: la Lucy de Windows completa, sin teléfono.
-        var localBottom = new TableLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, ColumnCount = 1, Padding = new Padding(16, 0, 16, 16), BackColor = Color.Transparent, Visible = false };
-        localBottom.Controls.Add(Centered(localStatus));
-        localBottom.Controls.Add(Centered(localDetail));
-        var localButtons = new FlowLayoutPanel { AutoSize = true, Anchor = AnchorStyles.None, BackColor = Color.Transparent, Margin = new Padding(0, 12, 0, 0), WrapContents = true };
-        var openLocal = new PillButton("Abrir Lucy");
-        openLocal.Click += async (_, _) => { if (local.IsRunning) local.Show(); else await local.StartAsync(showWindow: true); };
-        var localSettings = new PillButton("Ajustes de Lucy");
-        localSettings.Click += async (_, _) => { if (!local.IsRunning) await local.StartAsync(); local.OpenSettings(); };
-        var talk = new PillButton("Hablar");
-        talk.Click += (_, _) => local.Talk();
-        localToggle.Click += async (_, _) => await ToggleLocalAsync();
-        foreach (var b in new[] { localToggle, openLocal, localSettings, talk }) { b.Size = b.GetPreferredSize(Size.Empty); localButtons.Controls.Add(b); }
-        localBottom.Controls.Add(localButtons);
-        var micRow = new FlowLayoutPanel { AutoSize = true, Anchor = AnchorStyles.None, BackColor = Color.Transparent, Margin = new Padding(0, 10, 0, 0), WrapContents = false };
-        var micLabel = Theme.Label("Micrófono", 10f, Theme.Muted);
-        micLabel.Margin = new Padding(0, 6, 8, 0);
-        var useMic = new PillButton("Usar");
-        useMic.Size = useMic.GetPreferredSize(Size.Empty);
-        useMic.Click += async (_, _) =>
+        void AddPage(string glyph, string name, Page page, Action? onShow = null)
         {
-            if (micBox.SelectedItem is not string choice) return;
-            await local.SetMicrophoneAsync(choice == DefaultMic ? "" : choice);
-            RefreshLocal();
-        };
-        micRow.Controls.Add(micLabel);
-        micRow.Controls.Add(micBox);
-        micRow.Controls.Add(useMic);
-        localBottom.Controls.Add(micRow);
-
-        void ShowTab(bool phone)
-        {
-            phoneTab.Primary = phone;
-            localTab.Primary = !phone;
-            phoneTab.Invalidate();
-            localTab.Invalidate();
-            bottom.Visible = phone;
-            localBottom.Visible = !phone;
-            subtitle.Text = phone ? "Receptor · tu teléfono manda, esta computadora hace" : "Lucy completa en esta PC · decí «Lucy», sin teléfono";
-            if (!phone) { RefreshLocal(); _ = LoadMicrophonesAsync(); }
+            var b = new NavButton(glyph, name);
+            var index = pages.Count;
+            b.Click += (_, _) => ShowPage(index);
+            nav.Add(b);
+            page.Visible = false;
+            host.Controls.Add(page);
+            pages.Add((b, page, onShow));
+            if (name == "Actualizaciones") updatesNav = b;
         }
-        phoneTab.Click += (_, _) => ShowTab(true);
-        localTab.Click += (_, _) => ShowTab(false);
-        local.Changed += () => Ui(() => { RefreshLocal(); if (local.Current == LocalLucy.State.Running) _ = LoadMicrophonesAsync(); });
+        AddPage(Glyphs.Home, "Inicio", BuildHome());
+        AddPage(Glyphs.Phone, "Teléfonos", BuildPhones(), RefreshDevices);
+        AddPage(Glyphs.History, "Historial", BuildHistory(), RefreshHistory);
+        AddPage(Glyphs.Mic, "Lucy en esta PC", BuildLocal(), () => { RefreshLocal(); _ = LoadMicrophonesAsync(); });
+        AddPage(Glyphs.Update, "Actualizaciones", BuildUpdates());
+        AddPage(Glyphs.Settings, "Configuración", BuildSettings());
+        ShowPage(0);
 
-        Controls.Add(sphere);
-        Controls.Add(bottom);
-        Controls.Add(localBottom);
-        Controls.Add(top);
-
-        tray = new NotifyIcon { Icon = Icon, Text = "Lucy Remota", Visible = true };
+        // ---- Bandeja
+        tray = new NotifyIcon { Icon = Icon, Text = "Lucy Remota", Visible = !AppSettings.Current.HideApp };
         var menu = Menus.Dark();
         menu.Items.Add("Abrir", null, (_, _) => ShowFromTray());
         menu.Items.Add("Vincular teléfono", null, (_, _) => { ShowFromTray(); OpenPairing(); });
-        menu.Items.Add("Ajustes", null, (_, _) => { ShowFromTray(); OpenSettings(); });
-        // Con el teléfono por USB: todos los permisos para Sara y Lucy de una vez (y que no los pierdan).
-        menu.Items.Add("Dar todos los permisos al teléfono (USB)", null, async (_, _) =>
-        {
-            tray.ShowBalloonTip(4000, "Lucy Remota", "Dando permisos al teléfono… dejalo conectado.", ToolTipIcon.Info);
-            string result;
-            try { result = await Task.Run(() => PhoneSetup.GrantAllAsync(m => Log.Write("Permisos: " + m))); }
-            catch (Exception e) { result = "No pude terminar: " + e.Message; Log.Write("Permisos: " + e); }
-            Log.Write("Permisos: " + result.Replace('\n', ' '));
-            MessageBox.Show(result, "Permisos para Sara y Lucy", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        });
+        menu.Items.Add("Configuración", null, (_, _) => { ShowFromTray(); ShowPage(5); });
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Lucy en esta PC: abrir", null, async (_, _) => { if (local.IsRunning) local.Show(); else await local.StartAsync(showWindow: true); });
         menu.Items.Add("Lucy en esta PC: hablar", null, (_, _) => local.Talk());
@@ -171,30 +144,34 @@ sealed class MainForm : LucyForm
         tray.ContextMenuStrip = menu;
         tray.DoubleClick += (_, _) => ShowFromTray();
 
-        link.ConnectionsChanged += () => Ui(RefreshStatus);
-        link.DevicesChanged += () => Ui(RefreshStatus);
+        link.ConnectionsChanged += () => Ui(() => { RefreshStatus(); if (current == pages[1].page) RefreshDevices(); });
+        link.DevicesChanged += () => Ui(() => { RefreshStatus(); if (current == pages[1].page) RefreshDevices(); });
         link.Paired += d => Ui(() =>
         {
             pairDialog?.Close();
             sphere.Pulse();
-            tray.ShowBalloonTip(3000, "Lucy Remota", $"Vinculada con {d.Name}.", ToolTipIcon.Info);
+            Notify("Lucy Remota", $"Vinculada con {d.Name}.");
             RefreshStatus();
         });
-        // Avisos del teléfono («Te llama Mamá»): siempre se muestran, aunque los avisos de órdenes estén apagados.
-        LucyRemota.Modules.PcNotices.Shown += (title, text) => Ui(() => tray.ShowBalloonTip(6000, title, text, ToolTipIcon.Info));
+        // Avisos del teléfono («Te llama Mamá»): pasan por el mismo interruptor estricto.
+        Modules.PcNotices.Shown += (title, text) => Ui(() => Notify(title, text, 6000));
         history.Added += r => Ui(() =>
         {
             sphere.Pulse();
+            historyDirty = true;
             RefreshStatus();
+            if (current == pages[2].page) RefreshHistory();
             if (AppSettings.Current.NotifyOrders)
-                tray.ShowBalloonTip(2500, $"Lucy Remota · {Friendly.GetValueOrDefault(r.Intent, r.Intent)}", r.Message, r.Status == Status.Success ? ToolTipIcon.Info : ToolTipIcon.Warning);
+                Notify($"Lucy Remota · {Friendly.GetValueOrDefault(r.Intent, r.Intent)}", r.Message, 2500, r.Status == Status.Success ? ToolTipIcon.Info : ToolTipIcon.Warning);
         });
+        local.Changed += () => Ui(() => { RefreshLocal(); if (local.Current == LocalLucy.State.Running && current == pages[3].page) _ = LoadMicrophonesAsync(); });
         RefreshStatus();
+        RefreshLocal();
         var timer = new System.Windows.Forms.Timer { Interval = 10_000 };
         timer.Tick += (_, _) => RefreshStatus();
         timer.Start();
 
-        // Versiones nuevas: al rato de abrir y después cada 6 horas (si está activado en Ajustes).
+        // Versiones nuevas: al rato de abrir y después cada 6 horas (si está activado).
         var updates = new System.Windows.Forms.Timer { Interval = 15_000 };
         updates.Tick += async (_, _) =>
         {
@@ -205,14 +182,335 @@ sealed class MainForm : LucyForm
         updates.Start();
     }
 
+    // ------------------------------------------------------------------ Páginas
+
+    Page BuildHome()
+    {
+        var page = new Page("Inicio");
+        var pair = new PillButton("Vincular teléfono") { Primary = true };
+        pair.Click += (_, _) => OpenPairing();
+        var phone = new Section(Glyphs.Phone, "Tu teléfono", "El teléfono manda, esta computadora hace");
+        var text = new VBox();
+        detail.Margin = new Padding(0, 6, 0, 0);
+        text.Add(status, detail);
+        phone.Body.Add(new Columns(sphere, text, pair) { Padding = new Padding(0, 4, 0, 6) });
+        page.Add(phone);
+
+        var lucy = new Section(Glyphs.Mic, "Lucy en esta PC", "Lucy completa en esta computadora, sin teléfono");
+        var talk = new PillButton("Hablar");
+        talk.Click += (_, _) => local.Talk();
+        localToggle.Click += async (_, _) => await ToggleLocalAsync();
+        var localText = new VBox();
+        localText.Add(localStatus, localDetail);
+        lucy.Body.Add(new Columns(null, localText, new HBox(localToggle, talk)) { Padding = new Padding(44, 0, 0, 4) });
+        page.Add(lucy);
+
+        page.Add(Flow.Subtitle("Actividad"));
+        var seeHistory = new PillButton("Ver historial");
+        seeHistory.Click += (_, _) => ShowPage(2);
+        var lastText = new VBox();
+        lastText.Add(lastOrder, lastOrderDetail);
+        page.Add(new Columns(Flow.Glyph(Glyphs.History), lastText, seeHistory) { Boxed = true, Margin = new Padding(0, 0, 0, 6) });
+        var hidden = new ToggleSwitch { Checked = AppSettings.Current.HiddenMusic };
+        hidden.CheckedChanged += (_, _) => Change(s => s.HiddenMusic = hidden.Checked);
+        page.Add(Flow.Setting(Glyphs.Music, "Música a escondidas", "Cambia la canción de tu YouTube Music sin mostrar nada", hidden));
+        return page;
+    }
+
+    Page BuildPhones()
+    {
+        var page = new Page("Teléfonos");
+        var pair = new PillButton("Vincular") { Primary = true };
+        pair.Click += (_, _) => OpenPairing();
+        page.Add(Flow.Setting(Glyphs.Link, "Vincular un teléfono", "En el teléfono abrí Lucy Remota, tocá «Escanear QR» y apuntá al código", pair));
+        page.Add(Flow.Subtitle("Teléfonos vinculados"));
+        page.Add(devicesBox);
+        return page;
+    }
+
+    void RefreshDevices()
+    {
+        devicesBox.SuspendLayout();
+        foreach (Control c in devicesBox.Controls.Cast<Control>().ToList()) c.Dispose();
+        devicesBox.Controls.Clear();
+        var connected = link.Connected.ToDictionary(c => c.Id);
+        foreach (var d in store.Devices.OrderBy(d => d.Name))
+        {
+            var on = connected.TryGetValue(d.Id, out var c);
+            var caption = on
+                ? (c!.ViaRelay ? "Conectado por Internet" : $"Conectado en tu red · {c.Address}") + (c.LatencyMs > 0 ? $" · {c.LatencyMs} ms" : "")
+                : $"Desconectado · visto {(d.LastSeen is { } s ? Ago(s) : "nunca")}";
+            var unpair = new PillButton("Desvincular");
+            var device = d;
+            unpair.Click += async (_, _) =>
+            {
+                if (MessageBox.Show(this, $"¿Desvinculo {device.Name}? Para volver a usarlo vas a tener que vincularlo de nuevo.", "Lucy Remota", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                await link.UnpairAsync(device.Id);
+                RefreshDevices();
+            };
+            var row = Flow.Setting(Glyphs.Phone, d.Name, caption, unpair);
+            devicesBox.Controls.Add(row);
+        }
+        if (devicesBox.Controls.Count == 0) devicesBox.Controls.Add(Flow.Caption("Todavía no hay teléfonos vinculados."));
+        devicesBox.ResumeLayout();
+        Flow.Relayout(devicesBox);
+    }
+
+    Page BuildHistory()
+    {
+        var page = new Page("Historial");
+        var clear = new PillButton("Borrar historial");
+        clear.Click += (_, _) => { history.Clear(); historyDirty = true; RefreshHistory(); };
+        var top = new HBox(clear) { Margin = new Padding(0, 0, 0, 10) };
+        page.Add(Flow.Caption("Las últimas órdenes que llegaron del teléfono, de la más nueva a la más vieja."), top, historyCard);
+        page.Controls[1].Margin = new Padding(2, 0, 0, 10);
+        return page;
+    }
+
+    void RefreshHistory()
+    {
+        if (!historyDirty) return;
+        historyDirty = false;
+        historyCard.SuspendLayout();
+        foreach (Control c in historyCard.Controls.Cast<Control>().ToList()) c.Dispose();
+        historyCard.Controls.Clear();
+        foreach (var r in history.Items.Reverse().Take(100))
+        {
+            var (text, color) = StatusText.GetValueOrDefault(r.Status, (text: r.Status, color: Theme.Muted));
+            var tag = Flow.Text(text, 9.5f, color, FontStyle.Bold);
+            tag.Width = TextRenderer.MeasureText(text, tag.Font).Width + 8;
+            tag.Height = 20;
+            tag.TextAlign = ContentAlignment.MiddleRight;
+            var body = new VBox();
+            body.Add(Flow.Text($"{Friendly.GetValueOrDefault(r.Intent, r.Intent)} · {r.At.ToLocalTime():dd/MM HH:mm:ss}", 10.5f), Flow.Caption(r.Message));
+            historyCard.Controls.Add(new Columns(null, body, tag) { Padding = new Padding(8, 8, 8, 8), MinHeight = 20 });
+        }
+        if (historyCard.Controls.Count == 0) historyCard.Controls.Add(Flow.Caption("Todavía no llegó ninguna orden."));
+        historyCard.ResumeLayout();
+        Flow.Relayout(historyCard);
+    }
+
+    Page BuildLocal()
+    {
+        var page = new Page("Lucy en esta PC");
+        page.Add(Flow.Caption("La Lucy de Windows completa, sin teléfono: escucha «Lucy», habla, responde y hace todo lo de siempre en esta PC."));
+        page.Controls[1].Margin = new Padding(2, 0, 0, 12);
+        var card = new Card();
+        localDetail2.Margin = new Padding(0, 4, 0, 12);
+        var open = new PillButton("Abrir Lucy");
+        open.Click += async (_, _) => { if (local.IsRunning) local.Show(); else await local.StartAsync(showWindow: true); };
+        var settings = new PillButton("Ajustes de Lucy");
+        settings.Click += async (_, _) => { if (!local.IsRunning) await local.StartAsync(); local.OpenSettings(); };
+        var talk = new PillButton("Hablar");
+        talk.Click += (_, _) => local.Talk();
+        localToggle2.Click += async (_, _) => await ToggleLocalAsync();
+        card.Add(localStatus2, localDetail2, new HBox(localToggle2, open, settings, talk));
+        page.Add(card);
+        var use = new PillButton("Usar");
+        use.Click += async (_, _) =>
+        {
+            if (micBox.SelectedItem is not string choice) return;
+            await local.SetMicrophoneAsync(choice == DefaultMic ? "" : choice);
+            RefreshLocal();
+        };
+        page.Add(Flow.Setting(Glyphs.Mic, "Micrófono", "El que usa Lucy para escucharte", new HBox(micBox, use)));
+        return page;
+    }
+
+    Page BuildUpdates()
+    {
+        var page = new Page("Actualizaciones");
+        var check = new PillButton("Buscar actualizaciones");
+        check.Click += async (_, _) => await CheckNowAsync();
+        updateNow.Click += async (_, _) => { if (pendingUpdate != null) await InstallUpdateAsync(pendingUpdate); };
+        Flow.SetShown(updateNow, false);
+        var text = new VBox();
+        updateStatus.Margin = new Padding(0, 4, 0, 0);
+        text.Add(versionLabel, updateStatus);
+        page.Add(new Columns(Flow.Glyph(Glyphs.Update), text, new HBox(check, updateNow)) { Boxed = true, Margin = new Padding(0, 0, 0, 6), Padding = new Padding(16, 16, 18, 16) });
+        var auto = new ToggleSwitch { Checked = AppSettings.Current.CheckUpdates };
+        auto.CheckedChanged += (_, _) => Change(s => s.CheckUpdates = auto.Checked);
+        page.Add(Flow.Setting(Glyphs.Bell, "Buscar versiones nuevas sola", "Cada 6 horas; si hay una, aparece el botón «Actualizar» abajo a la izquierda", auto));
+        return page;
+    }
+
+    Page BuildSettings()
+    {
+        var s = AppSettings.Current;
+        var page = new Page("Configuración");
+
+        page.Add(Flow.Subtitle("Esta computadora"));
+        var name = Flow.Field(240);
+        name.Text = s.PcName;
+        name.PlaceholderText = Environment.MachineName;
+        name.Leave += (_, _) => Change(x => x.PcName = name.Text.Trim());
+        page.Add(Flow.Setting(Glyphs.Rename, "Nombre", "Con el que la ve el teléfono", name));
+        var autostart = new ToggleSwitch { Checked = Autostart.Enabled };
+        autostart.CheckedChanged += (_, _) =>
+        {
+            try { if (Autostart.Enabled != autostart.Checked) Autostart.Enabled = autostart.Checked; }
+            catch (Exception e) { Log.Write("Inicio automático: " + e.Message); }
+        };
+        page.Add(Flow.Setting(Glyphs.Power, "Iniciar con Windows", "Lucy Remota se abre sola al prender la PC", autostart));
+        var minimized = new ToggleSwitch { Checked = s.StartMinimized };
+        minimized.CheckedChanged += (_, _) => Change(x => x.StartMinimized = minimized.Checked);
+        page.Add(Flow.Setting(Glyphs.Pc, "Abrir minimizada en la bandeja", "Arranca sin mostrar la ventana", minimized));
+
+        page.Add(Flow.Subtitle("Música"));
+        var music = Flow.Combo(280);
+        music.Items.Add("Automática (YouTube Music, Spotify…)");
+        music.SelectedIndex = 0;
+        _ = FillMusicAppsAsync(music);
+        music.SelectionChangeCommitted += (_, _) => Change(x => x.MusicApp = music.SelectedIndex <= 0 ? "" : music.SelectedItem?.ToString() ?? "");
+        page.Add(Flow.Setting(Glyphs.Music, "App de música", "Para «poné música» y «poné …»", music));
+        var hidden = new ToggleSwitch { Checked = s.HiddenMusic };
+        hidden.CheckedChanged += (_, _) => Change(x => x.HiddenMusic = hidden.Checked);
+        page.Add(Flow.Setting(Glyphs.Hidden, "Música a escondidas", "Si YouTube Music está detrás, minimizado o cerrado, Lucy pone la canción sin mostrar nada y lo deja como estaba", hidden));
+
+        page.Add(Flow.Subtitle("Conexión"));
+        var relayUrl = Flow.Field(300);
+        relayUrl.Text = s.RelayUrl;
+        relayUrl.Enabled = s.UseRelay;
+        var relay = new ToggleSwitch { Checked = s.UseRelay };
+        relay.CheckedChanged += (_, _) => { relayUrl.Enabled = relay.Checked; Change(x => x.UseRelay = relay.Checked); };
+        page.Add(Flow.Setting(Glyphs.Globe, "Conectarme por Internet", "Si el teléfono está en otra red, por el relé de Cloudflare (cifrado de punta a punta)", relay));
+        relayUrl.Leave += (_, _) =>
+        {
+            var url = relayUrl.Text.Trim();
+            if (url.Length == 0) url = RelayClient.DefaultUrl;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme is not ("https" or "http"))
+            {
+                MessageBox.Show(this, "La dirección del relé tiene que empezar con https://", "Lucy Remota");
+                relayUrl.Text = AppSettings.Current.RelayUrl;
+                return;
+            }
+            relayUrl.Text = url;
+            if (url != AppSettings.Current.RelayUrl) Change(x => x.RelayUrl = url);
+        };
+        page.Add(Flow.Setting(Glyphs.Link, "Dirección del relé", null, relayUrl));
+
+        page.Add(Flow.Subtitle("Órdenes"));
+        var save = new ToggleSwitch { Checked = s.SaveHistory };
+        save.CheckedChanged += (_, _) => Change(x => x.SaveHistory = save.Checked);
+        page.Add(Flow.Setting(Glyphs.Save, "Guardar el historial de órdenes", null, save));
+        var orders = new ToggleSwitch { Checked = s.NotifyOrders };
+        orders.CheckedChanged += (_, _) => Change(x => x.NotifyOrders = orders.Checked);
+        page.Add(Flow.Setting(Glyphs.Bell, "Avisar cada orden que llega", "Un aviso por orden (si las notificaciones están prendidas)", orders));
+
+        page.Add(Flow.Subtitle("Privacidad y acceso"));
+        var notify = new ToggleSwitch { Checked = s.ShowNotifications };
+        notify.CheckedChanged += (_, _) => Change(x => x.ShowNotifications = notify.Checked);
+        page.Add(Flow.Setting(Glyphs.Bell, "Mostrar notificaciones en esta PC", "Apagado: Lucy Remota no muestra ningún aviso (ni órdenes, ni llamadas, ni actualizaciones)", notify));
+        var hide = new ToggleSwitch { Checked = s.HideApp };
+        hide.CheckedChanged += (_, _) => SetHidden(hide);
+        page.Add(Flow.Setting(Glyphs.Eye, "Ocultar aplicación", "Sin ícono en la bandeja, sin barra de tareas ni Alt+Tab; sigue funcionando. Vuelve a verse abriendo Lucy Remota otra vez o con Ctrl+Alt+Shift+L", hide));
+
+        page.Add(Flow.Subtitle("Teléfono por USB"));
+        var grant = new PillButton("Dar permisos");
+        grant.Click += async (_, _) =>
+        {
+            grant.Enabled = false;
+            string result;
+            try { result = await Task.Run(() => PhoneSetup.GrantAllAsync(m => Log.Write("Permisos: " + m))); }
+            catch (Exception e) { result = "No pude terminar: " + e.Message; Log.Write("Permisos: " + e); }
+            grant.Enabled = true;
+            Log.Write("Permisos: " + result.Replace('\n', ' '));
+            MessageBox.Show(this, result, "Permisos para Sara y Lucy", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        };
+        page.Add(Flow.Setting(Glyphs.Usb, "Dar todos los permisos al teléfono", "Con el teléfono conectado por USB: todos los permisos para Sara y Lucy de una vez", grant));
+
+        page.Add(Flow.Subtitle("Diagnóstico"));
+        var log = new PillButton("Ver registro");
+        log.Click += (_, _) => Modules.M.ShellOpen(Paths.File("registro.txt"));
+        page.Add(Flow.Setting(Glyphs.Document, "Registro", "Lo que hizo Lucy Remota (sirve para encontrar fallas)", log));
+        var folder = new PillButton("Abrir");
+        folder.Click += (_, _) => Modules.M.ShellOpen(Paths.Data);
+        page.Add(Flow.Setting(Glyphs.Folder, "Carpeta de datos", Paths.Data, folder));
+        var exit = new PillButton("Salir");
+        exit.Click += (_, _) => ExitApp();
+        page.Add(Flow.Setting(Glyphs.Exit, "Salir de Lucy Remota", "Deja de recibir órdenes hasta que la vuelvas a abrir", exit));
+        return page;
+    }
+
+    async Task FillMusicAppsAsync(ComboBox music)
+    {
+        try
+        {
+            var list = await apps.MusicAppsAsync();
+            if (IsDisposed) return;
+            foreach (var a in list) music.Items.Add(a.Name);
+            var chosen = AppSettings.Current.MusicApp;
+            if (chosen.Length > 0)
+            {
+                var i = music.Items.IndexOf(chosen);
+                if (i < 0) i = music.Items.Add(chosen);
+                music.SelectedIndex = i;
+            }
+        }
+        catch (Exception e) { Log.Write("Lista de apps de música: " + e.Message); }
+    }
+
+    static void Change(Action<AppSettings> edit)
+    {
+        var s = AppSettings.Current.Copy();
+        edit(s);
+        AppSettings.Save(s);
+    }
+
+    void SetHidden(ToggleSwitch toggle)
+    {
+        if (toggle.Checked == AppSettings.Current.HideApp) return;
+        if (toggle.Checked && MessageBox.Show(this,
+                "Lucy Remota va a seguir funcionando, pero sin ícono en la bandeja, sin barra de tareas ni Alt+Tab.\n\n" +
+                "Para volver a verla: abrí Lucy Remota otra vez (no abre otra copia) o apretá Ctrl+Alt+Shift+L. Para dejar de ocultarla, apagá este interruptor.",
+                "Ocultar aplicación", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK)
+        {
+            toggle.Checked = false;
+            return;
+        }
+        Change(x => x.HideApp = toggle.Checked);
+        tray.Visible = !toggle.Checked;
+        if (toggle.Checked) Hide();
+    }
+
+    // ------------------------------------------------------------------ Navegación
+
+    internal int PageCount => pages.Count;
+
+    internal void ShowPage(int index)
+    {
+        if (index < 0 || index >= pages.Count) return;
+        var (_, page, onShow) = pages[index];
+        onShow?.Invoke();
+        for (var i = 0; i < pages.Count; i++)
+        {
+            pages[i].nav.Selected = i == index;
+            pages[i].page.Visible = i == index;
+        }
+        current = page;
+        page.PerformLayout();
+    }
+
+    // ------------------------------------------------------------------ Avisos (estrictos)
+
+    /// <summary>
+    /// Todos los avisos pasan por acá: con «Mostrar notificaciones» apagado, o con la aplicación oculta
+    /// (sin ícono), no se muestra ninguno.
+    /// </summary>
+    void Notify(string title, string text, int ms = 3000, ToolTipIcon icon = ToolTipIcon.Info)
+    {
+        if (!AppSettings.Current.ShowNotifications || AppSettings.Current.HideApp || !tray.Visible) return;
+        tray.ShowBalloonTip(ms, title, text, icon);
+    }
+
+    // ------------------------------------------------------------------ Lucy en esta PC
+
     const string DefaultMic = "El predeterminado de Windows";
 
     async Task ToggleLocalAsync()
     {
         var on = !AppSettings.Current.LocalLucy;
-        var s = AppSettings.Current.Copy();
-        s.LocalLucy = on;
-        AppSettings.Save(s);
+        Change(s => s.LocalLucy = on);
         if (on) await local.StartAsync(); else await local.StopAsync();
         RefreshLocal();
     }
@@ -220,18 +518,27 @@ sealed class MainForm : LucyForm
     void RefreshLocal()
     {
         var on = AppSettings.Current.LocalLucy;
-        localToggle.Text = on ? "Desactivar" : "Activar";
-        localToggle.Size = localToggle.GetPreferredSize(Size.Empty);
-        (localStatus.Text, localStatus.ForeColor) = local.Current switch
+        foreach (var t in new[] { localToggle, localToggle2 })
+        {
+            t.Text = on ? "Desactivar" : "Activar";
+            t.Primary = !on;
+            t.Invalidate();
+        }
+        var (text, color) = local.Current switch
         {
             LocalLucy.State.Running => ("Lucy está escuchando en esta PC", Theme.Ok),
             LocalLucy.State.Downloading or LocalLucy.State.Starting => ("Preparando Lucy…", Theme.Text),
             LocalLucy.State.Failed => ("No se pudo abrir Lucy", Theme.Bad),
             _ => (on ? "Activada" : "Lucy en esta PC está apagada", on ? Theme.Text : Theme.Warn),
         };
-        localDetail.Text = local.Detail.Length > 0 && local.Current != LocalLucy.State.Off
+        var more = local.Detail.Length > 0 && local.Current != LocalLucy.State.Off
             ? local.Detail
-            : on ? "Decí «Lucy» cerca de la PC." : "Activala para usar a Lucy sin el teléfono: escucha «Lucy», habla, responde y hace todo lo de siempre en esta PC.";
+            : on ? "Decí «Lucy» cerca de la PC." : "Activala para usar a Lucy sin el teléfono: escucha «Lucy» y hace todo en esta PC.";
+        localStatus.Text = localStatus2.Text = text;
+        localStatus.ForeColor = localStatus2.ForeColor = color;
+        localDetail.Text = localDetail2.Text = more;
+        Flow.Relayout(localStatus);
+        Flow.Relayout(localStatus2);
     }
 
     async Task LoadMicrophonesAsync()
@@ -243,26 +550,41 @@ sealed class MainForm : LucyForm
         micBox.Items.Clear();
         micBox.Items.Add(DefaultMic);
         foreach (var m in mics) micBox.Items.Add(m);
-        var current = LocalLucy.CurrentMicrophone();
-        micBox.SelectedItem = current.Length > 0 && micBox.Items.Contains(current) ? current : DefaultMic;
+        var currentMic = LocalLucy.CurrentMicrophone();
+        micBox.SelectedItem = currentMic.Length > 0 && micBox.Items.Contains(currentMic) ? currentMic : DefaultMic;
     }
 
-    void OpenSettings()
+    // ------------------------------------------------------------------ Actualizaciones
+
+    async Task CheckNowAsync()
     {
-        using var dialog = new SettingsDialog(this, apps, store);
-        dialog.ShowDialog(this);
-        RefreshStatus();
+        updateStatus.Text = "Buscando…";
+        var latest = await Updater.LatestAsync();
+        if (IsDisposed) return;
+        if (latest == null) updateStatus.Text = "No pude buscar actualizaciones. Revisá la conexión a Internet.";
+        else if (latest.Version <= Updater.CurrentVersion) updateStatus.Text = $"Está al día (la última es la V{latest.Label}).";
+        else Offer(latest);
+        Flow.Relayout(updateStatus);
     }
 
     async Task CheckUpdatesAsync()
     {
         var release = await Updater.AvailableAsync();
         if (release == null || IsDisposed || pendingUpdate?.Version == release.Version) return;
+        Offer(release);
+        Notify("Lucy Remota", $"Hay una versión nueva (V{release.Label}). Abrí Lucy Remota y tocá «Actualizar».", 5000);
+    }
+
+    void Offer(Updater.Release release)
+    {
         pendingUpdate = release;
-        updateButton.Text = $"Actualizar a V{release.Label}";
-        updateButton.Size = updateButton.GetPreferredSize(Size.Empty);
-        updateButton.Visible = true;
-        tray.ShowBalloonTip(5000, "Lucy Remota", $"Hay una versión nueva (V{release.Label}). Abrí Lucy Remota y tocá «Actualizar».", ToolTipIcon.Info);
+        sideUpdate.Text = updateNow.Text = $"Actualizar a V{release.Label}";
+        sideUpdate.Visible = true;
+        Flow.SetShown(updateNow, true);
+        updateStatus.Text = $"Hay una versión nueva: V{release.Label}.";
+        if (updatesNav != null) { updatesNav.Badge = true; updatesNav.Invalidate(); }
+        sideUpdate.Invalidate();
+        Flow.Relayout(updateNow);
     }
 
     /// <summary>Baja la versión nueva, la abre y cierra ésta. false si no se pudo (avisa por qué).</summary>
@@ -273,9 +595,10 @@ sealed class MainForm : LucyForm
                 "Lucy Remota", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
         installing = true;
         ShowFromTray();
-        status.Text = "Bajando la actualización…";
+        void Say(string t) { status.Text = updateStatus.Text = t; Flow.Relayout(status); Flow.Relayout(updateStatus); }
         status.ForeColor = Theme.Text;
-        var progress = new Progress<int>(p => status.Text = $"Bajando la actualización… {p} %");
+        Say("Bajando la actualización…");
+        var progress = new Progress<int>(p => Say($"Bajando la actualización… {p} %"));
         var error = await Updater.InstallAsync(release, progress);
         installing = false;
         if (error == null)
@@ -284,35 +607,12 @@ sealed class MainForm : LucyForm
             return true;
         }
         RefreshStatus();
+        updateStatus.Text = error;
         MessageBox.Show(this, error, "Lucy Remota", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         return false;
     }
 
-    static Control Centered(Control c)
-    {
-        c.Anchor = AnchorStyles.None;
-        c.Margin = new Padding(0, 2, 0, 2);
-        c.MaximumSize = new Size(420, 0);
-        if (c is Label l) l.TextAlign = ContentAlignment.MiddleCenter;
-        return c;
-    }
-
-    ContextMenuStrip MoreMenu()
-    {
-        var m = Menus.Dark();
-        m.Items.Add("Buscar actualizaciones", null, async (_, _) =>
-        {
-            var latest = await Updater.LatestAsync();
-            if (latest == null) MessageBox.Show(this, "No pude buscar actualizaciones. Revisá la conexión a Internet.", "Lucy Remota");
-            else if (latest.Version <= Updater.CurrentVersion) MessageBox.Show(this, $"Lucy Remota está al día (V{Updater.CurrentName}).", "Lucy Remota");
-            else await InstallUpdateAsync(latest);
-        });
-        m.Items.Add("Ver registro", null, (_, _) => Modules.M.ShellOpen(Paths.File("registro.txt")));
-        m.Items.Add("Abrir la carpeta de datos", null, (_, _) => Modules.M.ShellOpen(Paths.Data));
-        m.Items.Add(new ToolStripSeparator());
-        m.Items.Add("Salir de Lucy Remota", null, (_, _) => ExitApp());
-        return m;
-    }
+    // ------------------------------------------------------------------ Ventana y bandeja
 
     void Ui(Action a)
     {
@@ -324,6 +624,29 @@ sealed class MainForm : LucyForm
     {
         if (startHidden && !IsHandleCreated) { CreateHandle(); value = false; }
         base.SetVisibleCore(value);
+    }
+
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(nint hWnd, int id, uint modifiers, uint vk);
+    [DllImport("user32.dll")] static extern bool UnregisterHotKey(nint hWnd, int id);
+    const int HotkeyId = 0x4C52;
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        // Ctrl+Alt+Shift+L: muestra Lucy Remota aunque esté oculta.
+        if (!RegisterHotKey(Handle, HotkeyId, 0x0001 | 0x0002 | 0x0004 | 0x4000, (uint)Keys.L)) Log.Write("No se pudo registrar Ctrl+Alt+Shift+L (otro programa lo usa)");
+    }
+
+    protected override void OnHandleDestroyed(EventArgs e)
+    {
+        UnregisterHotKey(Handle, HotkeyId);
+        base.OnHandleDestroyed(e);
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == 0x0312 && m.WParam == HotkeyId) { ShowFromTray(); return; }
+        base.WndProc(ref m);
     }
 
     public void ShowFromTray()
@@ -339,10 +662,10 @@ sealed class MainForm : LucyForm
         {
             e.Cancel = true;
             Hide();
-            if (!toldTray)
+            if (!toldTray && tray.Visible)
             {
                 toldTray = true;
-                tray.ShowBalloonTip(2500, "Lucy Remota sigue activa", "Recibe órdenes desde la bandeja. Para cerrarla: clic derecho › Salir.", ToolTipIcon.Info);
+                Notify("Lucy Remota sigue activa", "Recibe órdenes desde la bandeja. Para cerrarla: clic derecho › Salir.", 2500);
             }
             return;
         }
@@ -362,6 +685,7 @@ sealed class MainForm : LucyForm
     void OpenPairing()
     {
         if (pairDialog is { IsDisposed: false }) { pairDialog.Activate(); return; }
+        ShowFromTray();
         var window = link.StartPairing();
         pairDialog = new PairDialog(window, store);
         pairDialog.FormClosed += (_, _) => { if (link.Pairing == window) link.CancelPairing(); };
@@ -381,8 +705,7 @@ sealed class MainForm : LucyForm
         }
         else if (connected.Count > 0)
         {
-            var c = connected[0];
-            status.Text = "Conectada con " + string.Join(", ", connected.Select(x => x.ViaRelay ? x.Name + " (por Internet)" : x.Name));
+            status.Text = "● Conectada con " + string.Join(", ", connected.Select(x => x.ViaRelay ? x.Name + " (por Internet)" : x.Name));
             status.ForeColor = Theme.Ok;
             sphere.Energy = 0.65f;
         }
@@ -392,104 +715,28 @@ sealed class MainForm : LucyForm
             status.ForeColor = Theme.Text;
             sphere.Energy = 0.3f;
         }
-        var last = history.Items.LastOrDefault();
         detail.Text = devices.Count == 0
             ? "Tocá «Vincular teléfono» y escaneá el código con Lucy Remota en el teléfono."
-            : last == null
-                ? (connected.Count > 0 ? "Decile «Lucy» al teléfono para darle una orden." : "Abrí Lucy Remota en el teléfono, en la misma red Wi-Fi.")
-                : $"Última orden: {Friendly.GetValueOrDefault(last.Intent, last.Intent)} · {StatusText.GetValueOrDefault(last.Status, (text: last.Status, color: Theme.Muted)).text} · {Ago(last.At)}\n{last.Message}";
+            : connected.Count > 0 ? "Decile «Lucy» al teléfono para darle una orden." : "Abrí Lucy Remota en el teléfono (en la misma red Wi-Fi o por Internet).";
+        var last = history.Items.LastOrDefault();
+        if (last == null)
+        {
+            lastOrder.Text = "Todavía no llegó ninguna orden";
+            lastOrderDetail.Text = "Las órdenes del teléfono aparecen acá.";
+        }
+        else
+        {
+            lastOrder.Text = $"Última orden: {Friendly.GetValueOrDefault(last.Intent, last.Intent)} · {StatusText.GetValueOrDefault(last.Status, (text: last.Status, color: Theme.Muted)).text} · {Ago(last.At)}";
+            lastOrderDetail.Text = last.Message;
+        }
         tray.Text = connected.Count > 0 ? "Lucy Remota · conectada" : "Lucy Remota · esperando al teléfono";
+        Flow.Relayout(status);
+        Flow.Relayout(lastOrder);
     }
 
     internal static string Ago(DateTimeOffset at)
     {
         var s = DateTimeOffset.UtcNow - at;
         return s.TotalSeconds < 60 ? "recién" : s.TotalMinutes < 60 ? $"hace {(int)s.TotalMinutes} min" : at.ToLocalTime().ToString("dd/MM HH:mm");
-    }
-}
-
-/// <summary>Teléfonos vinculados: estado y desvincular.</summary>
-sealed class PhonesDialog : LucyForm
-{
-    public PhonesDialog(PcLink link, IPcStore store)
-    {
-        Text = "Teléfonos vinculados";
-        StartPosition = FormStartPosition.CenterParent;
-        Size = new Size(460, 420);
-        MinimizeBox = MaximizeBox = false;
-        var list = new DarkList();
-        void Load()
-        {
-            var connected = link.Connected.ToDictionary(c => c.Id);
-            list.Items.Clear();
-            foreach (var d in store.Devices.OrderBy(d => d.Name)) list.Items.Add(d);
-            list.Describe = o =>
-            {
-                var d = (PairedDevice)o;
-                var on = connected.TryGetValue(d.Id, out var c);
-                return (d.Name, on ? $"Conectado · {c!.Address}" + (c.LatencyMs > 0 ? $" · {c.LatencyMs} ms" : "") : $"Desconectado · visto {(d.LastSeen is { } s ? MainForm.Ago(s) : "nunca")}",
-                    on ? "● En línea" : "○", on ? Theme.Ok : Theme.Muted);
-            };
-            if (list.Items.Count == 0) list.Items.Add("Todavía no hay teléfonos vinculados.");
-        }
-        Load();
-        var card = new RoundPanel { Dock = DockStyle.Fill, Margin = new Padding(16) };
-        card.Controls.Add(list);
-        var unpair = new PillButton("Desvincular");
-        unpair.Click += async (_, _) =>
-        {
-            if (list.SelectedItem is not PairedDevice d) { MessageBox.Show(this, "Elegí un teléfono de la lista.", "Lucy Remota"); return; }
-            if (MessageBox.Show(this, $"¿Desvinculo {d.Name}? Para volver a usarlo vas a tener que vincularlo de nuevo.", "Lucy Remota", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-            await link.UnpairAsync(d.Id);
-            Load();
-        };
-        var close = new PillButton("Cerrar");
-        close.Click += (_, _) => Close();
-        Controls.Add(Wrap(card, Buttons(unpair, close)));
-    }
-
-    internal static Control Buttons(params PillButton[] buttons)
-    {
-        var row = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, BackColor = Color.Transparent, Padding = new Padding(10, 0, 10, 12) };
-        foreach (var b in Enumerable.Reverse(buttons)) { b.Size = b.GetPreferredSize(Size.Empty); row.Controls.Add(b); }
-        return row;
-    }
-
-    internal static Control Wrap(Control content, Control bottom)
-    {
-        var host = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent, Padding = new Padding(16, 16, 16, 8) };
-        host.Controls.Add(content);
-        var outer = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
-        outer.Controls.Add(host);
-        outer.Controls.Add(bottom);
-        return outer;
-    }
-}
-
-/// <summary>Órdenes recibidas.</summary>
-sealed class HistoryDialog : LucyForm
-{
-    public HistoryDialog(History history)
-    {
-        Text = "Órdenes recibidas";
-        StartPosition = FormStartPosition.CenterParent;
-        Size = new Size(560, 560);
-        MinimizeBox = MaximizeBox = false;
-        var list = new DarkList
-        {
-            Describe = o => o is CommandRecord r
-                ? ($"{MainForm.Friendly.GetValueOrDefault(r.Intent, r.Intent)}   {r.At.ToLocalTime():dd/MM HH:mm:ss}", r.Message,
-                    MainForm.StatusText.GetValueOrDefault(r.Status, (text: r.Status, color: Theme.Muted)).text, MainForm.StatusText.GetValueOrDefault(r.Status, (text: r.Status, color: Theme.Muted)).color)
-                : (o.ToString() ?? "", "", "", Theme.Muted),
-        };
-        foreach (var r in history.Items.Reverse().Take(300)) list.Items.Add(r);
-        if (list.Items.Count == 0) list.Items.Add("Todavía no llegó ninguna orden.");
-        var card = new RoundPanel { Dock = DockStyle.Fill };
-        card.Controls.Add(list);
-        var clear = new PillButton("Borrar historial");
-        clear.Click += (_, _) => { history.Clear(); list.Items.Clear(); list.Items.Add("Todavía no llegó ninguna orden."); };
-        var close = new PillButton("Cerrar");
-        close.Click += (_, _) => Close();
-        Controls.Add(PhonesDialog.Wrap(card, PhonesDialog.Buttons(clear, close)));
     }
 }

@@ -21,6 +21,25 @@ static class Theme
     public static readonly Color Warn = Color.FromArgb(255, 210, 120);
     public static readonly Color Bad = Color.FromArgb(255, 150, 150);
 
+    public static readonly Color ContentBack = Color.FromArgb(17, 13, 35);
+    public static readonly Color Card = Color.FromArgb(27, 21, 52);
+    public static readonly Color CardHover = Color.FromArgb(36, 28, 68);
+    public static readonly Color Stroke = Color.FromArgb(52, 42, 96);
+    public static readonly Color NavSelected = Color.FromArgb(44, 34, 86);
+    public static readonly Color NavHover = Color.FromArgb(28, 22, 54);
+    public static readonly Color IconColor = Color.FromArgb(200, 191, 255);
+
+    /// <summary>Tarjeta redondeada (fondo y borde).</summary>
+    public static void PaintCard(Graphics g, Rectangle bounds)
+    {
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using var path = Round(new RectangleF(0.5f, 0.5f, bounds.Width - 1.5f, bounds.Height - 1.5f), 10);
+        using var b = new SolidBrush(Card);
+        g.FillPath(b, path);
+        using var pen = new Pen(Stroke);
+        g.DrawPath(pen, path);
+    }
+
     public static Font Ui(float size, FontStyle style = FontStyle.Regular) => new("Segoe UI", size, style);
     public static readonly Font Base = Ui(10f);
     public static readonly Font Big = new("Consolas", 26f, FontStyle.Bold);
