@@ -247,3 +247,10 @@ Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compi
 - Si no: pantalla en vivo **dentro de Lucy** por el mismo enlace cifrado: cuadros JPEG (`SCREEN_FRAME`) y toques (`REMOTE_INPUT`: tocar = clic, dos toques = doble clic, mantener = clic derecho, arrastrar, dos dedos = rueda, ⌨ = escribir). La calidad baja sola si la red es lenta.
 - Los cuadros y toques no van al historial ni quedan guardados en memoria (intenciones «quietas»).
 - No probado: el uso real con el teléfono y la fluidez por el relé de Cloudflare.
+- **Buscador de programas** (pedido del usuario: cada PC tiene programas distintos):
+  - La PC arma un índice con el menú Inicio y la tienda, el registro (App Paths y programas instalados) y los portables (.exe en Escritorio, Descargas, Documentos, Archivos de programa y otros discos). Lo arma en segundo plano y lo guarda en disco (`programas.json`), así que al abrir Lucy ya está listo.
+  - Orden como el buscador de Windows/Google: igual > empieza con > una palabra empieza con > iniciales («vsc» → Visual Studio Code) > contiene > parecido (errores de dictado, «fotoshop») > letras en orden. Los del menú Inicio y los que más abrís suben.
+  - `SEARCH_APPLICATIONS` (quieta, sin historial). Lucy PC: cuadro «Buscar y abrir programas» en Inicio, filtra mientras escribís; Enter abre el primero.
+  - Celular: mientras dictás «abrí …» aparecen los que coinciden («En la PC: …») en la esfera y en la pantalla; en «Computadoras», buscador escrito que abre con un toque.
+  - Si no lo encuentra: «No encontré X. ¿Quisiste decir A, B o C?» y se contesta «el segundo», el nombre o «sí».
+  - Pruebas: `ProgramSearchTests` (orden letra por letra); en la máquina de pruebas «notep» → Notepad.

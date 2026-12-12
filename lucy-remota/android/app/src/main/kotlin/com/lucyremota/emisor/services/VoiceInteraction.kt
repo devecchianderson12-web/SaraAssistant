@@ -121,7 +121,10 @@ class SaraSession(context: Context) : VoiceInteractionSession(context) {
                     is AssistantState.Error -> state.error.message
                     else -> status.text
                 }
-                if (state is AssistantState.Listening && state.partialText.isNotBlank()) transcript.text = "«${state.partialText}»"
+                if (state is AssistantState.Listening && state.partialText.isNotBlank()) {
+                    val sug = c.programSuggestions.value
+                    transcript.text = "«${state.partialText}»" + if (sug.isEmpty()) "" else "\nEn la PC: " + sug.joinToString(" · ")
+                }
             }
         }
         sessionScope.launch {

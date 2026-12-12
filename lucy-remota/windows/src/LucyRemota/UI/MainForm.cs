@@ -49,6 +49,12 @@ sealed class MainForm : LucyForm, IMessageFilter
     readonly ComboBox micBox = Flow.Combo(280);
     bool micsLoaded;
 
+    // Buscador de programas (Inicio): filtra mientras se escribe, como el de Windows
+    readonly TextBox programQuery = Flow.Field(0);
+    readonly VBox programResults = new();
+    readonly System.Windows.Forms.Timer programTimer = new() { Interval = 120 };
+    List<Core.Commands.ProgramHit> programHits = [];
+
     // Teléfonos e historial (se arman al mostrarse)
     readonly VBox devicesBox = new();
     readonly Card historyCard = new() { Padding = new Padding(8, 6, 8, 6) };
@@ -211,6 +217,25 @@ sealed class MainForm : LucyForm, IMessageFilter
         lucy.Body.Add(new Columns(null, localText, new HBox(localToggle, talk)) { Padding = new Padding(44, 0, 0, 4) });
         page.Add(lucy);
 
+        page.Add(Flow.Subtitle("Buscar y abrir programas"));
+        var finder = new Card();
+        programQuery.PlaceholderText = "Escribí el nombre de un programa (instalado, de la tienda o portable)…";
+        programQuery.Font = Flow.Font(12f);
+        programQuery.Height = 30;
+        programQuery.Margin = new Padding(0, 0, 0, 8);
+        programQuery.TextChanged += (_, _) => { programTimer.Stop(); programTimer.Start(); };
+        programQuery.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode != Keys.Enter) return;
+            e.SuppressKeyPress = true;
+            programTimer.Stop();
+            await RefreshProgramsAsync();
+            if (programHits.Count > 0) await OpenProgramAsync(programHits[0]);
+        };
+        programTimer.Tick += async (_, _) => { programTimer.Stop(); await RefreshProgramsAsync(); };
+        finder.Add(programQuery, programResults);
+        page.Add(finder);
+
         page.Add(Flow.Subtitle("Actividad"));
         var seeHistory = new PillButton("Ver historial");
         seeHistory.Click += (_, _) => ShowPage(2);
@@ -221,6 +246,34 @@ sealed class MainForm : LucyForm, IMessageFilter
         hidden.CheckedChanged += (_, _) => Change(s => s.HiddenMusic = hidden.Checked);
         page.Add(Flow.Setting(Glyphs.Music, "Música a escondidas", "Cambia la canción de tu YouTube Music sin mostrar nada", hidden));
         return page;
+    }
+
+    async Task RefreshProgramsAsync()
+    {
+        var q = programQuery.Text.Trim();
+        var hits = q.Length == 0 ? new List<Core.Commands.ProgramHit>() : await apps.SearchAsync(q, 6);
+        if (programQuery.Text.Trim() != q) return; // ya escribió otra cosa
+        programHits = hits;
+        programResults.SuspendLayout();
+        foreach (Control c in programResults.Controls.Cast<Control>().ToList()) c.Dispose();
+        programResults.Controls.Clear();
+        foreach (var h in hits)
+        {
+            var open = new PillButton("Abrir") { Primary = h == hits[0] };
+            var hit = h;
+            open.Click += async (_, _) => await OpenProgramAsync(hit);
+            var where = h.Kind switch { "portable" => "Portable · " + h.Id, "registro" or "instalado" => "Instalado · " + h.Id, _ => "Menú Inicio" };
+            programResults.Controls.Add(Flow.Setting(Glyphs.Pc, h.Name, where, open, boxed: false));
+        }
+        if (q.Length > 0 && hits.Count == 0) programResults.Controls.Add(Flow.Caption($"No encontré nada con «{q}»."));
+        programResults.ResumeLayout();
+        Flow.Relayout(programResults);
+    }
+
+    async Task OpenProgramAsync(Core.Commands.ProgramHit hit)
+    {
+        try { if (await apps.OpenAsync(hit.Id)) { programQuery.Clear(); Log.Write($"Programas: abrí «{hit.Name}» desde el buscador"); } }
+        catch (Exception e) { MessageBox.Show(this, $"No pude abrir {hit.Name}: {e.Message}", "Lucy Remota"); }
     }
 
     Page BuildPhones()

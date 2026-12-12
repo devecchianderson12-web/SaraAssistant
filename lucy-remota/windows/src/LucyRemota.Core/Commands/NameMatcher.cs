@@ -12,7 +12,7 @@ public static class NameMatcher
     static readonly HashSet<string> Noise = ["app", "aplicacion", "la", "el", "de", "the", "programa"];
 
     /// <summary>Nombres en español de programas que en Windows suelen estar en inglés.</summary>
-    static readonly Dictionary<string, string[]> Synonyms = new()
+    internal static readonly Dictionary<string, string[]> Synonyms = new()
     {
         ["navegador"] = ["google chrome", "microsoft edge", "firefox", "opera", "brave"],
         ["internet"] = ["google chrome", "microsoft edge", "firefox"],

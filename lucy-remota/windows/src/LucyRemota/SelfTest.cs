@@ -82,6 +82,19 @@ static class SelfTest
         var count = list["result"]?["apps"]?.AsArray().Count ?? 0;
         if (count > 0) Ok("apps del menú Inicio", $"{count}: " + string.Join(", ", list["result"]!["apps"]!.AsArray().Take(8).Select(n => n!.GetValue<string>())));
         else Fail("apps del menú Inicio", "vacío");
+        // Buscador de programas: letra por letra, como el de Windows (menú Inicio + registro + portables).
+        await apps.Index.WaitFirstAsync(TimeSpan.FromSeconds(60));
+        Info("programas fuera del menú Inicio", $"{apps.Index.Entries.Count}: " + string.Join(", ", apps.Index.Entries.Take(12).Select(e => $"{e.Name} ({e.Kind})")));
+        foreach (var q in new[] { "n", "no", "not", "notep", "paint", "chr", "edg", "pwsh", "fotoshop" })
+        {
+            var sw = Stopwatch.StartNew();
+            var r = (await phone.CommandAsync("SEARCH_APPLICATIONS", new JsonObject { ["query"] = q, ["limit"] = 5 }))[^1];
+            var names = r["result"]?["apps"]?.AsArray().Select(a => a!["name"]!.GetValue<string>()).ToList() ?? [];
+            Info($"buscar «{q}»", $"{sw.ElapsedMilliseconds} ms → {string.Join(" | ", names)}");
+        }
+        var np = (await phone.CommandAsync("SEARCH_APPLICATIONS", new JsonObject { ["query"] = "notep" }))[^1]["result"]?["apps"]?.AsArray();
+        if (np?.FirstOrDefault()?["name"]?.GetValue<string>()?.Contains("Notepad", StringComparison.OrdinalIgnoreCase) == true) Ok("buscar programa letra por letra", "«notep» → Notepad primero");
+        else Fail("buscar programa letra por letra", "«notep» no dio Notepad primero");
         await Cmd("MEDIA_NOW_PLAYING");
         var shot = await Cmd("TAKE_SCREENSHOT");
         if (shot["result"]?["path"]?.GetValue<string>() is { } path && File.Exists(path)) Ok("captura guardada", path); else Fail("captura guardada", "no está el archivo");

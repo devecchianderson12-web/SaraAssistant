@@ -158,6 +158,24 @@ class RemoteExecutor(
         }
     }
 
+    /** «¿Quisiste decir Steam o Spotify?» → «el segundo», «Spotify», «sí» (si había uno solo). */
+    private suspend fun chooseProgram(answer: String, options: List<Pair<String, String>>, retry: Boolean): ExecutionResult {
+        val n = com.lucyremota.nucleo.interpreter.TextNormalizer.normalize(answer)
+        val yes = options.size == 1 && Regex("^(si|sí|dale|ese|eso|abrilo|abrila|ok|okey|exacto|correcto)\\b").containsMatchIn(n)
+        val index = if (yes) 0 else com.lucyremota.nucleo.skills.SongChoice.pick(answer, options.map { com.lucyremota.nucleo.skills.Song(it.first, "") })
+        return when {
+            index == com.lucyremota.nucleo.skills.SongChoice.CANCEL || Regex("^no\\b").containsMatchIn(n) -> ExecutionResult(true, "Listo, no abro nada.")
+            index != null -> {
+                val (name, id) = options[index]
+                send(Remote("OPEN_APPLICATION", JSONObject().put("name", name.take(80)).put("id", id.take(400))), confirmed = false)
+            }
+            retry -> ExecutionResult(true, "", followUp = com.lucyremota.nucleo.execution.FollowUp("No te entendí cuál. Decime el nombre o el número.") { again ->
+                chooseProgram(again, options, retry = false)
+            })
+            else -> ExecutionResult(false, "No te entendí cuál.", ErrorKind.RECOGNITION_FAILED)
+        }
+    }
+
     /**
      * Lo que no va a la PC. En el teléfono Lucy sólo informa (hora, clima, cuentas, preguntas, charla,
      * recuerdos): no hace acciones en el teléfono (ni música, ni apps, ni mensajes, ni alarmas).
@@ -309,13 +327,19 @@ class RemoteExecutor(
         // Las órdenes comunes contestan «Okey» apenas la PC la recibe (no se espera a que termine);
         // las que piden un dato o confirmación esperan la respuesta.
         val sensitive = link.catalog.value.firstOrNull { it.name == remote.intent }?.risk == "sensitive"
-        val instant = !confirmed && !sensitive && remote.intent !in INFO_INTENTS
+        // «Abrí …» espera la respuesta: si no lo encuentra, la PC sugiere parecidos y se pregunta cuál.
+        val instant = !confirmed && !sensitive && remote.intent !in INFO_INTENTS && remote.intent != "OPEN_APPLICATION"
         val final = link.send(remote.intent, remote.params, confirmed = confirmed, returnWhenReceived = instant) { st ->
             orderId = st.commandId
             orders.upsert(SentOrder(st.commandId, System.currentTimeMillis(), heard, remote.intent, st.status, st.message))
         }
         if (orderId.isEmpty() || orderId != final.commandId) {
             orders.upsert(SentOrder(final.commandId, System.currentTimeMillis(), heard, remote.intent, final.status, final.message))
+        }
+        val sug = final.result?.optJSONArray("suggestions")
+        if (final.status == CommandStatus.ERROR && remote.intent == "OPEN_APPLICATION" && sug != null && sug.length() > 0) {
+            val options = (0 until sug.length()).map { sug.getJSONObject(it).let { o -> o.optString("name") to o.optString("id") } }
+            return ExecutionResult(true, "", followUp = com.lucyremota.nucleo.execution.FollowUp(final.message) { answer -> chooseProgram(answer, options, retry = true) })
         }
         // Lo que pide información (qué suena, la hora de la PC…) se dice; lo demás, sólo «Okey».
         val asks = remote.intent in INFO_INTENTS

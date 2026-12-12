@@ -1,5 +1,8 @@
 package com.lucyremota.emisor.ui
 
+import com.lucyremota.emisor.container
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -58,6 +61,7 @@ fun HomeScreen(
     updateBanner: @Composable () -> Unit = {},
 ) {
     val permissions = system.permissions
+    val programs by androidx.compose.ui.platform.LocalContext.current.container.programSuggestions.collectAsState()
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -96,7 +100,8 @@ fun HomeScreen(
             when (state) {
                 AssistantState.Inactive -> if (settings.manualActivationEnabled) "Tocá el círculo para hablar" else "Activación manual desactivada"
                 AssistantState.WaitingForWakeWord -> if (settings.heySara) "Decí «Ey Lucy» cuando quieras" else "Decí «Lucy» cuando quieras"
-                is AssistantState.Listening -> state.partialText.ifBlank { "Decime qué necesitás" }
+                is AssistantState.Listening -> state.partialText.ifBlank { "Decime qué necesitás" } +
+                    programs.let { if (it.isEmpty()) "" else "\nEn la PC: " + it.joinToString(" · ") }
                 is AssistantState.Processing -> "«${state.text}»"
                 is AssistantState.Executing -> "En eso…"
                 is AssistantState.Speaking -> state.text

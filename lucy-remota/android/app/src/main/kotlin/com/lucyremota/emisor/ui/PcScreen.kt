@@ -130,6 +130,7 @@ fun PcScreen() {
                 onForget = { id -> if (id == activePc) scope.launch { c.link.unpair() } else c.link.forget(id) },
             )
         }
+        if (link is com.lucyremota.protocolo.LinkState.Connected) item { ProgramFinder { msg -> answer = msg } }
         if (typingCode) item { CodePanel(onDone = { code -> typingCode = false; c.link.pairWithCode(code); answer = "Conectando…" }, onCancel = { typingCode = false }) }
         if (orders.isNotEmpty()) {
             item { Text("Órdenes a la computadora", color = Muted, fontWeight = FontWeight.SemiBold) }
@@ -289,5 +290,45 @@ private fun OrderRow(o: SentOrder) {
             Text(label, color = color, fontWeight = FontWeight.SemiBold)
             Text(SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date(o.at)), color = Muted, fontSize = 12.sp)
         }
+    }
+}
+
+
+/** «Programas de la PC»: filtra mientras escribís (como el buscador de Windows) y abre con un toque. */
+@Composable
+private fun ProgramFinder(onResult: (String) -> Unit) {
+    val c = LocalContext.current.container
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf(emptyList<Triple<String, String, String>>()) }
+    androidx.compose.runtime.LaunchedEffect(query) {
+        if (query.isBlank()) { results = emptyList(); return@LaunchedEffect }
+        kotlinx.coroutines.delay(120)
+        results = c.searchPrograms(query.trim(), 8)
+    }
+    Column(Modifier.fillMaxWidth().background(Card, RoundedCornerShape(18.dp)).padding(16.dp)) {
+        Text("Programas de la PC", color = TextMain, fontWeight = FontWeight.SemiBold)
+        Text("Escribí y se va filtrando. También podés decir «Lucy, abrí …».", color = Muted, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = query, onValueChange = { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Nombre del programa", color = Muted) },
+            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = TextMain, unfocusedTextColor = TextMain),
+        )
+        results.forEach { (name, id, kind) ->
+            Row(
+                Modifier.fillMaxWidth().clickable {
+                    scope.launch { onResult(c.openProgram(name, id)); query = "" }
+                }.padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(name, color = TextMain)
+                    Text(when (kind) { "portable" -> "Portable"; "inicio" -> "Menú Inicio"; else -> "Instalado" }, color = Muted, fontSize = 12.sp)
+                }
+                Text("Abrir", color = Sky, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        if (query.isNotBlank() && results.isEmpty()) Text("Nada todavía con «$query».", color = Muted, fontSize = 13.sp)
     }
 }

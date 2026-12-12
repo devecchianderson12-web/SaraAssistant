@@ -10,7 +10,7 @@ namespace LucyRemota.Modules;
 /// [Shortcut]: su acceso directo. [WebId]: si es una app web instalada desde Chrome/Edge (como
 /// YouTube Music), su id de Chrome (32 letras) o «app:» + la dirección.
 /// </summary>
-sealed record InstalledApp(string Name, string AppId, string? Shortcut = null, string? WebId = null)
+sealed record InstalledApp(string Name, string AppId, string? Shortcut = null, string? WebId = null, string Kind = "inicio")
 {
     public bool IsWebApp => WebId != null;
 }
@@ -27,16 +27,24 @@ sealed class AppsModule : ISkillModule
 
     public string Name => "apps";
 
+    /// <summary>Programas fuera del menú Inicio (registro, portables).</summary>
+    public ProgramIndex Index { get; } = new();
+    static readonly string UsageFile = Paths.File("programas-uso.json");
+    readonly Dictionary<string, int> usage = LoadUsage();
+
     public IReadOnlyList<IntentSpec> Intents { get; } =
     [
-        new("OPEN_APPLICATION", "apps", "Abre un programa instalado.", Risk.Change, M.P(("name", new(ParamType.String, Required: true, MaxLength: 80)))),
+        new("OPEN_APPLICATION", "apps", "Abre un programa (instalado, de la tienda o portable).", Risk.Change,
+            M.P(("name", new(ParamType.String, Required: true, MaxLength: 80)), ("id", new(ParamType.String, MaxLength: 400)))),
+        new("SEARCH_APPLICATIONS", "apps", "Busca programas mientras se escribe o se dicta (como el buscador de Windows).", Risk.Info,
+            M.P(("query", new(ParamType.String, Required: true, MaxLength: 80)), ("limit", new(ParamType.Int, Min: 1, Max: 20))), Quiet: true),
         new("CLOSE_APPLICATION", "apps", "Cierra un programa abierto (como si tocaras la X).", Risk.Change, M.P(("name", new(ParamType.String, Required: true, MaxLength: 80)))),
         new("FOCUS_APPLICATION", "apps", "Trae al frente un programa abierto.", Risk.Change, M.P(("name", new(ParamType.String, Required: true, MaxLength: 80)))),
         new("LIST_APPLICATIONS", "apps", "Lista los programas instalados.", Risk.Info),
     ];
 
     /// <summary>Lee la lista de apps en segundo plano al arrancar (así la primera orden es rápida).</summary>
-    public void Preload() => _ = Apps();
+    public void Preload() { _ = Apps(); Index.Refresh(); }
 
     public async Task<Outcome> ExecuteAsync(string intent, Params p, CancellationToken ct)
     {
@@ -45,13 +53,31 @@ sealed class AppsModule : ISkillModule
             var list = await Apps();
             return Outcome.Ok($"Hay {list.Count} programas.", new JsonObject { ["apps"] = new JsonArray(list.Select(a => (JsonNode)a.Name).ToArray()) });
         }
+        if (intent == "SEARCH_APPLICATIONS")
+        {
+            var hits = await SearchAsync(p.Str("query")!, p.Int("limit") ?? 8);
+            return Outcome.Ok("", new JsonObject { ["apps"] = Json(hits) });
+        }
         var name = p.Str("name")!;
         switch (intent)
         {
             case "OPEN_APPLICATION":
             {
-                var app = NameMatcher.Best(name, await Apps(), a => a.Name);
-                if (app == null) return new Outcome(Status.Error, $"No encontré {name} instalado en la computadora.", null, "not_installed");
+                var all = await AllAsync();
+                InstalledApp? app = null;
+                if (p.Str("id") is { Length: > 0 } wanted) app = all.FirstOrDefault(a => a.AppId.Equals(wanted, StringComparison.OrdinalIgnoreCase));
+                if (app == null)
+                {
+                    var hits = Rank(name, all, 5);
+                    if (hits.Count == 0 || hits[0].Score < ProgramSearch.OpenThreshold)
+                    {
+                        var maybe = hits.Where(h => h.Score >= 250).Take(3).ToList();
+                        var msg = maybe.Count == 0 ? $"No encontré {name} en la computadora."
+                            : $"No encontré {name}. ¿Quisiste decir {string.Join(", ", maybe.Take(maybe.Count - 1).Select(h => h.Name))}{(maybe.Count > 1 ? " o " : "")}{maybe[^1].Name}?";
+                        return new Outcome(Status.Error, msg, new JsonObject { ["suggestions"] = Json(maybe) }, "not_installed");
+                    }
+                    app = all.First(a => a.AppId == hits[0].Id);
+                }
                 // Una app web (YouTube Music de Chrome, por ejemplo) ya abierta: se trae su ventana en lugar de abrir otra.
                 if (app.IsWebApp && WebMusic.FindWindow(app) is var open and not 0)
                 {
@@ -59,7 +85,8 @@ sealed class AppsModule : ISkillModule
                     return Outcome.Ok($"{app.Name} ya estaba abierto: te lo muestro.", new JsonObject { ["app"] = app.Name });
                 }
                 Launch(app);
-                return Outcome.Ok($"Abriendo {app.Name} en tu computadora.", new JsonObject { ["app"] = app.Name });
+                Used(app);
+                return Outcome.Ok($"Abriendo {app.Name} en tu computadora.", new JsonObject { ["app"] = app.Name, ["kind"] = app.Kind });
             }
             case "CLOSE_APPLICATION":
             {
@@ -195,8 +222,68 @@ sealed class AppsModule : ISkillModule
         catch (Exception) { return false; }
     }
 
+    // ------------------------------------------------------------------ buscador
+
+    /// <summary>Todo lo que se puede abrir: menú Inicio y tienda, más registro y portables (sin repetir).</summary>
+    public async Task<List<InstalledApp>> AllAsync()
+    {
+        var start = await Apps();
+        await Index.WaitFirstAsync(TimeSpan.FromSeconds(3));
+        var known = new HashSet<string>(start.Select(a => NameMatcher.Normalize(a.Name)));
+        var paths = new HashSet<string>(start.Select(a => ResolveKnownFolder(a.AppId) ?? a.AppId), StringComparer.OrdinalIgnoreCase);
+        var list = new List<InstalledApp>(start);
+        foreach (var e in Index.Entries)
+        {
+            if (paths.Contains(e.Path) || !known.Add(NameMatcher.Normalize(e.Name))) continue;
+            list.Add(new InstalledApp(e.Name, e.Path, Kind: e.Kind));
+        }
+        return list;
+    }
+
+    public async Task<List<ProgramHit>> SearchAsync(string query, int limit = 8) => Rank(query, await AllAsync(), limit);
+
+    List<ProgramHit> Rank(string query, List<InstalledApp> all, int limit)
+    {
+        lock (usage)
+            return ProgramSearch.Search(query, all, a => a.Name, a => a.AppId, a => a.Kind,
+                file: a => a.AppId.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? a.AppId : null,
+                boost: a => (a.Kind == "inicio" ? 40 : 0) + Math.Min(120, 15 * usage.GetValueOrDefault(a.AppId)),
+                limit: limit);
+    }
+
+    static JsonArray Json(IEnumerable<ProgramHit> hits) =>
+        new(hits.Select(h => (JsonNode)new JsonObject { ["name"] = h.Name, ["id"] = h.Id, ["kind"] = h.Kind }).ToArray());
+
+    /// <summary>Los que más se abren aparecen primero (como en el buscador de Windows).</summary>
+    void Used(InstalledApp app)
+    {
+        lock (usage)
+        {
+            usage[app.AppId] = usage.GetValueOrDefault(app.AppId) + 1;
+            try { File.WriteAllText(UsageFile, System.Text.Json.JsonSerializer.Serialize(usage)); } catch (Exception) { }
+        }
+    }
+
+    static Dictionary<string, int> LoadUsage()
+    {
+        try { if (File.Exists(UsageFile)) return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, int>>(File.ReadAllText(UsageFile)) ?? new(); }
+        catch (Exception) { }
+        return new();
+    }
+
+    /// <summary>Abre lo elegido en el buscador (y lo cuenta como usado).</summary>
+    public async Task<bool> OpenAsync(string id)
+    {
+        var app = (await AllAsync()).FirstOrDefault(a => a.AppId == id);
+        if (app == null) return false;
+        if (app.IsWebApp && WebMusic.FindWindow(app) is var open and not 0) Win32.BringToFront(open);
+        else Launch(app);
+        Used(app);
+        return true;
+    }
+
     /// <summary>Vuelve a leer la lista de programas (por ejemplo, después de instalar uno).</summary>
-    public void Refresh() { cache = null; }
+    public void Refresh() { cache = null; Index.Refresh(force: true); }
 
     static readonly string[] Browsers = ["chrome.exe", "chrome_proxy.exe", "msedge.exe", "msedge_proxy.exe", "brave.exe", "brave_proxy.exe"];
 

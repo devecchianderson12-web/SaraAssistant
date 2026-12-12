@@ -52,6 +52,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
 
 /**
  * Inyección de dependencias manual: un único grafo de objetos por proceso. Se eligió en lugar de
@@ -175,6 +178,48 @@ class AppContainer(private val app: Application) {
             phoneNowPlaying = { mediaControl.nowPlaying() },
             viewer = com.lucyremota.emisor.pc.PcScreenViewer(app, activityStarter),
         )
+    }
+
+    /** Mientras dictás «abrí …»: los programas de la PC que coinciden, como el buscador de Windows. */
+    val programSuggestions = kotlinx.coroutines.flow.MutableStateFlow<List<String>>(emptyList())
+
+    /** Programas de la PC para lo escrito o dictado hasta ahora: (nombre, id, tipo). */
+    suspend fun searchPrograms(query: String, limit: Int = 8): List<Triple<String, String, String>> {
+        if (query.isBlank() || link.state.value !is com.lucyremota.protocolo.LinkState.Connected) return emptyList()
+        if (link.catalog.value.none { it.name == "SEARCH_APPLICATIONS" }) return emptyList()
+        val st = runCatching {
+            link.send("SEARCH_APPLICATIONS", org.json.JSONObject().put("query", query.take(80)).put("limit", limit), expiresMs = 5_000)
+        }.getOrNull() ?: return emptyList()
+        val arr = st.result?.optJSONArray("apps") ?: return emptyList()
+        return (0 until arr.length()).map { arr.getJSONObject(it).let { o -> Triple(o.optString("name"), o.optString("id"), o.optString("kind")) } }
+    }
+
+    /** Abre en la PC lo elegido en el buscador. */
+    suspend fun openProgram(name: String, id: String): String {
+        val st = runCatching {
+            link.send("OPEN_APPLICATION", org.json.JSONObject().put("name", name.take(80)).put("id", id.take(400)), expiresMs = 10_000)
+        }.getOrNull()
+        return st?.message?.ifBlank { null } ?: "No pude abrirlo."
+    }
+
+    private val openPhrase = Regex(
+        "^(?:(?:ey |hey )?lucy )?(?:abri|abrime|abrir|abre|ejecuta|ejecutame|ejecutar|inicia|iniciame|iniciar|arranca|arrancame|lanza|corre|correme)" +
+            "(?: me)? (?:(?:el|la|los|las|un|una|mi) )?(?:(?:programa|aplicacion|app|juego) )?(?:de )?(.+?)(?: (?:en|de) (?:la |el |mi )?(?:compu|computadora|pc|notebook))?$",
+    )
+
+    private fun watchProgramDictation() {
+        scope.launch {
+            orchestrator.state
+                .map { (it as? com.lucyremota.nucleo.model.AssistantState.Listening)?.partialText.orEmpty() }
+                .distinctUntilChanged()
+                .collectLatest { partial ->
+                    val n = com.lucyremota.nucleo.interpreter.TextNormalizer.normalize(partial)
+                    val q = openPhrase.find(n)?.groupValues?.get(1)?.trim().orEmpty()
+                    if (q.isEmpty()) { programSuggestions.value = emptyList(); return@collectLatest }
+                    kotlinx.coroutines.delay(120)
+                    programSuggestions.value = searchPrograms(q, 4).map { it.first }
+                }
+        }
     }
 
     /** Te llaman al teléfono: aviso en la computadora conectada (y pausa lo que suene ahí). */
@@ -317,6 +362,7 @@ class AppContainer(private val app: Application) {
 
     init {
         startLink()
+        watchProgramDictation()
         scope.launch {
             orchestrator.events.collect {
                 if (it is com.lucyremota.nucleo.model.AssistantEvent.Heard) lastHeard = it.text

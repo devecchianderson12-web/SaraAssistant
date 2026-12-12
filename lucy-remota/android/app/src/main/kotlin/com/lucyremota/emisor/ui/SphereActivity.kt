@@ -39,10 +39,15 @@ class SphereActivity : ComponentActivity() {
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         sphere = SphereView(this)
+        val suggestions = android.widget.TextView(this).apply {
+            setTextColor(Color.WHITE); textSize = 17f; gravity = android.view.Gravity.CENTER
+            setPadding(48, 0, 48, (resources.displayMetrics.density * 72).toInt())
+        }
         root = FrameLayout(this).apply {
             setBackgroundColor(Color.argb((255 * 0.7f).toInt(), 0, 0, 0))
             alpha = 0f
             addView(sphere, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(suggestions, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.BOTTOM))
             setOnClickListener {
                 container.orchestrator.cancelInteraction()
                 close()
@@ -61,6 +66,8 @@ class SphereActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { c.levels.level.collect { sphere.level = it } }
+                // «Abrí …»: lo que coincide en la PC mientras lo decís (como el buscador de Windows).
+                launch { c.programSuggestions.collect { suggestions.text = if (it.isEmpty()) "" else "En la PC:\n" + it.joinToString("\n") } }
                 launch {
                     c.orchestrator.state.collect { state ->
                         sphere.energy = when (state) {
