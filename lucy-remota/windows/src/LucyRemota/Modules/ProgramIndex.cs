@@ -72,7 +72,7 @@ sealed class ProgramIndex
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>Herramientas de consola que traen Git, MSYS, Anaconda… (printf, chroot): no son programas para abrir.</summary>
-    static readonly Regex UnixTools = new(@"\\(usr|mingw\d*|msys\d*|cygwin\d*|clang\d*|ucrt64|Library\\bin|Scripts|share|libexec|sbin|tools?)\\", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    static readonly Regex UnixTools = new(@"\\(usr|mingw\d*|msys\d*|cygwin\d*|clang\d*|ucrt64|Library\\bin|Scripts|share|libexec|sbin|tools?|tests?|examples?|samples?|demos?|benchmarks?)\\", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     static readonly HashSet<string> SkipDirs = new(StringComparer.OrdinalIgnoreCase)
     {
