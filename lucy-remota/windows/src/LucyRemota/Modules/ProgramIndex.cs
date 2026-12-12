@@ -71,6 +71,9 @@ sealed class ProgramIndex
         @"^(unins\d*|uninst.*|uninstall.*|setup.*|install.*|.*installer.*|update.*|.*updater.*|.*crash.*|.*helper.*|.*report.*|vc_?redist.*|dxsetup|elevat.*|.*service.*|.*_proxy|squirrel|createdump|.*host|.*daemon.*|.*launcherhelper.*|.*broker.*|.*agent.*|.*watchdog.*|.*diag.*|.*debug.*|.*dump.*|.*sandbox.*|.*migrat.*|.*register.*|.*repair.*|.*cleanup.*|.*notification.*|.*elevation.*|.*worker.*|.*plugin.*|.*server.*|.*cli|.*console.*|7za|7zg|crashpad.*|.*tool.*|cmd.*|w9xpopen|python.*w?|pythonw|node|java.*|javaw|.*dotnet.*|pwsh|powershell.*|git|bash|sh|.*sample.*|.*example.*|.*config.*|.*setting.*)$",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    /// <summary>Herramientas de consola que traen Git, MSYS, Anaconda… (printf, chroot): no son programas para abrir.</summary>
+    static readonly Regex UnixTools = new(@"\\(usr|mingw\d*|msys\d*|cygwin\d*|clang\d*|ucrt64|Library\\bin|Scripts|share|libexec|sbin|tools?)\\", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     static readonly HashSet<string> SkipDirs = new(StringComparer.OrdinalIgnoreCase)
     {
         "Windows", "$Recycle.Bin", "System Volume Information", "Recovery", "PerfLogs", "ProgramData", "WindowsApps", "WinSxS",
@@ -91,7 +94,7 @@ sealed class ProgramIndex
             {
                 if (found.ContainsKey(path) || !File.Exists(path)) return;
                 var file = System.IO.Path.GetFileNameWithoutExtension(path);
-                if (Junk.IsMatch(file)) return;
+                if (Junk.IsMatch(file) || UnixTools.IsMatch(path)) return;
                 found[path] = new Entry(name ?? FriendlyName(path), path, kind);
             }
             catch (Exception) { }

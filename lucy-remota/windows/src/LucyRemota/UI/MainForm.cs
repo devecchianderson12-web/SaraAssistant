@@ -270,6 +270,14 @@ sealed class MainForm : LucyForm, IMessageFilter
         Flow.Relayout(programResults);
     }
 
+    /// <summary>Para la autoprueba: escribe en el buscador y espera los resultados.</summary>
+    internal async Task SearchProgramsForTestAsync(string text)
+    {
+        programQuery.Text = text;
+        programTimer.Stop();
+        await RefreshProgramsAsync();
+    }
+
     async Task OpenProgramAsync(Core.Commands.ProgramHit hit)
     {
         try { if (await apps.OpenAsync(hit.Id)) { programQuery.Clear(); Log.Write($"Programas: abrí «{hit.Name}» desde el buscador"); } }

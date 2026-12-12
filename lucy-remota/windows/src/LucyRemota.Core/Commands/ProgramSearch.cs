@@ -45,7 +45,9 @@ public static class ProgramSearch
         var prefixFuzzy = qc.Length >= 4 ? Similarity(qc, nc[..Math.Min(nc.Length, qc.Length)]) : 0;
         var f = Math.Max(fuzzy, prefixFuzzy * 0.9);
         if (f >= 0.72) return (int)(f * 600);
-        if (qc.Length >= 3 && Subsequence(qc, nc)) return 380 - Math.Min(100, nc.Length - qc.Length);
+        // Letras en orden, empezando por el comienzo de una palabra («ptshp» → Photoshop).
+        if (qc.Length >= 3 && words.Any(w => w.Length > 0 && w[0] == qc[0] && Subsequence(qc, string.Concat(words.SkipWhile(x => x != w)))))
+            return 380 - Math.Min(100, nc.Length - qc.Length);
         return f >= 0.6 ? (int)(f * 500) : 0;
     }
 
@@ -91,7 +93,7 @@ public static class ProgramSearch
     {
         var variants = new List<string> { query };
         if (NameMatcher.Synonyms.TryGetValue(NameMatcher.Normalize(query), out var syn)) variants.AddRange(syn);
-        return items
+        var ranked = items
             .Select(i =>
             {
                 var s = variants.Max(v => Score(v, name(i), file?.Invoke(i)));
@@ -99,6 +101,12 @@ public static class ProgramSearch
             })
             .Where(x => x.score > 0)
             .OrderByDescending(x => x.score).ThenBy(x => name(x.item).Length)
+            .ToList();
+        if (ranked.Count == 0) return [];
+        // Lo que queda muy por debajo del mejor es ruido (como hace el buscador de Windows).
+        var floor = ranked[0].score / 2;
+        return ranked
+            .Where(x => x.score >= floor)
             .DistinctBy(x => NameMatcher.Normalize(name(x.item)))
             .Take(limit)
             .Select(x => new ProgramHit(name(x.item), id(x.item), kind(x.item), x.score))

@@ -180,6 +180,12 @@ static class SelfTest
         else Fail("scroll de la página", $"barra: {cfg.VerticalScroll.Visible}, bajó {scrolled} px (alto {cfg.AutoScrollMinSize.Height}, ventana {cfg.ClientSize.Height})");
         Shot("pagina-configuracion-abajo.png");
         form.ShowPage(0);
+        // Buscador de programas de la ventana: escribe «no» y muestra lo que encuentra.
+        await form.SearchProgramsForTestAsync("no");
+        form.CurrentPage!.ScrollBy(380);
+        for (var i = 0; i < 10; i++) { Application.DoEvents(); Thread.Sleep(30); }
+        Shot("buscador-programas.png");
+        form.CurrentPage!.ScrollBy(-2000);
         Ok("ventanas", "capturas: receptor, vincular y cada página");
         form.Hide();
 

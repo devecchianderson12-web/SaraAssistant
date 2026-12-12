@@ -247,7 +247,7 @@ sealed class AppsModule : ISkillModule
         lock (usage)
             return ProgramSearch.Search(query, all, a => a.Name, a => a.AppId, a => a.Kind,
                 file: a => a.AppId.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? a.AppId : null,
-                boost: a => (a.Kind == "inicio" ? 40 : 0) + Math.Min(120, 15 * usage.GetValueOrDefault(a.AppId)),
+                boost: a => (a.Kind == "inicio" ? 100 : a.Kind == "portable" ? 0 : 40) + Math.Min(120, 15 * usage.GetValueOrDefault(a.AppId)),
                 limit: limit);
     }
 
@@ -344,7 +344,9 @@ sealed class AppsModule : ISkillModule
                     if (string.IsNullOrWhiteSpace(n) || string.IsNullOrWhiteSpace(id)) continue;
                     // Desinstaladores, ayudas y documentación no son «programas» que alguien pida abrir.
                     var low = n.ToLowerInvariant();
-                    if (low.Contains("uninstall") || low.Contains("desinstalar") || low.EndsWith(" help") || low.Contains("readme")) continue;
+                    if (low.Contains("uninstall") || low.Contains("desinstalar") || low.EndsWith(" help") || low.Contains("readme")
+                        || low.Contains("website") || low.Contains("documentation") || low.Contains("release notes") || low.Contains("installation notes")
+                        || low.EndsWith(" manual") || low.EndsWith(" manuals") || low.Contains("manuals (") || low.Contains("sitio web")) continue;
                     list.Add(new InstalledApp(n, id, WebId: WebMusic.WebAppId(id)));
                 }
                 // Apps web (YouTube Music de Chrome…): se completan con su acceso directo, y se suman las
