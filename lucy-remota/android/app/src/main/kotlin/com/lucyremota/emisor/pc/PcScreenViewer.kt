@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.lucyremota.emisor.apps.ActivityStarter
-import com.lucyremota.emisor.apps.StartOutcome
 import com.lucyremota.emisor.container
 import com.lucyremota.remoto.RemoteExecutor
 import com.lucyremota.remoto.RemoteExecutor.ScreenViewer.Opened
@@ -42,18 +41,22 @@ class PcScreenViewer(private val context: Context, private val starter: Activity
         return open(RemoteScreenActivity.intent(context), "la pantalla de la compu")
     }
 
+    /**
+     * Siempre se intenta abrir (antes se salteaba si Lucy «no parecía» estar en primer plano, y con la
+     * esfera de voz arriba eso fallaba). Después se comprueba que de verdad apareció; si no, aviso para tocar.
+     */
     private suspend fun open(intent: Intent, label: String): Opened {
         val before = System.currentTimeMillis()
-        when (val r = starter.start(intent, label)) {
-            is StartOutcome.Failed -> { log("No se pudo abrir: ${r.message}"); starter.postTapToOpen(intent, label); return Opened.NEEDS_TAP }
-            StartOutcome.NeedsTap -> { log("Android no deja abrirla desde segundo plano: dejé un aviso para tocar"); return Opened.NEEDS_TAP }
-            is StartOutcome.Started -> Unit
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val tried = runCatching { context.startActivity(intent) }
+        tried.exceptionOrNull()?.let { log("No se pudo abrir: ${it.message}") }
+        if (tried.isSuccess) {
+            repeat(30) {
+                if (RemoteScreenActivity.shownAt >= before) { log("Se abrió en ${System.currentTimeMillis() - before} ms"); return Opened.OPENED }
+                delay(100)
+            }
+            log("El teléfono no dejó abrirla en 3 s (Xiaomi: falta «Mostrar ventanas emergentes en segundo plano»): dejé un aviso para tocar")
         }
-        repeat(25) {
-            if (RemoteScreenActivity.shownAt >= before) { log("Se abrió"); return Opened.OPENED }
-            delay(100)
-        }
-        log("El teléfono bloqueó abrir la pantalla en segundo plano: dejé un aviso para tocar")
         starter.postTapToOpen(intent, label)
         return Opened.NEEDS_TAP
     }

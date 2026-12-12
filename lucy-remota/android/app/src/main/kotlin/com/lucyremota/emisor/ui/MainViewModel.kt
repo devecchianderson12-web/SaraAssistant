@@ -244,7 +244,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** El registro completo, para mandarlo (WhatsApp, mail, Claude…). */
     fun diagnosticsText(): String = buildString {
         appendLine("Registro de ${com.lucyremota.nucleo.model.AssistantIdentity.name} v${com.lucyremota.emisor.BuildConfig.VERSION_NAME} · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
-        append(c.logger.fullText())
+        // Sólo lo último: al pegarlo en un chat, los textos largos se cortan y se perdía justo lo nuevo.
+        val lines = c.logger.fullText().lines().filter { it.isNotBlank() }
+        if (lines.size > 300) appendLine("(últimas 300 de ${lines.size} líneas)")
+        append(lines.takeLast(300).joinToString("\n"))
     }
 
     fun testVoice() = viewModelScope.launch {

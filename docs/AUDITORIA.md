@@ -267,3 +267,8 @@ Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compi
 - Más frases: «¿podés mostrarme la pantalla?», «me podés mostrar la pantalla de la compu».
 - Fluidez: 3 pedidos de cuadros a la vez (la demora del relé no frena la imagen), siempre se muestra el más nuevo; si la pantalla no cambió, la PC contesta «igual» sin imagen. Calidad más alta (55–70).
 - Sólo ver de fábrica (tocar no hace clic); botón 🖱 para manejar la PC. Horizontal y pantalla completa.
+
+### Lucy Android 1.7.9 / Sara 1.7.1 (12/12)
+
+- «Mostrame la pantalla» decía «no me deja abrirla sola» con Lucy abierta: se salteaba el intento si Lucy «no parecía» estar en primer plano (con la esfera de voz arriba fallaba esa cuenta). Ahora siempre lo intenta, comprueba en 3 s que apareció y sólo si no, deja el aviso (y lo anota en el registro).
+- Compartir registro (Sara y Lucy): sólo las últimas 300 líneas. Al pegarlo en un chat se cortaba el final y se perdía justo lo nuevo.
