@@ -61,6 +61,8 @@ static partial class Updater
                 if (r?["draft"]?.GetValue<bool>() == true) continue;
                 foreach (var a in r?["assets"]?.AsArray() ?? [])
                 {
+                    // Recién publicada puede estar subiéndose todavía (bajarla da 404): se espera a la próxima búsqueda.
+                    if (a?["state"]?.GetValue<string>() is { } state && state != "uploaded") continue;
                     var name = a?["name"]?.GetValue<string>() ?? "";
                     var m = ExeName().Match(name);
                     if (!m.Success) continue;
@@ -104,12 +106,14 @@ static partial class Updater
                 await using var output = File.Create(tmp);
                 var buf = new byte[1 << 16];
                 long done = 0;
+                var lastPercent = -1;
                 int n;
                 while ((n = await input.ReadAsync(buf, ct)) > 0)
                 {
                     await output.WriteAsync(buf.AsMemory(0, n), ct);
                     done += n;
-                    if (total > 0) progress.Report((int)(done * 100 / total));
+                    var percent = total > 0 ? (int)(done * 100 / total) : -1;
+                    if (percent >= 0 && percent != lastPercent) progress.Report(lastPercent = percent);
                 }
                 if (total > 0 && done != total) throw new IOException("la descarga quedó incompleta");
             }

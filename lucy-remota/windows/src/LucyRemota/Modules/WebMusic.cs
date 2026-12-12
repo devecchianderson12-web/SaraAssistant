@@ -15,6 +15,9 @@ static partial class WebMusic
     [GeneratedRegex("_crx_([a-p]{32})", RegexOptions.IgnoreCase)]
     private static partial Regex Crx();
 
+    [GeneratedRegex(@"\s*\(\d+\)\s*$")]
+    private static partial Regex InstallCopy();
+
     [GeneratedRegex(@"^(reproducir|play)\b", RegexOptions.IgnoreCase)]
     private static partial Regex PlayButton();
 
@@ -28,7 +31,8 @@ static partial class WebMusic
     public static nint FindWindow(Modules.InstalledApp app)
     {
         var crx = app.WebId is { Length: 32 } id ? id : null;
-        var name = Core.Commands.NameMatcher.Normalize(app.Name);
+        // «YouTube Music (1)»: Chrome le agrega un número si se instaló dos veces; la ventana se llama «YouTube Music».
+        var name = Core.Commands.NameMatcher.Normalize(InstallCopy().Replace(app.Name, ""));
         nint byTitle = 0, byProcess = 0;
         foreach (var h in WinUi.TopLevel())
         {

@@ -278,6 +278,10 @@ static class SelfTest
                 var d = await Task.Run(() => WebMusic.Describe(ytm));
                 Info("YouTube Music real · botones", d.Length > 1500 ? d[..1500] : d);
             }
+            // Instalada dos veces, Chrome la llama «YouTube Music (1)» (con otro id): igual tiene que encontrar la ventana abierta.
+            var copy = new Modules.InstalledApp("YouTube Music (1)", "copia", WebId: "cinhimbnkkaeohfgghhklpknlkffjgod");
+            if (WebMusic.FindWindow(copy) != 0) Ok("YouTube Music (1)", "encuentra la ventana «YouTube Music» abierta");
+            else Fail("YouTube Music (1)", "no encontró la ventana abierta: abriría otra");
             shot("musica-real.png");
             await QuietTest(phone, "YouTube Music", ["abba dancing queen", "daft punk get lucky", "queen we will rock you"], false, null);
             await TabTest(phone, chrome);

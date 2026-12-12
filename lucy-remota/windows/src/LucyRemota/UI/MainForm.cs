@@ -650,7 +650,9 @@ sealed class MainForm : LucyForm, IMessageFilter
         void Say(string t) { status.Text = updateStatus.Text = t; Flow.Relayout(status); Flow.Relayout(updateStatus); }
         status.ForeColor = Theme.Text;
         Say("Bajando la actualización…");
-        var progress = new Progress<int>(p => Say($"Bajando la actualización… {p} %"));
+        // Sólo cuando cambia el porcentaje (antes se redibujaba la ventana en cada pedacito y quedaba «No responde»).
+        var shown = -1;
+        var progress = new Progress<int>(p => { if (p == shown) return; shown = p; Say($"Bajando la actualización… {p} %"); });
         var error = await Updater.InstallAsync(release, progress, background);
         installing = false;
         if (error == null)
