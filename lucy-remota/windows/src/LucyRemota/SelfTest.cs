@@ -43,7 +43,7 @@ static class SelfTest
         await using var phone = new PhoneSimulator();
         var store = new MemoryPcStore("pc-autoprueba", Environment.MachineName);
         var apps = new AppsModule();
-        var registry = new CommandRegistry([new AudioModule(), new MediaModule(apps), apps, new SystemModule(), new InfoModule(), new RemoteScreenModule(apps)]);
+        var registry = new CommandRegistry([new AudioModule(), new MediaModule(apps), apps, new SystemModule(), new InfoModule(), new RemoteScreenModule()]);
         var history = new History();
         history.Clear();
         registry.Logged += history.Add;

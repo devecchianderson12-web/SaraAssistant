@@ -254,3 +254,9 @@ Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compi
   - Celular: mientras dictás «abrí …» aparecen los que coinciden («En la PC: …») en la esfera y en la pantalla; en «Computadoras», buscador escrito que abre con un toque.
   - Si no lo encuentra: «No encontré X. ¿Quisiste decir A, B o C?» y se contesta «el segundo», el nombre o «sí».
   - Pruebas: `ProgramSearchTests` (orden letra por letra); en la máquina de pruebas «notep» → Notepad.
+
+### Lucy PC 1.6.8 / Lucy Android 1.7.7 (12/12) — «mostrame la PC» sólo en el teléfono
+
+- Pedido del usuario: no abrir nada en la PC. Lucy ya no abre DualScreen en la computadora.
+- Si el teléfono tiene DualScreen y en la PC DualScreen ya está corriendo: se abre sólo DualScreen del teléfono, conectado a la PC por su **nombre de Windows** (y, si lo renombraron en DualScreen, también por ese nombre). Requiere DualScreen 0.4.4 en el teléfono.
+- Si DualScreen no está corriendo en la PC (o no está en el teléfono): pantalla en vivo dentro de Lucy, sin tocar nada.

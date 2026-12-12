@@ -13,8 +13,11 @@ class PcScreenViewer(private val context: Context, private val starter: Activity
     override fun hasDualScreen(): Boolean =
         runCatching { context.packageManager.getPackageInfo(DUALSCREEN, 0); true }.getOrDefault(false)
 
-    override fun openDualScreen(pcName: String): Boolean {
-        val uri = Uri.parse("dualscreen://view").buildUpon().apply { if (pcName.isNotBlank()) appendQueryParameter("name", pcName) }.build()
+    override fun openDualScreen(pcName: String, alias: String?): Boolean {
+        val uri = Uri.parse("dualscreen://view").buildUpon().apply {
+            if (pcName.isNotBlank()) appendQueryParameter("name", pcName)
+            if (!alias.isNullOrBlank()) appendQueryParameter("alias", alias)
+        }.build()
         val intent = Intent(Intent.ACTION_VIEW, uri).setPackage(DUALSCREEN)
         if (intent.resolveActivity(context.packageManager) == null) return false // DualScreen viejo, sin este enlace
         return starter.start(intent, "DualScreen") !is StartOutcome.Failed

@@ -10,11 +10,11 @@ namespace LucyRemota.Modules;
 
 /// <summary>
 /// «Lucy, mostrame la PC»: el teléfono ve la pantalla y la maneja con toques.
-/// SCREEN_SHARE_START dice si conviene DualScreen (instalado en la PC: lo abre si hace falta);
+/// SCREEN_SHARE_START dice si DualScreen ya corre en la PC (no lo abre) y su nombre;
 /// si no, el teléfono pide SCREEN_FRAME (cuadros JPEG) y manda REMOTE_INPUT (toques, teclas).
 /// Cuadros y toques son «quietos»: no van al historial ni quedan guardados.
 /// </summary>
-sealed class RemoteScreenModule(AppsModule apps) : ISkillModule
+sealed class RemoteScreenModule : ISkillModule
 {
     public string Name => "screen";
 
@@ -43,21 +43,18 @@ sealed class RemoteScreenModule(AppsModule apps) : ISkillModule
 
     // ------------------------------------------------------------ DualScreen
 
-    async Task<Outcome> Start()
+    /// <summary>
+    /// No abre nada en la PC: sólo avisa si DualScreen ya está corriendo acá y el nombre de la PC
+    /// (el de Windows, y el que tenga puesto en DualScreen si lo cambiaron) para que el teléfono abra
+    /// DualScreen conectado a esta misma PC.
+    /// </summary>
+    static Task<Outcome> Start()
     {
-        var name = DualScreenHostName() ?? Environment.MachineName;
         var running = Process.GetProcessesByName("DualScreen").Length > 0;
-        if (!running)
-        {
-            await apps.Apps();
-            var app = apps.Find("DualScreen");
-            if (app != null && app.Name.Contains("DualScreen", StringComparison.OrdinalIgnoreCase))
-            {
-                try { apps.Launch(app); running = true; await Task.Delay(1500); } catch (Exception) { }
-            }
-        }
-        return Outcome.Ok(running ? "Abro DualScreen." : "Te muestro la pantalla.",
-            new JsonObject { ["dualscreen"] = running, ["name"] = name });
+        var alias = DualScreenHostName();
+        var result = new JsonObject { ["dualscreen"] = running, ["name"] = Environment.MachineName };
+        if (alias != null && !alias.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase)) result["alias"] = alias;
+        return Task.FromResult(Outcome.Ok(running ? "Abro DualScreen en el teléfono." : "Te muestro la pantalla.", result));
     }
 
     /// <summary>El nombre con el que DualScreen se anuncia (lo elige el usuario en DualScreen).</summary>

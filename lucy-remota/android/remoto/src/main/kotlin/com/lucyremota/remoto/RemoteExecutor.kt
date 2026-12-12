@@ -48,8 +48,8 @@ class RemoteExecutor(
     interface ScreenViewer {
         /** DualScreen está instalado en el teléfono. */
         fun hasDualScreen(): Boolean
-        /** Abre DualScreen conectado a esa PC; false si no se pudo. */
-        fun openDualScreen(pcName: String): Boolean
+        /** Abre DualScreen conectado a esa PC (nombre de Windows; [alias]: el que tenga en DualScreen); false si no se pudo. */
+        fun openDualScreen(pcName: String, alias: String?): Boolean
         /** Abre la pantalla en vivo de Lucy; false si Android no dejó (se pide tocar un aviso). */
         fun openBuiltIn(): Boolean
     }
@@ -271,7 +271,11 @@ class RemoteExecutor(
         else ExecutionResult(true, handler.describe(image, mime, question ?: "¿Qué hay en la pantalla?"), informative = true)
     }
 
-    /** «Mostrame la PC»: con DualScreen (en el teléfono y en la PC) se abre DualScreen; si no, la pantalla en vivo de Lucy. */
+    /**
+     * «Mostrame la PC»: si el teléfono tiene DualScreen y en la PC ya está corriendo, se abre sólo
+     * DualScreen del teléfono, conectado a esa PC por su nombre de Windows (en la PC no se abre nada).
+     * Si no, la pantalla en vivo de Lucy.
+     */
     private suspend fun showPc(): ExecutionResult {
         val v = viewer ?: return ExecutionResult(false, "Eso todavía no lo hago.", ErrorKind.EXECUTION_FAILED)
         if (!connected()) return ExecutionResult(false, "No encuentro la computadora.", ErrorKind.NETWORK, informative = true)
@@ -281,8 +285,8 @@ class RemoteExecutor(
         if (v.hasDualScreen()) {
             val st = ask("SCREEN_SHARE_START")
             val r = st.result
-            if (st.status == CommandStatus.SUCCESS && r?.optBoolean("dualscreen") == true && v.openDualScreen(r.optString("name"))) {
-                return ExecutionResult(true, "Te abro DualScreen con la pantalla de la compu.", informative = true)
+            if (st.status == CommandStatus.SUCCESS && r?.optBoolean("dualscreen") == true && v.openDualScreen(r.optString("name"), r.optString("alias").ifBlank { null })) {
+                return ExecutionResult(true, "Ahí tenés la pantalla de la compu en DualScreen.", informative = true)
             }
         }
         return if (v.openBuiltIn()) ExecutionResult(true, "Ahí tenés la pantalla de la compu. Tocá para hacer clic.", informative = true)
