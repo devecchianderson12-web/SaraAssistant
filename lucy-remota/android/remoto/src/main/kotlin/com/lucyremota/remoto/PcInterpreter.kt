@@ -49,7 +49,7 @@ class PcInterpreter(private val fallback: CommandInterpreter) : CommandInterpret
         private val COMPUTER = "(?:la |el |mi )?(?:compu|computadora|pc|equipo|notebook|laptop|maquina|ordenador)"
         private const val PC_WORD = "(?:la |el |mi )?(?:compu|computadora|pc|equipo|notebook|laptop|maquina|ordenador)"
         private val SHOW_PC_PHRASE = Regex(
-            "^(?:lucy,? )?(?:mostrame|mostra|muestrame|mostrar|ensename|dejame ver|quiero ver|ver|abri|abrime|abrir|conectame a|conectate a|controla|controlar|quiero controlar|maneja|manejar|quiero manejar|toma el control de|tomar el control de)" +
+            "^(?:(?:ey |hey )?lucy,? )?(?:(?:me )?(?:podes|podrias|puedes) )?(?:mostrarme|ensenarme|dejarme ver|mostrame|mostra|muestrame|mostrar|ensename|dejame ver|quiero ver|ver|abri|abrime|abrir|conectame a|conectate a|controla|controlar|quiero controlar|maneja|manejar|quiero manejar|toma el control de|tomar el control de)" +
                 " (?:(?:la |mi )?(?:pantalla|monitor)(?: (?:de|del) $PC_WORD)?|$PC_WORD)" +
                 "(?: (?:en|desde|por) (?:el |mi )?(?:celu|celular|telefono))?$",
         )

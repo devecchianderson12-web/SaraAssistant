@@ -46,12 +46,15 @@ class RemoteExecutor(
 
     /** Dónde se ve y se maneja la pantalla de la PC en el teléfono. */
     interface ScreenViewer {
+        enum class Opened { OPENED, UNAVAILABLE, NEEDS_TAP }
         /** DualScreen está instalado en el teléfono. */
         fun hasDualScreen(): Boolean
-        /** Abre DualScreen conectado a esa PC (nombre de Windows; [alias]: el que tenga en DualScreen); false si no se pudo. */
-        fun openDualScreen(pcName: String, alias: String?): Boolean
-        /** Abre la pantalla en vivo de Lucy; false si Android no dejó (se pide tocar un aviso). */
-        fun openBuiltIn(): Boolean
+        /** Abre DualScreen conectado a esa PC (nombre de Windows; [alias]: el que tenga en DualScreen). */
+        suspend fun openDualScreen(pcName: String, alias: String?): Opened
+        /** Abre la pantalla en vivo de Lucy. */
+        suspend fun openBuiltIn(): Opened
+        /** Para el registro. */
+        fun note(msg: String) {}
     }
 
     /** La pantalla de la PC llegó al teléfono. */
@@ -282,15 +285,24 @@ class RemoteExecutor(
         if (link.catalog.value.isNotEmpty() && link.catalog.value.none { it.name == "SCREEN_FRAME" }) {
             return ExecutionResult(false, "Para eso actualizá Lucy Remota en la computadora.", ErrorKind.EXECUTION_FAILED, informative = true)
         }
-        if (v.hasDualScreen()) {
+        val phoneHas = v.hasDualScreen()
+        if (phoneHas) {
             val st = ask("SCREEN_SHARE_START")
             val r = st.result
-            if (st.status == CommandStatus.SUCCESS && r?.optBoolean("dualscreen") == true && v.openDualScreen(r.optString("name"), r.optString("alias").ifBlank { null })) {
-                return ExecutionResult(true, "Ahí tenés la pantalla de la compu en DualScreen.", informative = true)
+            val pcRuns = st.status == CommandStatus.SUCCESS && r?.optBoolean("dualscreen") == true
+            v.note("DualScreen: teléfono sí, PC ${if (pcRuns) "corriendo" else "no está corriendo"} (${r?.optString("name").orEmpty()})")
+            if (pcRuns) {
+                when (v.openDualScreen(r!!.optString("name"), r.optString("alias").ifBlank { null })) {
+                    ScreenViewer.Opened.OPENED -> return ExecutionResult(true, "Ahí tenés la pantalla de la compu en DualScreen.", informative = true)
+                    ScreenViewer.Opened.NEEDS_TAP -> return ExecutionResult(true, "El teléfono no me deja abrirlo solo: tocá el aviso para ver la pantalla.", informative = true)
+                    ScreenViewer.Opened.UNAVAILABLE -> Unit
+                }
             }
+        } else v.note("DualScreen no está en el teléfono: uso la pantalla de Lucy")
+        return when (v.openBuiltIn()) {
+            ScreenViewer.Opened.OPENED -> ExecutionResult(true, "Ahí tenés la pantalla de la compu. Tocá para hacer clic.", informative = true)
+            else -> ExecutionResult(true, "El teléfono no me deja abrirla sola: tocá el aviso para ver la pantalla de la compu.", informative = true)
         }
-        return if (v.openBuiltIn()) ExecutionResult(true, "Ahí tenés la pantalla de la compu. Tocá para hacer clic.", informative = true)
-        else ExecutionResult(true, "Tocá el aviso para ver la pantalla de la compu.", informative = true)
     }
 
     /** «Pasá la música a la compu»: lo que suena en el teléfono sigue en la PC. */

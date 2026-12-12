@@ -260,3 +260,10 @@ Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compi
 - Pedido del usuario: no abrir nada en la PC. Lucy ya no abre DualScreen en la computadora.
 - Si el teléfono tiene DualScreen y en la PC DualScreen ya está corriendo: se abre sólo DualScreen del teléfono, conectado a la PC por su **nombre de Windows** (y, si lo renombraron en DualScreen, también por ese nombre). Requiere DualScreen 0.4.4 en el teléfono.
 - Si DualScreen no está corriendo en la PC (o no está en el teléfono): pantalla en vivo dentro de Lucy, sin tocar nada.
+
+### Lucy PC 1.6.9 / Lucy Android 1.7.8 (12/12) — pantalla fluida y que se abra de verdad
+
+- «No hizo nada» (Xiaomi): el teléfono bloquea en silencio abrir pantallas desde segundo plano. Ahora Lucy comprueba que la pantalla apareció; si no, deja un aviso para tocar y lo dice. DualScreen se abre pasando por la pantalla de Lucy (ya en primer plano). Cada paso queda en el registro («Pantalla: …»).
+- Más frases: «¿podés mostrarme la pantalla?», «me podés mostrar la pantalla de la compu».
+- Fluidez: 3 pedidos de cuadros a la vez (la demora del relé no frena la imagen), siempre se muestra el más nuevo; si la pantalla no cambió, la PC contesta «igual» sin imagen. Calidad más alta (55–70).
+- Sólo ver de fábrica (tocar no hace clic); botón 🖱 para manejar la PC. Horizontal y pantalla completa.

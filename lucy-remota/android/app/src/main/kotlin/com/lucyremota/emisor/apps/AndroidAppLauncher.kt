@@ -56,7 +56,7 @@ class ActivityStarter(private val context: Context, private val isAppInForegroun
         }
     }
 
-    private fun postTapToOpen(intent: Intent, label: String) {
+    fun postTapToOpen(intent: Intent, label: String) {
         val pending = PendingIntent.getActivity(
             context, label.hashCode(), intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

@@ -25,7 +25,8 @@ sealed class RemoteScreenModule : ISkillModule
     [
         new("SCREEN_SHARE_START", "screen", "Prepara la computadora para verla y manejarla desde el teléfono.", Risk.Info),
         new("SCREEN_FRAME", "screen", "Un cuadro de la pantalla en vivo.", Risk.Info,
-            M.P(("width", new(ParamType.Int, Min: 320, Max: 1920)), ("quality", new(ParamType.Int, Min: 15, Max: 85))), Quiet: true),
+            M.P(("width", new(ParamType.Int, Min: 320, Max: 1920)), ("quality", new(ParamType.Int, Min: 15, Max: 85)),
+                ("last", new(ParamType.String, MaxLength: 32))), Quiet: true),
         new("REMOTE_INPUT", "screen", "Un toque, arrastre, rueda o tecla en la pantalla en vivo.", Risk.Change,
             M.P(("action", new(ParamType.Enum, Required: true, Options: Actions)),
                 ("x", new(ParamType.Int, Min: 0, Max: 10000)), ("y", new(ParamType.Int, Min: 0, Max: 10000)),
@@ -37,7 +38,7 @@ sealed class RemoteScreenModule : ISkillModule
     public async Task<Outcome> ExecuteAsync(string intent, Params p, CancellationToken ct) => intent switch
     {
         "SCREEN_SHARE_START" => await Start(),
-        "SCREEN_FRAME" => await Task.Run(() => Frame(p.Int("width") ?? 1024, p.Int("quality") ?? 45), ct),
+        "SCREEN_FRAME" => await Task.Run(() => Frame(p.Int("width") ?? 1024, p.Int("quality") ?? 45, p.Str("last")), ct),
         _ => Input(p),
     };
 
@@ -76,7 +77,11 @@ sealed class RemoteScreenModule : ISkillModule
 
     static Rectangle Bounds => System.Windows.Forms.Screen.PrimaryScreen?.Bounds ?? System.Windows.Forms.SystemInformation.VirtualScreen;
 
-    static Outcome Frame(int width, int quality)
+    /// <summary>
+    /// Un cuadro. [last]: la huella del último que tiene el teléfono; si la pantalla no cambió se
+    /// contesta «igual» sin imagen (pantalla quieta = casi nada de datos, y lo que se mueve llega antes).
+    /// </summary>
+    static Outcome Frame(int width, int quality, string? last)
     {
         var b = Bounds;
         using var full = new Bitmap(b.Width, b.Height, PixelFormat.Format24bppRgb);
@@ -86,6 +91,9 @@ sealed class RemoteScreenModule : ISkillModule
             DrawCursor(g, b);
         }
         var w = Math.Min(width, b.Width);
+        var stamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var print = Fingerprint(full);
+        if (last == print) return Outcome.Ok("", new JsonObject { ["same"] = true, ["hash"] = print, ["t"] = stamp });
         for (var attempt = 0; attempt < 4; attempt++)
         {
             var h = (int)Math.Round(b.Height * (w / (double)b.Width));
@@ -104,11 +112,34 @@ sealed class RemoteScreenModule : ISkillModule
                 {
                     ["image"] = Convert.ToBase64String(ms.ToArray()), ["mime"] = "image/jpeg",
                     ["width"] = w, ["height"] = h, ["screen_width"] = b.Width, ["screen_height"] = b.Height,
+                    ["hash"] = print, ["t"] = stamp,
                 });
             w = w * 3 / 4;
             quality = Math.Max(15, quality - 10);
         }
         return Outcome.Fail("La pantalla no entró en un mensaje.", "too_big");
+    }
+
+    /// <summary>Huella rápida de la pantalla (una muestra de píxeles en grilla): cambia si algo se movió.</summary>
+    static unsafe string Fingerprint(Bitmap bmp)
+    {
+        var data = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+        try
+        {
+            ulong h = 1469598103934665603UL;
+            var p = (byte*)data.Scan0;
+            for (var y = 0; y < bmp.Height; y += 3)
+            {
+                var row = p + (long)y * data.Stride;
+                for (var x = (y / 3) % 4; x < bmp.Width; x += 4)
+                {
+                    var px = row + x * 3;
+                    h = (h ^ (uint)(px[0] | px[1] << 8 | px[2] << 16)) * 1099511628211UL;
+                }
+            }
+            return h.ToString("x16");
+        }
+        finally { bmp.UnlockBits(data); }
     }
 
     [StructLayout(LayoutKind.Sequential)] struct Point32 { public int X, Y; }

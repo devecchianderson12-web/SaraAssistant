@@ -59,6 +59,15 @@ class RemoteScreenActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        shownAt = System.currentTimeMillis()
+        // De paso hacia DualScreen: ya en primer plano, se abre DualScreen y esta se cierra.
+        intent.getStringExtra(EXTRA_FORWARD)?.let { target ->
+            runCatching {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(target)).setPackage(PcScreenViewer.DUALSCREEN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onFailure { container.logger.w("Pantalla", "No pude abrir DualScreen", it) }
+            finish()
+            return
+        }
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         screen = ScreenView(this) { send(it) }
@@ -68,6 +77,13 @@ class RemoteScreenActivity : Activity() {
         }
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            lateinit var mouse: TextView
+            mouse = button("🖱") {
+                control = !control
+                mouse.alpha = if (control) 1f else 0.45f
+                android.widget.Toast.makeText(this@RemoteScreenActivity, if (control) "Los toques manejan la PC" else "Sólo ver", android.widget.Toast.LENGTH_SHORT).show()
+            }.apply { alpha = 0.45f }
+            addView(mouse)
             addView(button("⌨") { askText() })
             addView(button("✕") { finish() })
         }
@@ -83,6 +99,7 @@ class RemoteScreenActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (isFinishing) return
         frames = scope.launch { frameLoop() }
     }
 
@@ -116,42 +133,67 @@ class RemoteScreenActivity : Activity() {
         }
     }
 
-    /** Pide cuadros uno tras otro (el próximo sale apenas llega el anterior: se adapta solo a la red). */
-    private suspend fun frameLoop() {
+    @Volatile private var lastHash = ""
+    @Volatile private var lastStamp = 0L
+    @Volatile private var quality = 55
+
+    /**
+     * Varios pedidos de cuadros a la vez (como un video): mientras uno viaja por Internet, el otro ya
+     * se está sacando en la PC, así la demora del relé no frena la imagen. Si la pantalla no cambió,
+     * la PC contesta «igual» sin imagen. Se muestra siempre el más nuevo.
+     */
+    private suspend fun frameLoop() = kotlinx.coroutines.coroutineScope {
         val link = container.link
         val width = maxOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels).coerceIn(640, 1280)
-        var quality = 45
         var failures = 0
-        while (scope.isActive) {
-            if (link.state.value !is LinkState.Connected) {
-                status.text = "No encuentro la computadora. Reintentando…"; status.visibility = View.VISIBLE
-                delay(1000); continue
-            }
-            val t0 = System.currentTimeMillis()
-            val st = runCatching { link.send("SCREEN_FRAME", JSONObject().put("width", width).put("quality", quality), expiresMs = 8_000) }.getOrNull()
-            val data = st?.result?.optString("image").orEmpty()
-            if (st?.status != CommandStatus.SUCCESS || data.isEmpty()) {
-                failures++
-                if (failures >= 3) { status.text = st?.message?.ifBlank { null } ?: "No pude ver la pantalla de la computadora."; status.visibility = View.VISIBLE }
-                delay(800); continue
-            }
-            failures = 0
-            val bmp = withContext(Dispatchers.Default) {
-                runCatching { Base64.decode(data, Base64.DEFAULT).let { BitmapFactory.decodeByteArray(it, 0, it.size) } }.getOrNull()
-            } ?: continue
-            status.visibility = View.GONE
-            screen.show(bmp)
-            // Red lenta (relé): menos calidad para que se mueva más fluido; red rápida: más nítido.
-            val took = System.currentTimeMillis() - t0
-            quality = when {
-                took > 700 -> (quality - 5).coerceAtLeast(25)
-                took < 250 -> (quality + 5).coerceAtMost(60)
-                else -> quality
+        repeat(3) { lane ->
+            launch {
+                delay(lane * 60L)
+                while (isActive) {
+                    if (link.state.value !is LinkState.Connected) {
+                        if (lane == 0) { status.text = "No encuentro la computadora. Reintentando…"; status.visibility = View.VISIBLE }
+                        delay(1000); continue
+                    }
+                    val t0 = System.currentTimeMillis()
+                    val params = JSONObject().put("width", width).put("quality", quality)
+                    if (lastHash.isNotEmpty()) params.put("last", lastHash)
+                    val st = runCatching { link.send("SCREEN_FRAME", params, expiresMs = 8_000) }.getOrNull()
+                    val r = st?.result
+                    if (st?.status != CommandStatus.SUCCESS || r == null) {
+                        failures++
+                        if (failures >= 4) { status.text = st?.message?.ifBlank { null } ?: "No pude ver la pantalla de la computadora."; status.visibility = View.VISIBLE }
+                        delay(600); continue
+                    }
+                    failures = 0
+                    val stamp = r.optLong("t")
+                    if (r.optBoolean("same")) { delay(80); continue } // quieta: no hace falta redibujar
+                    val data = r.optString("image")
+                    if (data.isEmpty() || stamp < lastStamp) continue // llegó uno más nuevo antes
+                    val bmp = withContext(Dispatchers.Default) {
+                        runCatching { Base64.decode(data, Base64.DEFAULT).let { BitmapFactory.decodeByteArray(it, 0, it.size) } }.getOrNull()
+                    } ?: continue
+                    if (stamp < lastStamp) { bmp.recycle(); continue }
+                    lastStamp = stamp
+                    lastHash = r.optString("hash")
+                    status.visibility = View.GONE
+                    screen.show(bmp)
+                    // Muy lento (Internet flojo): un poco menos de calidad; rápido: lo más nítido.
+                    val took = System.currentTimeMillis() - t0
+                    quality = when {
+                        took > 1200 -> (quality - 5).coerceAtLeast(35)
+                        took < 400 -> (quality + 5).coerceAtMost(70)
+                        else -> quality
+                    }
+                }
             }
         }
     }
 
+    /** De fábrica sólo se ve; con 🖱 los toques manejan la PC. */
+    private var control = false
+
     private fun send(input: JSONObject) {
+        if (!control && input.optString("action") !in setOf("text", "key")) return
         inputs.trySend(input)
     }
 
@@ -297,6 +339,10 @@ class RemoteScreenActivity : Activity() {
     }
 
     companion object {
+        /** Cuándo apareció por última vez (para saber si Android la dejó abrir). */
+        @Volatile var shownAt = 0L
+        private const val EXTRA_FORWARD = "abrir"
         fun intent(context: Context) = Intent(context, RemoteScreenActivity::class.java)
+        fun forward(context: Context, uri: android.net.Uri) = intent(context).putExtra(EXTRA_FORWARD, uri.toString())
     }
 }

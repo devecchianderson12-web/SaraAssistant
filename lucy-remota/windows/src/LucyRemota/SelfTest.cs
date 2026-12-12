@@ -113,6 +113,9 @@ static class SelfTest
             var fr = (await phone.CommandAsync("SCREEN_FRAME", new JsonObject { ["width"] = 960, ["quality"] = 45 }))[^1];
             if (fr["result"]?["image"]?.GetValue<string>() is { } fi) sizes.Add(Convert.FromBase64String(fi).Length);
         }
+        var f1 = (await phone.CommandAsync("SCREEN_FRAME", new JsonObject { ["width"] = 960 }))[^1]["result"];
+        var f2 = (await phone.CommandAsync("SCREEN_FRAME", new JsonObject { ["width"] = 960, ["last"] = f1?["hash"]?.GetValue<string>() }))[^1]["result"];
+        Info("pantalla quieta no se reenvía", f2?["same"]?.GetValue<bool>() == true ? "contestó «igual» sin imagen" : "la pantalla cambió entre los dos cuadros");
         if (sizes.Count == 5) Ok("pantalla en vivo", $"5 cuadros en {fsw.ElapsedMilliseconds} ms ({fsw.ElapsedMilliseconds / 5} ms c/u), {sizes.Average() / 1024:0} KB promedio");
         else Fail("pantalla en vivo", $"llegaron {sizes.Count} de 5");
         await phone.CommandAsync("REMOTE_INPUT", new JsonObject { ["action"] = "move", ["x"] = 5000, ["y"] = 5000 });

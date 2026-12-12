@@ -5,25 +5,58 @@ import android.content.Intent
 import android.net.Uri
 import com.lucyremota.emisor.apps.ActivityStarter
 import com.lucyremota.emisor.apps.StartOutcome
+import com.lucyremota.emisor.container
 import com.lucyremota.remoto.RemoteExecutor
+import com.lucyremota.remoto.RemoteExecutor.ScreenViewer.Opened
+import kotlinx.coroutines.delay
 
-/** «Lucy, mostrame la PC»: DualScreen si está instalado; si no, la pantalla en vivo de Lucy. */
+/**
+ * «Lucy, mostrame la PC»: DualScreen del teléfono (si la PC lo tiene corriendo) o la pantalla en vivo
+ * de Lucy. Se abre siempre a través de [RemoteScreenActivity], que confirma que de verdad apareció:
+ * algunos teléfonos (Xiaomi) bloquean en silencio abrir pantallas desde segundo plano.
+ */
 class PcScreenViewer(private val context: Context, private val starter: ActivityStarter) : RemoteExecutor.ScreenViewer {
+
+    private fun log(msg: String) = context.container.logger.d("Pantalla", msg)
+
+    override fun note(msg: String) = log(msg)
 
     override fun hasDualScreen(): Boolean =
         runCatching { context.packageManager.getPackageInfo(DUALSCREEN, 0); true }.getOrDefault(false)
 
-    override fun openDualScreen(pcName: String, alias: String?): Boolean {
+    override suspend fun openDualScreen(pcName: String, alias: String?): Opened {
         val uri = Uri.parse("dualscreen://view").buildUpon().apply {
             if (pcName.isNotBlank()) appendQueryParameter("name", pcName)
             if (!alias.isNullOrBlank()) appendQueryParameter("alias", alias)
         }.build()
-        val intent = Intent(Intent.ACTION_VIEW, uri).setPackage(DUALSCREEN)
-        if (intent.resolveActivity(context.packageManager) == null) return false // DualScreen viejo, sin este enlace
-        return starter.start(intent, "DualScreen") !is StartOutcome.Failed
+        if (Intent(Intent.ACTION_VIEW, uri).setPackage(DUALSCREEN).resolveActivity(context.packageManager) == null) {
+            log("DualScreen del teléfono es viejo (sin el enlace): uso la pantalla de Lucy")
+            return Opened.UNAVAILABLE
+        }
+        log("Abro DualScreen del teléfono para «$pcName»" + (alias?.let { " (en DualScreen: «$it»)" } ?: ""))
+        return open(RemoteScreenActivity.forward(context, uri), "DualScreen")
     }
 
-    override fun openBuiltIn(): Boolean = starter.start(RemoteScreenActivity.intent(context), "la pantalla de la compu") is StartOutcome.Started
+    override suspend fun openBuiltIn(): Opened {
+        log("Abro la pantalla en vivo de Lucy")
+        return open(RemoteScreenActivity.intent(context), "la pantalla de la compu")
+    }
+
+    private suspend fun open(intent: Intent, label: String): Opened {
+        val before = System.currentTimeMillis()
+        when (val r = starter.start(intent, label)) {
+            is StartOutcome.Failed -> { log("No se pudo abrir: ${r.message}"); starter.postTapToOpen(intent, label); return Opened.NEEDS_TAP }
+            StartOutcome.NeedsTap -> { log("Android no deja abrirla desde segundo plano: dejé un aviso para tocar"); return Opened.NEEDS_TAP }
+            is StartOutcome.Started -> Unit
+        }
+        repeat(25) {
+            if (RemoteScreenActivity.shownAt >= before) { log("Se abrió"); return Opened.OPENED }
+            delay(100)
+        }
+        log("El teléfono bloqueó abrir la pantalla en segundo plano: dejé un aviso para tocar")
+        starter.postTapToOpen(intent, label)
+        return Opened.NEEDS_TAP
+    }
 
     companion object { const val DUALSCREEN = "com.dualscreen.app" }
 }

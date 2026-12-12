@@ -76,7 +76,7 @@ class RemotoTest {
     @Test
     fun `mostrame la pc`() {
         for (f in listOf("Lucy, mostrame la PC", "mostrame la pantalla", "mostrame la compu", "quiero ver la pantalla de la compu",
-            "controlá la computadora desde el celu", "quiero controlar la pc", "abrí la pantalla de la compu", "mostrame la notebook")) {
+            "controlá la computadora desde el celu", "quiero controlar la pc", "abrí la pantalla de la compu", "mostrame la notebook", "¿podés mostrarme la pantalla?", "me podés mostrar la pantalla de la compu", "Lucy mostrame la pantalla de la computadora")) {
             assertEquals(f, PcInterpreter.SHOW_PC, pc(f)?.first)
         }
         assertEquals("MINIMIZE_WINDOWS", pc("mostrame el escritorio")?.first)
