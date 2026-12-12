@@ -239,3 +239,11 @@ Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compi
 | Pedido | Cómo | Prueba |
 |---|---|---|
 | Sin extensiones ni pasos manuales (un usuario básico no puede) | Se quitó la extensión. Mientras Lucy busca y toca la canción en tu YouTube Music, la ventana queda 100 % transparente (como hacen los programas de transparencia de Windows); después vuelve a donde estaba (detrás o minimizada), tu ventana vuelve al frente y recién ahí se le devuelve la opacidad. Cerrada: apenas aparece se vuelve transparente y se minimiza. Si Lucy se cerrara de golpe, al arrancar devuelve la opacidad a cualquier ventana de Chrome que hubiera quedado invisible | Autoprueba en Windows con YouTube Music real y el Bloc de notas al frente: detrás, minimizada y cerrada, mirando cada 10 ms si se ve |
+
+### Lucy PC 1.6.7 / Lucy Android 1.7.6 (12/12) — «Lucy, mostrame la PC»
+
+- Frases: «mostrame la PC / la pantalla / la compu», «quiero ver/controlar la compu». Tiene que ser la frase entera («abrí Chrome en la compu» sigue siendo abrir Chrome; «mostrame el escritorio» sigue minimizando).
+- Si el teléfono tiene **DualScreen**: Lucy le pide a la PC que lo abra (si está instalado ahí) y abre DualScreen en el teléfono con el enlace `dualscreen://view?name=<PC>` (DualScreen 0.4.3+), que conecta en modo espejo.
+- Si no: pantalla en vivo **dentro de Lucy** por el mismo enlace cifrado: cuadros JPEG (`SCREEN_FRAME`) y toques (`REMOTE_INPUT`: tocar = clic, dos toques = doble clic, mantener = clic derecho, arrastrar, dos dedos = rueda, ⌨ = escribir). La calidad baja sola si la red es lenta.
+- Los cuadros y toques no van al historial ni quedan guardados en memoria (intenciones «quietas»).
+- No probado: el uso real con el teléfono y la fluidez por el relé de Cloudflare.

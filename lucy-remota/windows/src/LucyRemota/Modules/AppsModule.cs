@@ -238,7 +238,7 @@ sealed class AppsModule : ISkillModule
         return found;
     }
 
-    async Task<List<InstalledApp>> Apps()
+    public async Task<List<InstalledApp>> Apps()
     {
         await cacheLock.WaitAsync();
         try

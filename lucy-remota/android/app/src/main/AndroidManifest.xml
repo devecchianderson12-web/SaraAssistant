@@ -55,6 +55,7 @@
     <!-- Visibilidad de paquetes (Android 11+) para los servicios que usa Lucy. -->
     <queries>
         <package android:name="com.whatsapp" />
+        <package android:name="com.dualscreen.app" />
         <package android:name="com.google.android.apps.chromecast.app" />
         <intent>
             <action android:name="android.intent.action.SET_ALARM" />
@@ -159,6 +160,12 @@
             android:turnScreenOn="true"
             android:taskAffinity="com.lucyremota.emisor.unlock"
             android:theme="@style/Theme.Sara.Sphere" />
+
+        <activity
+            android:name=".pc.RemoteScreenActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard"
+            android:theme="@style/Theme.Sara" />
 
         <activity
             android:name=".camera.CameraLookActivity"

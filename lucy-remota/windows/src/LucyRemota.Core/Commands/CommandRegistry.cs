@@ -90,6 +90,13 @@ public sealed class CommandRegistry
         {
             running.TryRemove(id, out _);
         }
+        if (intents.TryGetValue(intentName, out var e2) && e2.spec.Quiet)
+        {
+            // Cuadros y toques de la pantalla en vivo: se recuerda sólo el estado (sin la imagen) y no van al historial.
+            done[id] = (clock.GetUtcNow(), StatusMessage(id, final.Str("status") ?? Status.Error, final.Str("message") ?? ""));
+            await send(final);
+            return;
+        }
         done[id] = (clock.GetUtcNow(), final);
         Logged?.Invoke(new CommandRecord(clock.GetUtcNow(), device, id, intentName, paramsJson, final.Str("status") ?? "", final.Str("message") ?? ""));
         await send(final);

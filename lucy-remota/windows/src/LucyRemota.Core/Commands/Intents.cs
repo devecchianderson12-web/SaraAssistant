@@ -41,7 +41,9 @@ public sealed record IntentSpec(
     IReadOnlyDictionary<string, ParamSpec>? Params = null,
     int Since = 1,
     /// <summary>Al menos uno de estos parámetros tiene que venir (p. ej. «level» o «delta»).</summary>
-    IReadOnlyList<string>? OneOf = null)
+    IReadOnlyList<string>? OneOf = null,
+    /// <summary>Órdenes muy seguidas (cuadros de la pantalla en vivo, toques): sin historial ni resultado guardado.</summary>
+    bool Quiet = false)
 {
     public IReadOnlyDictionary<string, ParamSpec> Parameters => Params ?? new Dictionary<string, ParamSpec>();
 

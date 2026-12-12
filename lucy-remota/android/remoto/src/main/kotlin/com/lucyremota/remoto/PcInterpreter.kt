@@ -47,6 +47,12 @@ class PcInterpreter(private val fallback: CommandInterpreter) : CommandInterpret
             RegexOption.IGNORE_CASE,
         )
         private val COMPUTER = "(?:la |el |mi )?(?:compu|computadora|pc|equipo|notebook|laptop|maquina|ordenador)"
+        private const val PC_WORD = "(?:la |el |mi )?(?:compu|computadora|pc|equipo|notebook|laptop|maquina|ordenador)"
+        private val SHOW_PC_PHRASE = Regex(
+            "^(?:lucy,? )?(?:mostrame|mostra|muestrame|mostrar|ensename|dejame ver|quiero ver|ver|abri|abrime|abrir|conectame a|conectate a|controla|controlar|quiero controlar|maneja|manejar|quiero manejar|toma el control de|tomar el control de)" +
+                " (?:(?:la |mi )?(?:pantalla|monitor)(?: (?:de|del) $PC_WORD)?|$PC_WORD)" +
+                "(?: (?:en|desde|por) (?:el |mi )?(?:celu|celular|telefono))?$",
+        )
 
         private val PAGES = linkedMapOf(
             "bluetooth" to "bluetooth", "wifi" to "wifi", "wi fi" to "wifi", "red" to "network", "internet" to "network",
@@ -71,6 +77,9 @@ class PcInterpreter(private val fallback: CommandInterpreter) : CommandInterpret
             if ((re("^(mandame|pasame|enviame|manda|pasa|envia)\\b") && has("pantalla", "captura", "pantallazo", "screenshot")) ||
                 (has("captura", "pantallazo", "screenshot") && toPhone)
             ) return "GET_SCREEN" to mapOf(SAVE to "si")
+            // Ver y manejar la PC desde el teléfono: «mostrame la PC», «mostrame la pantalla», «quiero controlar la compu».
+            // Tiene que ser la frase entera («abrí Chrome en la compu» no es esto).
+            if (n.trim().matches(SHOW_PC_PHRASE)) return SHOW_PC to emptyMap()
             if (has("pantalla", "monitor") && !re("^(apaga|apagame|apagar|prende|bloquea)\\b") &&
                 (re("^(que|qué|leeme|lee|leer|mira|mirame|fijate|describi|describime|decime|contame|explicame|ayudame)\\b") || has("que hay", "que dice", "que estoy viendo", "que se ve", "que tengo"))
             ) return "GET_SCREEN" to mapOf(QUESTION to original.trim())
@@ -152,6 +161,8 @@ class PcInterpreter(private val fallback: CommandInterpreter) : CommandInterpret
         /** Órdenes que arma el teléfono con varias de la PC. */
         const val HANDOFF_TO_PC = "HANDOFF_TO_PC"
         const val HANDOFF_TO_PHONE = "HANDOFF_TO_PHONE"
+        /** «Mostrame la PC»: ver y manejar la pantalla desde el teléfono (DualScreen o dentro de Lucy). */
+        const val SHOW_PC = "SHOW_PC"
 
         /** «… en 20 minutos», «en media hora», «en una hora»: minutos de espera (sin tiempo, la PC usa 30 s). */
         private fun delay(n: String): Map<String, String> {

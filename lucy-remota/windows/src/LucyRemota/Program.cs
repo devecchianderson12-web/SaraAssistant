@@ -49,7 +49,7 @@ static class Program
         var apps = new AppsModule();
         // Si Lucy se cerró de golpe mientras ponía música a escondidas, YouTube Music vuelve a verse.
         try { var n = Native.WinUi.RescueInvisible(); if (n > 0) Log.Write($"{n} ventana(s) de Chrome vuelven a verse"); } catch (Exception) { }
-        var registry = new CommandRegistry([new AudioModule(), new MediaModule(apps), apps, new SystemModule(), new InfoModule()]);
+        var registry = new CommandRegistry([new AudioModule(), new MediaModule(apps), apps, new SystemModule(), new InfoModule(), new RemoteScreenModule(apps)]);
         registry.Logged += history.Add;
         MusicTaste.Start();
         if (oldExe != null) Updater.FinishReplace(oldExe);

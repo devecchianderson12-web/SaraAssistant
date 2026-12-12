@@ -173,6 +173,7 @@ class AppContainer(private val app: Application) {
             songs = com.lucyremota.nucleo.skills.InternetSongCatalog(logger), songChoices = { settings.settings.value.songChoices }, ai = ai,
             screen = com.lucyremota.emisor.pc.ScreenToPhone(app, gemini),
             phoneNowPlaying = { mediaControl.nowPlaying() },
+            viewer = com.lucyremota.emisor.pc.PcScreenViewer(app, activityStarter),
         )
     }
 

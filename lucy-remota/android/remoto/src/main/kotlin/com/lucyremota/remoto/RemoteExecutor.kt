@@ -40,7 +40,19 @@ class RemoteExecutor(
     private val songChoices: () -> Boolean = { false },
     /** IA para entender cuál canción eligió cuando las reglas no alcanzan. */
     private val ai: com.lucyremota.nucleo.memory.ConversationalAssistant? = null,
+    /** «Mostrame la PC»: abre DualScreen o la pantalla en vivo de Lucy. */
+    private val viewer: ScreenViewer? = null,
 ) : CommandExecutor {
+
+    /** Dónde se ve y se maneja la pantalla de la PC en el teléfono. */
+    interface ScreenViewer {
+        /** DualScreen está instalado en el teléfono. */
+        fun hasDualScreen(): Boolean
+        /** Abre DualScreen conectado a esa PC; false si no se pudo. */
+        fun openDualScreen(pcName: String): Boolean
+        /** Abre la pantalla en vivo de Lucy; false si Android no dejó (se pide tocar un aviso). */
+        fun openBuiltIn(): Boolean
+    }
 
     /** La pantalla de la PC llegó al teléfono. */
     interface ScreenHandler {
@@ -112,6 +124,7 @@ class RemoteExecutor(
             when (intent.action) {
                 "GET_SCREEN" -> return screenToPhone(intent.args[PcInterpreter.QUESTION], save = intent.args[PcInterpreter.SAVE] != null)
                 PcInterpreter.HANDOFF_TO_PC -> return handoffToPc()
+                PcInterpreter.SHOW_PC -> return showPc()
                 PcInterpreter.HANDOFF_TO_PHONE -> return handoffToPhone()
             }
         }
@@ -238,6 +251,24 @@ class RemoteExecutor(
         val mime = st.result?.optString("mime")?.ifBlank { null } ?: "image/jpeg"
         return if (save) ExecutionResult(true, handler.save(image, mime), informative = true)
         else ExecutionResult(true, handler.describe(image, mime, question ?: "¿Qué hay en la pantalla?"), informative = true)
+    }
+
+    /** «Mostrame la PC»: con DualScreen (en el teléfono y en la PC) se abre DualScreen; si no, la pantalla en vivo de Lucy. */
+    private suspend fun showPc(): ExecutionResult {
+        val v = viewer ?: return ExecutionResult(false, "Eso todavía no lo hago.", ErrorKind.EXECUTION_FAILED)
+        if (!connected()) return ExecutionResult(false, "No encuentro la computadora.", ErrorKind.NETWORK, informative = true)
+        if (link.catalog.value.isNotEmpty() && link.catalog.value.none { it.name == "SCREEN_FRAME" }) {
+            return ExecutionResult(false, "Para eso actualizá Lucy Remota en la computadora.", ErrorKind.EXECUTION_FAILED, informative = true)
+        }
+        if (v.hasDualScreen()) {
+            val st = ask("SCREEN_SHARE_START")
+            val r = st.result
+            if (st.status == CommandStatus.SUCCESS && r?.optBoolean("dualscreen") == true && v.openDualScreen(r.optString("name"))) {
+                return ExecutionResult(true, "Te abro DualScreen con la pantalla de la compu.", informative = true)
+            }
+        }
+        return if (v.openBuiltIn()) ExecutionResult(true, "Ahí tenés la pantalla de la compu. Tocá para hacer clic.", informative = true)
+        else ExecutionResult(true, "Tocá el aviso para ver la pantalla de la compu.", informative = true)
     }
 
     /** «Pasá la música a la compu»: lo que suena en el teléfono sigue en la PC. */

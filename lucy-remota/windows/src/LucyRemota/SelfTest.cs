@@ -43,7 +43,7 @@ static class SelfTest
         await using var phone = new PhoneSimulator();
         var store = new MemoryPcStore("pc-autoprueba", Environment.MachineName);
         var apps = new AppsModule();
-        var registry = new CommandRegistry([new AudioModule(), new MediaModule(apps), apps, new SystemModule(), new InfoModule()]);
+        var registry = new CommandRegistry([new AudioModule(), new MediaModule(apps), apps, new SystemModule(), new InfoModule(), new RemoteScreenModule(apps)]);
         var history = new History();
         history.Clear();
         registry.Logged += history.Add;
@@ -89,6 +89,26 @@ static class SelfTest
         if (screenOut["result"]?["image"]?.GetValue<string>() is { } img && Convert.FromBase64String(img).Length is > 1000 and <= 170_000)
             Ok("pantalla al teléfono", $"{Convert.FromBase64String(img).Length / 1024} KB, {screenOut["result"]!["width"]}×{screenOut["result"]!["height"]}");
         else Fail("pantalla al teléfono", "sin imagen");
+        // «Lucy, mostrame la PC»: sin DualScreen, cuadros en vivo + toques, sin llenar el historial.
+        var share = await Cmd("SCREEN_SHARE_START");
+        Info("mostrame la PC", $"DualScreen: {share["result"]?["dualscreen"]}, nombre: {share["result"]?["name"]}");
+        var before = history.Items.Count;
+        var fsw = Stopwatch.StartNew();
+        var sizes = new List<int>();
+        for (var i = 0; i < 5; i++)
+        {
+            var fr = (await phone.CommandAsync("SCREEN_FRAME", new JsonObject { ["width"] = 960, ["quality"] = 45 }))[^1];
+            if (fr["result"]?["image"]?.GetValue<string>() is { } fi) sizes.Add(Convert.FromBase64String(fi).Length);
+        }
+        if (sizes.Count == 5) Ok("pantalla en vivo", $"5 cuadros en {fsw.ElapsedMilliseconds} ms ({fsw.ElapsedMilliseconds / 5} ms c/u), {sizes.Average() / 1024:0} KB promedio");
+        else Fail("pantalla en vivo", $"llegaron {sizes.Count} de 5");
+        await phone.CommandAsync("REMOTE_INPUT", new JsonObject { ["action"] = "move", ["x"] = 5000, ["y"] = 5000 });
+        var pb = System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
+        var cur = System.Windows.Forms.Cursor.Position;
+        if (Math.Abs(cur.X - (pb.Left + pb.Width / 2)) <= 2 && Math.Abs(cur.Y - (pb.Top + pb.Height / 2)) <= 2) Ok("toque remoto mueve el puntero", $"{cur.X},{cur.Y}");
+        else Fail("toque remoto mueve el puntero", $"quedó en {cur.X},{cur.Y} (pantalla {pb})");
+        if (history.Items.Count == before) Ok("pantalla en vivo fuera del historial", "");
+        else Fail("pantalla en vivo fuera del historial", $"{history.Items.Count - before} entradas nuevas");
         await Cmd("NOTIFY", new JsonObject { ["text"] = "Te llama Prueba", ["title"] = "Lucy", ["pause_media"] = true });
         await Cmd("SHUTDOWN", new JsonObject { ["minutes"] = 20 }, expect: Status.NeedsConfirmation);
         await Cmd("MINIMIZE_WINDOWS");

@@ -74,6 +74,17 @@ class RemotoTest {
     }
 
     @Test
+    fun `mostrame la pc`() {
+        for (f in listOf("Lucy, mostrame la PC", "mostrame la pantalla", "mostrame la compu", "quiero ver la pantalla de la compu",
+            "controlá la computadora desde el celu", "quiero controlar la pc", "abrí la pantalla de la compu", "mostrame la notebook")) {
+            assertEquals(f, PcInterpreter.SHOW_PC, pc(f)?.first)
+        }
+        assertEquals("MINIMIZE_WINDOWS", pc("mostrame el escritorio")?.first)
+        assertEquals("GET_SCREEN", pc("¿qué hay en mi pantalla?")?.first)
+        assertTrue(pc("abrí Chrome en la compu")?.first != PcInterpreter.SHOW_PC)
+    }
+
+    @Test
     fun `entiende las ordenes de la computadora`() {
         assertEquals("TAKE_SCREENSHOT", pc("Lucy, sacá una captura de pantalla")?.first)
         assertEquals("MINIMIZE_WINDOWS", pc("Minimizá todas las ventanas")?.first)
