@@ -18,6 +18,8 @@ sealed class AppSettings
     /// <summary>Aviso en la bandeja cada vez que llega una orden.</summary>
     public bool NotifyOrders { get; set; }
     public bool CheckUpdates { get; set; } = true;
+    /// <summary>Instalar sola las versiones nuevas (2 segundos después de encontrarlas), sin preguntar.</summary>
+    public bool AutoUpdate { get; set; } = true;
     /// <summary>«Lucy en esta PC» (sin teléfono) activada.</summary>
     public bool LocalLucy { get; set; }
     /// <summary>Música «a escondidas»: Lucy maneja tu YouTube Music sin traerlo al frente ni mostrarlo.</summary>

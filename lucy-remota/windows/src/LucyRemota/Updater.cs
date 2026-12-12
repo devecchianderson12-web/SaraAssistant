@@ -87,7 +87,7 @@ static partial class Updater
     }
 
     /// <summary>Baja la versión nueva y la abre. null si salió bien (hay que cerrar ésta) o el error.</summary>
-    public static async Task<string?> InstallAsync(Release release, IProgress<int> progress, CancellationToken ct = default)
+    public static async Task<string?> InstallAsync(Release release, IProgress<int> progress, bool background = false, CancellationToken ct = default)
     {
         var current = Environment.ProcessPath;
         if (current == null) return "No encuentro dónde está Lucy Remota.";
@@ -116,7 +116,10 @@ static partial class Updater
             if (new FileInfo(tmp).Length < 5_000_000) throw new IOException("el archivo bajado no parece Lucy Remota");
             File.Move(tmp, target, overwrite: true);
             Log.Write($"Actualización bajada: {release.Name}");
-            using var _ = Process.Start(new ProcessStartInfo(target) { UseShellExecute = false, ArgumentList = { "--reemplazar", current } });
+            var start = new ProcessStartInfo(target) { UseShellExecute = false, ArgumentList = { "--reemplazar", current } };
+            // Actualizada sola con la ventana cerrada: la nueva arranca igual, en segundo plano.
+            if (background) start.ArgumentList.Add("--minimizada");
+            using var _ = Process.Start(start);
             return null;
         }
         catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException or TaskCanceledException or System.ComponentModel.Win32Exception)

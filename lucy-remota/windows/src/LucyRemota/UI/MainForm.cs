@@ -171,15 +171,19 @@ sealed class MainForm : LucyForm
         timer.Tick += (_, _) => RefreshStatus();
         timer.Start();
 
-        // Versiones nuevas: al rato de abrir y después cada 6 horas (si está activado).
+        // Versiones nuevas: al rato de abrir y después cada media hora (si está activado).
         var updates = new System.Windows.Forms.Timer { Interval = 15_000 };
         updates.Tick += async (_, _) =>
         {
-            updates.Interval = (int)TimeSpan.FromHours(6).TotalMilliseconds;
+            updates.Interval = (int)TimeSpan.FromMinutes(30).TotalMilliseconds;
             if (AppSettings.Current.CheckUpdates) await local.UpdateIfNeededAsync();
             if (AppSettings.Current.CheckUpdates) await CheckUpdatesAsync();
         };
         updates.Start();
+        // Recién actualizada sola: un aviso (si las notificaciones están prendidas).
+        var announce = new System.Windows.Forms.Timer { Interval = 3000 };
+        announce.Tick += (_, _) => { announce.Stop(); AnnounceUpdate(); };
+        announce.Start();
     }
 
     // ------------------------------------------------------------------ Páginas
@@ -330,7 +334,10 @@ sealed class MainForm : LucyForm
         page.Add(new Columns(Flow.Glyph(Glyphs.Update), text, new HBox(check, updateNow)) { Boxed = true, Margin = new Padding(0, 0, 0, 6), Padding = new Padding(16, 16, 18, 16) });
         var auto = new ToggleSwitch { Checked = AppSettings.Current.CheckUpdates };
         auto.CheckedChanged += (_, _) => Change(s => s.CheckUpdates = auto.Checked);
-        page.Add(Flow.Setting(Glyphs.Bell, "Buscar versiones nuevas sola", "Cada 6 horas; si hay una, aparece el botón «Actualizar» abajo a la izquierda", auto));
+        page.Add(Flow.Setting(Glyphs.Bell, "Buscar versiones nuevas sola", "Cada media hora, mientras Lucy Remota esté abierta (aunque sea en segundo plano)", auto));
+        var install = new ToggleSwitch { Checked = AppSettings.Current.AutoUpdate };
+        install.CheckedChanged += (_, _) => Change(s => s.AutoUpdate = install.Checked);
+        page.Add(Flow.Setting(Glyphs.Update, "Instalarlas sola", "Apenas encuentra una versión nueva, a los 2 segundos se actualiza y vuelve a abrirse como estaba, sin que tengas que hacer nada. Apagado: aparece el botón «Actualizar»", install));
         return page;
     }
 
@@ -572,7 +579,27 @@ sealed class MainForm : LucyForm
         var release = await Updater.AvailableAsync();
         if (release == null || IsDisposed || pendingUpdate?.Version == release.Version) return;
         Offer(release);
+        if (AppSettings.Current.AutoUpdate && !Environment.GetCommandLineArgs().Contains("--autoprueba"))
+        {
+            // Sola: a los 2 segundos se baja, se instala y se vuelve a abrir como estaba.
+            Log.Write($"Versión nueva V{release.Label}: se instala sola");
+            await Task.Delay(2000);
+            if (!IsDisposed && !installing) await InstallUpdateAsync(release, ask: false);
+            return;
+        }
         Notify("Lucy Remota", $"Hay una versión nueva (V{release.Label}). Abrí Lucy Remota y tocá «Actualizar».", 5000);
+    }
+
+    /// <summary>La abrió la versión anterior al actualizarse.</summary>
+    public bool JustUpdated { get; init; }
+
+    bool announced;
+
+    void AnnounceUpdate()
+    {
+        if (!JustUpdated || announced) return;
+        announced = true;
+        Notify("Lucy Remota", $"Se actualizó sola a la V{Updater.CurrentName}.", 4000);
     }
 
     void Offer(Updater.Release release)
@@ -588,18 +615,20 @@ sealed class MainForm : LucyForm
     }
 
     /// <summary>Baja la versión nueva, la abre y cierra ésta. false si no se pudo (avisa por qué).</summary>
-    internal async Task<bool> InstallUpdateAsync(Updater.Release release)
+    internal async Task<bool> InstallUpdateAsync(Updater.Release release, bool ask = true)
     {
         if (installing) return false;
-        if (MessageBox.Show(this, $"¿Actualizo Lucy Remota a la V{release.Label}? Se cierra un momento y se vuelve a abrir sola; los teléfonos vinculados se mantienen.",
+        if (ask && MessageBox.Show(this, $"¿Actualizo Lucy Remota a la V{release.Label}? Se cierra un momento y se vuelve a abrir sola; los teléfonos vinculados se mantienen.",
                 "Lucy Remota", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
         installing = true;
-        ShowFromTray();
+        // Sola y en segundo plano: no se muestra nada; la nueva arranca también en segundo plano.
+        var background = !ask && !Visible;
+        if (ask) ShowFromTray();
         void Say(string t) { status.Text = updateStatus.Text = t; Flow.Relayout(status); Flow.Relayout(updateStatus); }
         status.ForeColor = Theme.Text;
         Say("Bajando la actualización…");
         var progress = new Progress<int>(p => Say($"Bajando la actualización… {p} %"));
-        var error = await Updater.InstallAsync(release, progress);
+        var error = await Updater.InstallAsync(release, progress, background);
         installing = false;
         if (error == null)
         {
@@ -608,7 +637,9 @@ sealed class MainForm : LucyForm
         }
         RefreshStatus();
         updateStatus.Text = error;
-        MessageBox.Show(this, error, "Lucy Remota", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        // Sola: no se molesta con ventanas; queda el botón «Actualizar» y se reintenta en la próxima búsqueda.
+        if (ask) MessageBox.Show(this, error, "Lucy Remota", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        else pendingUpdate = null;
         return false;
     }
 
