@@ -85,12 +85,12 @@ static class SelfTest
         // Buscador de programas: letra por letra, como el de Windows (menú Inicio + registro + portables).
         await apps.Index.WaitFirstAsync(TimeSpan.FromSeconds(60));
         Info("programas fuera del menú Inicio", $"{apps.Index.Entries.Count}: " + string.Join(", ", apps.Index.Entries.Take(12).Select(e => $"{e.Name} ({e.Kind})")));
-        foreach (var q in new[] { "n", "no", "not", "notep", "paint", "chr", "edg", "pwsh", "fotoshop" })
+        foreach (var typed in new[] { "n", "no", "not", "notep", "paint", "chr", "edg", "pwsh", "fotoshop" })
         {
-            var sw = Stopwatch.StartNew();
-            var r = (await phone.CommandAsync("SEARCH_APPLICATIONS", new JsonObject { ["query"] = q, ["limit"] = 5 }))[^1];
-            var names = r["result"]?["apps"]?.AsArray().Select(a => a!["name"]!.GetValue<string>()).ToList() ?? [];
-            Info($"buscar «{q}»", $"{sw.ElapsedMilliseconds} ms → {string.Join(" | ", names)}");
+            var ssw = Stopwatch.StartNew();
+            var sr = (await phone.CommandAsync("SEARCH_APPLICATIONS", new JsonObject { ["query"] = typed, ["limit"] = 5 }))[^1];
+            var found = sr["result"]?["apps"]?.AsArray().Select(a => a!["name"]!.GetValue<string>()).ToList() ?? [];
+            Info($"buscar «{typed}»", $"{ssw.ElapsedMilliseconds} ms → {string.Join(" | ", found)}");
         }
         var np = (await phone.CommandAsync("SEARCH_APPLICATIONS", new JsonObject { ["query"] = "notep" }))[^1]["result"]?["apps"]?.AsArray();
         if (np?.FirstOrDefault()?["name"]?.GetValue<string>()?.Contains("Notepad", StringComparison.OrdinalIgnoreCase) == true) Ok("buscar programa letra por letra", "«notep» → Notepad primero");
