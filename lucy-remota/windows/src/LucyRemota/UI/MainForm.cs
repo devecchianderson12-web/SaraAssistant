@@ -10,7 +10,7 @@ namespace LucyRemota.UI;
 /// su anillo. Al cerrarla queda en la bandeja; «Salir» la cierra del todo. Se puede ocultar del todo
 /// (sin ícono ni barra de tareas): vuelve a verse abriendo el .exe otra vez o con Ctrl+Alt+Shift+L.
 /// </summary>
-sealed class MainForm : LucyForm
+sealed class MainForm : LucyForm, IMessageFilter
 {
     readonly PcLink link;
     readonly IPcStore store;
@@ -129,6 +129,7 @@ sealed class MainForm : LucyForm
         AddPage(Glyphs.Update, "Actualizaciones", BuildUpdates());
         AddPage(Glyphs.Settings, "Configuración", BuildSettings());
         ShowPage(0);
+        Application.AddMessageFilter(this);
 
         // ---- Bandeja
         tray = new NotifyIcon { Icon = Icon, Text = "Lucy Remota", Visible = !AppSettings.Current.HideApp };
@@ -139,6 +140,7 @@ sealed class MainForm : LucyForm
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Lucy en esta PC: abrir", null, async (_, _) => { if (local.IsRunning) local.Show(); else await local.StartAsync(showWindow: true); });
         menu.Items.Add("Lucy en esta PC: hablar", null, (_, _) => local.Talk());
+        menu.Items.Add("Ver registro", null, (_, _) => Modules.M.ShellOpen(Paths.File("registro.txt")));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Salir", null, (_, _) => ExitApp());
         tray.ContextMenuStrip = menu;
@@ -482,7 +484,28 @@ sealed class MainForm : LucyForm
 
     // ------------------------------------------------------------------ Navegación
 
+    /// <summary>
+    /// La rueda del mouse mueve la página aunque el puntero esté sobre una tarjeta o un texto (salvo
+    /// sobre una lista desplegable abierta).
+    /// </summary>
+    public bool PreFilterMessage(ref Message m)
+    {
+        if (m.Msg != 0x020A || current == null || !Visible || IsDisposed) return false;
+        var target = FromHandle(m.HWnd);
+        if (target is ComboBox { DroppedDown: true }) return false;
+        var inPage = false;
+        for (var c = target; c != null; c = c.Parent)
+            if (c == current) { inPage = true; break; }
+        if (!inPage) return false;
+        var delta = (short)((long)m.WParam >> 16 & 0xFFFF);
+        current.ScrollBy(-delta * 72 / 120);
+        return true;
+    }
+
     internal int PageCount => pages.Count;
+
+    /// <summary>Para la autoprueba: la página que se ve, con scroll.</summary>
+    internal Page? CurrentPage => current;
 
     internal void ShowPage(int index)
     {
@@ -707,6 +730,7 @@ sealed class MainForm : LucyForm
     void ExitApp()
     {
         exiting = true;
+        Application.RemoveMessageFilter(this);
         try { local.StopAsync().Wait(5000); } catch { }
         tray.Visible = false;
         Close();

@@ -183,7 +183,18 @@ class VBox : Panel, IMeasure
         {
             var total = y - AutoScrollPosition.Y + Padding.Bottom;
             if (AutoScrollMinSize.Height != total) AutoScrollMinSize = new Size(0, total);
+            // Sin esto Windows nunca muestra la barra (la acomodada es a mano, no la de WinForms).
+            AdjustFormScrollbars(true);
         }
+    }
+
+    /// <summary>Baja o sube la página (la rueda del mouse, esté donde esté el puntero adentro).</summary>
+    public void ScrollBy(int pixels)
+    {
+        if (!AutoScroll) return;
+        var max = Math.Max(0, AutoScrollMinSize.Height - ClientSize.Height);
+        var y = Math.Clamp(-AutoScrollPosition.Y + pixels, 0, max);
+        AutoScrollPosition = new Point(0, y);
     }
 
     public void Add(params Control[] cs)

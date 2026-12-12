@@ -135,6 +135,17 @@ static class SelfTest
             form.ShowPage(i);
             Shot($"pagina-{(i < names.Length ? names[i] : i.ToString())}.png");
         }
+        // Configuración es más alta que la ventana: tiene que haber barra y la rueda tiene que bajarla.
+        form.ShowPage(form.PageCount - 1);
+        Shot("pagina-configuracion.png");
+        var cfg = form.CurrentPage!;
+        var wheel = new Message { HWnd = cfg.Controls[cfg.Controls.Count - 1].Handle, Msg = 0x020A, WParam = (nint)((-120 * 30) << 16) };
+        ((IMessageFilter)form).PreFilterMessage(ref wheel);
+        for (var i = 0; i < 10; i++) { Application.DoEvents(); Thread.Sleep(30); }
+        var scrolled = -cfg.AutoScrollPosition.Y;
+        if (cfg.VerticalScroll.Visible && scrolled > 0) Ok("scroll de la página", $"barra visible, la rueda bajó {scrolled} px");
+        else Fail("scroll de la página", $"barra: {cfg.VerticalScroll.Visible}, bajó {scrolled} px (alto {cfg.AutoScrollMinSize.Height}, ventana {cfg.ClientSize.Height})");
+        Shot("pagina-configuracion-abajo.png");
         form.ShowPage(0);
         Ok("ventanas", "capturas: receptor, vincular y cada página");
         form.Hide();
