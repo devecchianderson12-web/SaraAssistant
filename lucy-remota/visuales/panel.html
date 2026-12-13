@@ -53,7 +53,8 @@
   #pildora { display: flex; align-items: center; gap: 8px; padding: 5px 12px; border: 1px solid var(--linea); border-radius: 999px; background: var(--vidrio); }
   #pildora .rotulo { color: var(--estado); transition: color 0.4s; }
   .punto { width: 7px; height: 7px; border-radius: 50%; background: var(--estado); box-shadow: 0 0 8px var(--estado); transition: background 0.4s, box-shadow 0.4s; flex: none; }
-  @media (max-width: 1180px) { .pestana span { display: none; } .pestana { padding: 0 9px; } #nombre-visual { display: none; } }
+  @media (max-width: 1240px) { #nombre-visual, #nombre-visual + .separador, #btn-cambiar span { display: none; } #btn-cambiar { padding: 0 9px; } #arriba { gap: 10px; } .pestana { padding: 0 10px; } }
+  @media (max-width: 1000px) { .pestana span { display: none; } .pestana { padding: 0 9px; } }
 
   /* ---------- paneles ---------- */
   .painel { position: relative; border: 1px solid var(--linea); background: var(--vidrio); border-radius: 2px; padding: 10px 12px; min-height: 0; }
