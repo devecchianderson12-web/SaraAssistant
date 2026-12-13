@@ -50,12 +50,20 @@ public sealed class CommandRegistry
     /// Procesa una orden. [send] manda cada estado al teléfono (received → processing → final).
     /// [clockOffsetMs] = hora de la PC − hora del teléfono (medida al conectarse).
     /// </summary>
+    /// <summary>Si devuelve true, las órdenes que llegan del teléfono se rechazan (modo «Lucy local» de la PC).</summary>
+    public Func<bool>? PhoneOrdersBlocked { get; set; }
+
     public async Task HandleAsync(string device, JsonObject cmd, long clockOffsetMs, Func<JsonObject, Task> send, CancellationToken ct)
     {
         var id = cmd.Str("command_id");
         if (id is null || id.Length is < 8 or > 64 || !id.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
         {
             await send(StatusMessage(id ?? "", Status.Invalid, "La orden no tiene un identificador válido.", code: "bad_id"));
+            return;
+        }
+        if (!device.StartsWith("Lucy PC", StringComparison.Ordinal) && PhoneOrdersBlocked?.Invoke() == true)
+        {
+            await send(StatusMessage(id, Status.Unauthorized, "Lucy PC está en modo «Lucy local»: no recibe órdenes del teléfono. Apagalo en la pestaña «Lucy local» de la PC.", code: "local_mode"));
             return;
         }
         Prune();

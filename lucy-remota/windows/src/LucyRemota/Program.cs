@@ -68,9 +68,11 @@ static class Program
         var minimized = args.Contains("--minimizada") || AppSettings.Current.StartMinimized;
         // «Lucy en esta PC»: si estaba activada, se abre sola con Lucy Remota.
         var local = new LocalLucy();
-        // Con la escucha continua prendida, la Lucy de antes no se abre (si no, contestan las dos).
-        if (AppSettings.Current.Listen) AppSettings.Update(x => x.LocalLucy = false);
-        else if (AppSettings.Current.LocalLucy) _ = local.StartAsync();
+        // La Lucy de antes (la que se bajaba en un .zip) ya no se usa nunca: «Lucy local» va por dentro.
+        if (AppSettings.Current.LocalLucy) AppSettings.Update(x => x.LocalLucy = false);
+        _ = local.ShutdownOldAsync();
+        // En modo «Lucy local» no se aceptan órdenes del teléfono.
+        registry.PhoneOrdersBlocked = () => AppSettings.Current.LocalMode;
         var form = new MainForm(link, store, history, apps, local, startHidden: minimized) { JustUpdated = oldExe != null, Registry = registry };
         // Otra copia pidió mostrarse.
         ThreadPool.RegisterWaitForSingleObject(showSignal, (_, _) => form.BeginInvoke(form.ShowFromTray), null, -1, false);

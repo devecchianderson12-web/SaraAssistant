@@ -169,6 +169,23 @@ static class SelfTest
             if (bad.Count == 0) Ok("palabra «Lucy»", $"{yes.Length} llamadas reconocidas y {no.Length} frases ajenas ignoradas");
             else Fail("palabra «Lucy»", "se equivocó con: " + string.Join(" | ", bad));
         }
+        // Modo «Lucy local»: rechaza las órdenes del teléfono; apagado (de fábrica) las hace como siempre.
+        try
+        {
+            string? got = null;
+            Task Catch(System.Text.Json.Nodes.JsonObject m) { got = m["status"]?.GetValue<string>(); return Task.CompletedTask; }
+            System.Text.Json.Nodes.JsonObject Cmd() => new() { ["command_id"] = Guid.NewGuid().ToString("N"), ["intent"] = "GET_TIME", ["params"] = new System.Text.Json.Nodes.JsonObject(), ["sent_at"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
+            registry.PhoneOrdersBlocked = () => true;
+            await registry.HandleAsync("telefono-prueba", Cmd(), 0, Catch, CancellationToken.None);
+            var blocked = got;
+            registry.PhoneOrdersBlocked = () => false;
+            await registry.HandleAsync("telefono-prueba", Cmd(), 0, Catch, CancellationToken.None);
+            var normal = got;
+            registry.PhoneOrdersBlocked = null;
+            if (blocked == Status.Unauthorized && normal != Status.Unauthorized) Ok("modo Lucy local", $"prendido rechaza órdenes de Android ({blocked}); apagado las hace ({normal})");
+            else Fail("modo Lucy local", $"prendido: {blocked}, apagado: {normal}");
+        }
+        catch (Exception e) { Fail("modo Lucy local", e.GetType().Name + ": " + e.Message); }
         // Memoria y recordatorios (sin IA): se guardan, se listan y se borran.
         try
         {

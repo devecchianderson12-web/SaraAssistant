@@ -216,7 +216,7 @@ sealed class MainForm : LucyForm, IMessageFilter
             try { tray.ShowBalloonTip(10_000, "Recordatorio de Lucy", r.Text, ToolTipIcon.Info); } catch (Exception) { }
         });
         live.Confirm = AskAsync;
-        if (AppSettings.Current.Listen && Secrets.Get(Secrets.Google).Length > 0)
+        if (AppSettings.Current.LocalMode && Secrets.Get(Secrets.Google).Length > 0)
         {
             // La Lucy de antes también escucha «Lucy»: con las dos prendidas respondería dos veces.
             if (AppSettings.Current.LocalLucy) Change(x => x.LocalLucy = false);
@@ -236,7 +236,7 @@ sealed class MainForm : LucyForm, IMessageFilter
         {
             "listening" => live.Awake ? "Te escucho…" : "Decile «Lucy»",
             "thinking" => "Pensando…", "speaking" => "Hablando…",
-            _ => AppSettings.Current.Listen ? "Conectando…" : "Apagada",
+            _ => AppSettings.Current.LocalMode ? "Conectando…" : "Apagada",
         };
         mini.SetState(st, text);
         mini.Opacity = Math.Clamp(AppSettings.Current.MiniOpacity, 30, 100) / 100.0;
@@ -244,7 +244,7 @@ sealed class MainForm : LucyForm, IMessageFilter
         // y queda unos segundos después para que se lea lo que dijo.
         var talking = st is "thinking" or "speaking";
         if (talking) miniUntil = DateTime.Now.AddSeconds(4);
-        var allowed = AppSettings.Current.MiniWidget && AppSettings.Current.Listen && live.Running
+        var allowed = AppSettings.Current.MiniWidget && AppSettings.Current.LocalMode && live.Running
             && (WindowState == FormWindowState.Minimized || !Visible || ActiveForm != this);
         var show = allowed && (talking || DateTime.Now < miniUntil);
         if (show && !mini.Visible) mini.Show();
@@ -267,8 +267,8 @@ sealed class MainForm : LucyForm, IMessageFilter
 
     object LiveEvent()
     {
-        var on = AppSettings.Current.Listen;
-        var text = !on ? "Apagada" : Secrets.Get(Secrets.Google).Length == 0 ? "Falta la clave de Google" : live?.State switch
+        var on = AppSettings.Current.LocalMode;
+        var text = !on ? "Apagada: Lucy PC recibe las órdenes de Lucy de Android" : Secrets.Get(Secrets.Google).Length == 0 ? "Falta la clave de Google" : live?.State switch
         {
             "listening" => live.Awake ? (AppSettings.Current.OnlyWhenCalled ? "En charla con vos" : "Escuchando") : "Atenta: decile «Lucy»",
             "thinking" => "Pensando", "speaking" => "Hablando", _ => "Conectando…",
@@ -280,7 +280,7 @@ sealed class MainForm : LucyForm, IMessageFilter
 
     async Task RestartLiveAsync()
     {
-        if (live == null || !AppSettings.Current.Listen) return;
+        if (live == null || !AppSettings.Current.LocalMode) return;
         await live.StopAsync();
         live.Start();
         PushLive();
@@ -462,7 +462,7 @@ sealed class MainForm : LucyForm, IMessageFilter
             {
                 var on = a.TryGetProperty("on", out var o) && o.ValueKind == JsonValueKind.True;
                 if (on && Secrets.Get(Secrets.Google).Length == 0) throw new UserError("Primero pegá tu clave de Google en el engranaje › Clave de Google (es gratis).");
-                Change(x => x.Listen = on);
+                Change(x => x.LocalMode = on);
                 SetupLive();
                 if (on)
                 {

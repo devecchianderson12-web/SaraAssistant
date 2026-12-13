@@ -336,8 +336,8 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="2.4"/><circle cx="8" cy="8" r="6"/></svg><span>Inicio</span></button>
     <button class="pestana" role="tab" data-pagina="conexion" aria-selected="false" title="Conexión">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="4.5" y="1.5" width="7" height="13" rx="1.5"/><path d="M7 12h2"/></svg><span>Conexión</span></button>
-    <button class="pestana" role="tab" data-pagina="lucypc" aria-selected="false" title="Lucy PC">
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg><span>Lucy PC</span></button>
+    <button class="pestana" role="tab" data-pagina="lucypc" aria-selected="false" title="Lucy local">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg><span>Lucy local</span></button>
     <button class="pestana" role="tab" data-pagina="programas" aria-selected="false" title="Programas">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="2.5" width="13" height="9" rx="1"/><path d="M5.5 14h5M8 11.5V14"/></svg><span>Programas</span></button>
     <button class="pestana" role="tab" data-pagina="historial" aria-selected="false" title="Historial">
@@ -460,14 +460,14 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
 
 <!-- Lucy PC -->
 <section id="pag-lucypc" class="pagina" hidden><div class="contenido">
-  <h1>Lucy en esta PC</h1><p class="bajada">Lucy completa en esta computadora, sin teléfono.</p>
+  <h1>Lucy local</h1><p class="bajada">De fábrica, Lucy PC recibe las órdenes de Lucy de Android, como siempre. Si activás «Lucy local», Lucy te escucha directo en esta computadora (sin teléfono) y deja de aceptar órdenes de Android hasta que lo apagues. No se descarga nada.</p>
   <div class="grilla2">
     <section class="painel ancha">
-      <h2>Escucha continua (como Jarvis)</h2>
+      <h2>Lucy local (escucha en la PC, como Jarvis)</h2>
       <p id="vivo-estado" class="grande-estado">—</p>
       <p class="fraco chico">Con el programa abierto, Lucy escucha todo el tiempo. Decí «Lucy» o «ey Lucy» y te responde al toque; después seguí charlando y pidiéndole cosas sin repetir el nombre (si pasan 30 segundos sin hablarle, vuelve a esperar «Lucy»). Funciona igual con la ventana minimizada. Si hablás por encima, se calla. Usa tu clave de Google (gratis) y la voz que elijas en el engranaje.</p>
       <div class="opciones" style="margin-top:10px">
-        <label class="opcion"><span class="tit">Escuchar siempre</span><span class="desc">Prendida, Lucy está atenta mientras el programa esté abierto.</span><input id="sw-vivo" type="checkbox" role="switch"></label>
+        <label class="opcion"><span class="tit">Activar Lucy local</span><span class="desc">Prendida: Lucy escucha en la PC y las órdenes de Lucy de Android quedan desactivadas. Apagada: funciona con Lucy de Android como antes.</span><input id="sw-vivo" type="checkbox" role="switch"></label>
         <label class="opcion"><span class="tit">Sólo cuando me llaman «Lucy»</span><span class="desc">Si charlás con otra persona, Lucy no se mete. Apagado, responde a todo lo que oye (como Jarvis).</span><input type="checkbox" role="switch" data-ajuste="OnlyWhenCalled"></label>
         <label class="opcion"><span class="tit">Globito cuando Lucy habla</span><span class="desc">Cuando Lucy te va a responder o te está hablando (y la ventana no está al frente), aparece un globito con lo que dice, como la Lucy de antes. Se arrastra; doble clic abre la ventana.</span><input type="checkbox" role="switch" data-ajuste="MiniWidget"></label>
         <label class="opcion"><span class="tit">Opacidad del globito: <b id="mini-opacidad-val">92 %</b></span><span class="desc">Más bajo = más transparente.</span><input type="range" id="mini-opacidad" min="30" max="100" step="5" value="92" style="accent-color:var(--primario,#ff2ea6);width:160px"></label>
@@ -476,7 +476,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
       <div class="botonera"><select id="mic-vivo" style="flex:1"></select><button id="btn-mic-vivo" class="boton" type="button">Usar este micrófono</button></div>
       <p id="vivo-res" class="resultado" role="status"></p>
     </section>
-    <section class="painel ancha">
+    <section class="painel ancha" hidden>
       <h2>Lucy con la palabra «Lucy» (la de antes)</h2>
       <p id="local-estado" class="grande-estado">—</p>
       <p id="local-detalle" class="fraco chico">—</p>
@@ -487,7 +487,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
         <button data-local="hablar" class="boton" type="button">Hablar</button>
       </div>
     </section>
-    <section class="painel ancha">
+    <section class="painel ancha" hidden>
       <h2>Micrófono</h2>
       <p class="fraco chico">El que usa Lucy para escucharte.</p>
       <div class="botonera"><select id="microfono" style="flex:1"></select><button id="btn-microfono" class="boton" type="button">Usar</button></div>

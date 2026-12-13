@@ -49,7 +49,8 @@ sealed class AppSettings
     /// <summary>Con auriculares Lucy escucha mientras habla; sin ellos, se hace la sorda mientras habla (no se oye a sí misma).</summary>
     public bool Headphones { get; set; }
     /// <summary>Escucha continua (como Jarvis): el micrófono siempre abierto mientras el programa está abierto.</summary>
-    public bool Listen { get; set; } = true;
+    /// <summary>«Lucy local»: Lucy escucha en la PC sola y NO acepta órdenes del teléfono. Apagado (de fábrica) = como siempre, las órdenes vienen de Lucy de Android.</summary>
+    public bool LocalMode { get; set; }
     /// <summary>Sólo responde cuando la llaman «Lucy» / «ey Lucy» (después sigue la charla unos segundos sin repetirlo).</summary>
     public bool OnlyWhenCalled { get; set; } = true;
     /// <summary>Cómo habla: «formal» (JARVIS, «señor»; la de fábrica), «formal-senora» o «informal» (la Lucy de toda la vida, con «vos»).</summary>
