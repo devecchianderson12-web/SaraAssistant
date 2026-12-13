@@ -57,6 +57,8 @@ sealed class AppSettings
     /// <summary>Globito flotante de Lucy cuando la ventana está minimizada (reacciona a la voz, como Jarvis).</summary>
     public bool MiniWidget { get; set; } = true;
     /// <summary>Dónde dejaste el globito (-1: esquina de arriba a la derecha).</summary>
+    /// <summary>Opacidad del globito (30 a 100 %).</summary>
+    public int MiniOpacity { get; set; } = 92;
     public int MiniX { get; set; } = -1;
     public int MiniY { get; set; } = -1;
     /// <summary>Micrófono de la escucha continua (vacío: el de Windows).</summary>

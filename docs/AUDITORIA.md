@@ -343,3 +343,9 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 - «Informal (la Lucy/Sara de toda la vida)»: con «vos», cercana (la de antes). En el celular también queda «Con humor».
 - Quien tenía la de fábrica anterior («amiga») pasa a JARVIS; se vuelve a la informal en Ajustes › Personalidad (celular) o Ajustes › General › Cómo te habla (PC).
 - Las instrucciones de la IA ya no fijan el voseo: el idioma y el trato salen de la personalidad.
+
+## Lucy PC 1.8.5 — Lucy autónoma (pantalla, memoria, recordatorios)
+- Herramientas propias de la escucha continua: `look_at_screen` (manda una captura a Gemini Live y la describe), `remember` / `forget` (memoria.json, se le pasa a la IA al conectar), `set_reminder` (en X minutos, a una hora, o todos los días), `list_reminders`, `cancel_reminder`.
+- Los recordatorios vencen solos: Lucy los dice en voz alta aunque no la hayas llamado, con globo en la bandeja y línea en el panel.
+- Globito: ahora sólo aparece cuando Lucy va a responder o está hablando (y la ventana no está al frente); se va a los 4 s. Nuevo ajuste «Opacidad del globito» (30–100 %).
+- Autoprueba: memoria y recordatorios (sin IA), captura de pantalla, y con voz: «acordate…», «recordame…», «mirá la pantalla» y un recordatorio que vence solo.

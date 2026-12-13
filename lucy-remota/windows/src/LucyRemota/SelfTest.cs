@@ -169,6 +169,33 @@ static class SelfTest
             if (bad.Count == 0) Ok("palabra «Lucy»", $"{yes.Length} llamadas reconocidas y {no.Length} frases ajenas ignoradas");
             else Fail("palabra «Lucy»", "se equivocó con: " + string.Join(" | ", bad));
         }
+        // Memoria y recordatorios (sin IA): se guardan, se listan y se borran.
+        try
+        {
+            var fact = "dato de prueba " + Guid.NewGuid().ToString("N")[..5];
+            Memory.Remember(fact);
+            var saved = Memory.ForPrompt().Contains(fact);
+            Memory.Forget(fact);
+            var gone = !Memory.All().Contains(fact);
+            var r1 = Reminders.FromTool(new System.Text.Json.Nodes.JsonObject { ["text"] = "prueba diaria", ["at_time"] = "07:15", ["daily"] = true });
+            var r2 = Reminders.FromTool(new System.Text.Json.Nodes.JsonObject { ["text"] = "prueba ya", ["in_minutes"] = 1 });
+            var bad = Reminders.FromTool(new System.Text.Json.Nodes.JsonObject { ["text"] = "x", ["at_time"] = "25:99" });
+            var old = Reminders.Add("prueba vencida", DateTime.Now.AddMinutes(-1), false);
+            var due = Reminders.TakeDue();
+            var ok = saved && gone && r1.StartsWith("Listo") && r1.Contains("todos los días a las 07:15") && r2.StartsWith("Listo") && bad.StartsWith("ERROR")
+                && due.Any(x => x.Id == old.Id) && !Reminders.All().Any(x => x.Id == old.Id);
+            Reminders.Cancel("prueba diaria"); Reminders.Cancel("prueba ya");
+            if (ok) Ok("memoria y recordatorios", "guarda, olvida, agenda (una vez y diario) y avisa a la hora");
+            else Fail("memoria y recordatorios", $"memoria {saved}/{gone} · «{r1}» · «{r2}» · «{bad}» · vencidos {due.Count}");
+        }
+        catch (Exception e) { Fail("memoria y recordatorios", e.GetType().Name + ": " + e.Message); }
+        try
+        {
+            var jpg = await Task.Run(() => ScreenEye.Capture());
+            if (jpg.Length > 2000 && jpg[0] == 0xFF && jpg[1] == 0xD8) Ok("ver la pantalla", $"captura de {jpg.Length / 1024} KB lista para la IA");
+            else Fail("ver la pantalla", "captura vacía");
+        }
+        catch (Exception e) { Fail("ver la pantalla", e.GetType().Name + ": " + e.Message); }
         if (Secrets.UsingBuiltIn(Secrets.Google)) Ok("clave de Gemini", "viene adentro del .exe (la misma de Sara y Lucy del celular)");
         else Info("clave de Gemini", "este .exe no trae clave (compilado sin el secreto)");
         var liveKey = Environment.GetEnvironmentVariable("LUCY_PRUEBA_GEMINI") ?? "";
@@ -190,7 +217,7 @@ static class SelfTest
             {
                 var probeStart = DateTime.Now;
                 string voice;
-                try { voice = await new LiveLucy(registry).ProbeVoiceAsync(liveKey, audios, new CancellationTokenSource(TimeSpan.FromSeconds(150)).Token); }
+                try { voice = await new LiveLucy(registry).ProbeVoiceAsync(liveKey, audios, new CancellationTokenSource(TimeSpan.FromSeconds(330)).Token); }
                 finally
                 {
                     // Lo que abrió la prueba (el bloc de notas) se cierra: si no, la autoprueba nunca termina.

@@ -26,6 +26,10 @@ PRUEBAS = {
     "ajena": "Che, Martín, ¿me pasás el control de la tele? Y después abrí la ventana, que hace calor.",
     "archivo": "Lucy, creá un archivo en el escritorio que se llame prueba de Lucy y que diga hola mundo.",
     "bloc": "Lucy, abrí el bloc de notas.",
+    "seguir": "Y ahora cerrá el bloc de notas.",
+    "memoria": "Lucy, acordate que mi color favorito es el verde.",
+    "recordatorio": "Lucy, recordame en diez minutos tomar agua.",
+    "pantalla": "Lucy, mirá la pantalla y decime qué ves.",
 }
 TEXTOS = {
     "muestra": "Hola, soy Lucy, tu asistente personal. ¿En qué te ayudo?",

@@ -206,7 +206,15 @@ sealed class MainForm : LucyForm, IMessageFilter
         live.Level += v => mini?.SetLevel(v);
         Resize += (_, _) => UpdateMini();
         VisibleChanged += (_, _) => UpdateMini();
+        Activated += (_, _) => UpdateMini();
+        Deactivate += (_, _) => UpdateMini();
         AppSettings.Changed += () => Ui(UpdateMini);
+        live.ReminderFired += r => Ui(() =>
+        {
+            panel?.Push(new { evento = "linea", quien = "sistema", texto = "⏰ " + r.Text });
+            mini?.SetLine("sistema", "⏰ " + r.Text);
+            try { tray.ShowBalloonTip(10_000, "Recordatorio de Lucy", r.Text, ToolTipIcon.Info); } catch (Exception) { }
+        });
         live.Confirm = AskAsync;
         if (AppSettings.Current.Listen && Secrets.Get(Secrets.Google).Length > 0)
         {
@@ -231,9 +239,30 @@ sealed class MainForm : LucyForm, IMessageFilter
             _ => AppSettings.Current.Listen ? "Conectando…" : "Apagada",
         };
         mini.SetState(st, text);
-        var show = AppSettings.Current.MiniWidget && AppSettings.Current.Listen && live.Running && (WindowState == FormWindowState.Minimized || !Visible);
+        mini.Opacity = Math.Clamp(AppSettings.Current.MiniOpacity, 30, 100) / 100.0;
+        // Sólo aparece cuando Lucy te va a responder o te está hablando (como la Lucy de antes),
+        // y queda unos segundos después para que se lea lo que dijo.
+        var talking = st is "thinking" or "speaking";
+        if (talking) miniUntil = DateTime.Now.AddSeconds(4);
+        var allowed = AppSettings.Current.MiniWidget && AppSettings.Current.Listen && live.Running
+            && (WindowState == FormWindowState.Minimized || !Visible || ActiveForm != this);
+        var show = allowed && (talking || DateTime.Now < miniUntil);
         if (show && !mini.Visible) mini.Show();
         else if (!show && mini.Visible) mini.Hide();
+        if (show && !talking)
+        {
+            miniHide ??= new System.Windows.Forms.Timer { Interval = 500 };
+            miniHide.Tick -= MiniTick; miniHide.Tick += MiniTick;
+            miniHide.Start();
+        }
+        else miniHide?.Stop();
+    }
+
+    DateTime miniUntil;
+    System.Windows.Forms.Timer? miniHide;
+    void MiniTick(object? sender, EventArgs e)
+    {
+        if (DateTime.Now >= miniUntil) { miniHide?.Stop(); UpdateMini(); }
     }
 
     object LiveEvent()
@@ -538,6 +567,12 @@ sealed class MainForm : LucyForm, IMessageFilter
                 var level = Math.Clamp(value.GetInt32(), 0, 3);
                 Change(x => x.FilesLevel = level);
                 break;
+            case "MiniOpacity":
+                if (value.ValueKind != JsonValueKind.Number) throw new UserError("Opacidad inválida.");
+                var op = Math.Clamp(value.GetInt32(), 30, 100);
+                Change(x => x.MiniOpacity = op);
+                Ui(UpdateMini);
+                break;
             case "MusicApp":
                 var app = value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
                 Change(x => x.MusicApp = app);
@@ -630,7 +665,7 @@ sealed class MainForm : LucyForm, IMessageFilter
             {
                 s.PcName, Autostart = autostart, s.StartMinimized, s.FilesLevel, s.AllowEmail, s.AllowWeb, s.MusicApp, s.HiddenMusic,
                 s.UseRelay, s.RelayUrl, s.SaveHistory, s.NotifyOrders, s.ShowNotifications, s.HideApp, s.CheckUpdates, s.AutoUpdate,
-                s.AllowApps, s.Estetica, s.UserName, s.VoiceSource, s.GoogleVoice, s.Headphones, s.OnlyWhenCalled, s.MiniWidget, s.Personality,
+                s.AllowApps, s.Estetica, s.UserName, s.VoiceSource, s.GoogleVoice, s.Headphones, s.OnlyWhenCalled, s.MiniWidget, s.MiniOpacity, s.Personality,
             },
             voces = LiveLucy.Voices.Select(v => new { id = v.Id, desc = v.Desc }).ToList(),
             claveGoogle = Secrets.Hint(Secrets.Google),

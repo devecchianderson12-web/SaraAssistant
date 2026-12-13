@@ -469,7 +469,8 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
       <div class="opciones" style="margin-top:10px">
         <label class="opcion"><span class="tit">Escuchar siempre</span><span class="desc">Prendida, Lucy está atenta mientras el programa esté abierto.</span><input id="sw-vivo" type="checkbox" role="switch"></label>
         <label class="opcion"><span class="tit">Sólo cuando me llaman «Lucy»</span><span class="desc">Si charlás con otra persona, Lucy no se mete. Apagado, responde a todo lo que oye (como Jarvis).</span><input type="checkbox" role="switch" data-ajuste="OnlyWhenCalled"></label>
-        <label class="opcion"><span class="tit">Globito flotante al minimizar</span><span class="desc">Con la ventana minimizada, un globito arriba a la derecha muestra a Lucy escuchando y hablando (se arrastra; doble clic abre la ventana).</span><input type="checkbox" role="switch" data-ajuste="MiniWidget"></label>
+        <label class="opcion"><span class="tit">Globito cuando Lucy habla</span><span class="desc">Cuando Lucy te va a responder o te está hablando (y la ventana no está al frente), aparece un globito con lo que dice, como la Lucy de antes. Se arrastra; doble clic abre la ventana.</span><input type="checkbox" role="switch" data-ajuste="MiniWidget"></label>
+        <label class="opcion"><span class="tit">Opacidad del globito: <b id="mini-opacidad-val">92 %</b></span><span class="desc">Más bajo = más transparente.</span><input type="range" id="mini-opacidad" min="30" max="100" step="5" value="92" style="accent-color:var(--primario,#ff2ea6);width:160px"></label>
       </div>
       <div class="botonera"><button id="btn-despertar" class="boton" type="button">Hablarle ahora (sin decir «Lucy»)</button></div>
       <div class="botonera"><select id="mic-vivo" style="flex:1"></select><button id="btn-mic-vivo" class="boton" type="button">Usar este micrófono</button></div>
@@ -810,7 +811,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     switch (cmd) {
       case "inicio": return { ok: true, data: {
         version: "1.7.1", visual: new URLSearchParams(location.search).get("visual") || POR_DEFECTO, pc: "MI-PC", carpeta: "C:\\Lucy\\LucyRemota-datos",
-        ajustes: { Estetica: new URLSearchParams(location.search).get("estetica") || "lucy", UserName: "Anderson", VoiceSource: "google", GoogleVoice: "Kore", Headphones: false, OnlyWhenCalled: true, MiniWidget: true, Personality: "formal", AllowApps: true, PcName: "", Autostart: true, StartMinimized: false, FilesLevel: 3, AllowEmail: true, AllowWeb: true, MusicApp: "", HiddenMusic: true, UseRelay: true, RelayUrl: "https://relay.ejemplo.dev", SaveHistory: true, NotifyOrders: false, ShowNotifications: true, HideApp: false, CheckUpdates: true, AutoUpdate: true },
+        ajustes: { Estetica: new URLSearchParams(location.search).get("estetica") || "lucy", UserName: "Anderson", VoiceSource: "google", GoogleVoice: "Kore", Headphones: false, OnlyWhenCalled: true, MiniWidget: true, MiniOpacity: 92, Personality: "formal", AllowApps: true, PcName: "", Autostart: true, StartMinimized: false, FilesLevel: 3, AllowEmail: true, AllowWeb: true, MusicApp: "", HiddenMusic: true, UseRelay: true, RelayUrl: "https://relay.ejemplo.dev", SaveHistory: true, NotifyOrders: false, ShowNotifications: true, HideApp: false, CheckUpdates: true, AutoUpdate: true },
         niveles: ["Nada", "Sólo leer", "Leer y escribir", "Leer, escribir y papelera"],
         estado: { nivel: "ok", texto: "Conectada con Moto g54", detalle: "Decile «Lucy» al teléfono para darle una orden.", conectados: 1, vinculados: 1, via: "Wi-Fi" },
         telefonos: [{ id: "a", nombre: "Moto g54", conectado: true, detalle: "Conectado en tu red · 192.168.0.12 · 24 ms" }],
@@ -1521,6 +1522,10 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     for (const r of document.querySelectorAll('input[name="estetica"]')) r.checked = r.value === estetica;
     if (defActual) aplicarVisual(defActual);
   }
+  $("mini-opacidad").addEventListener("input", e => setTexto($("mini-opacidad-val"), e.target.value + " %"));
+  $("mini-opacidad").addEventListener("change", async e => {
+    const x = await llamar("ajuste", { clave: "MiniOpacity", valor: Number(e.target.value) }); setTexto($("ajustes-estado"), x.ok ? "Guardado." : x.error);
+  });
   for (const r of document.querySelectorAll('input[name="personalidad"]')) r.addEventListener("change", async () => {
     if (!r.checked) return;
     const x = await llamar("ajuste", { clave: "Personality", valor: r.value }); setTexto($("ajustes-estado"), x.ok ? "Guardado. Lucy ya habla así." : x.error);
@@ -1564,6 +1569,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     if (datos.vivo) aplicarVivo(datos.vivo);
     $("relay-url").value = a.RelayUrl || "";
     renderNiveles(datos.niveles || [], a.FilesLevel ?? 3);
+    $("mini-opacidad").value = a.MiniOpacity ?? 92; setTexto($("mini-opacidad-val"), (a.MiniOpacity ?? 92) + " %");
     setTexto($("ver-instalada"), "Versión instalada: V" + datos.version); setTexto($("acerca-version"), "V" + datos.version);
     setTexto($("carpeta-datos"), datos.carpeta || "");
     if (datos.estado) aplicarEstadoPc(datos.estado);
