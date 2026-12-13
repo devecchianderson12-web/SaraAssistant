@@ -92,8 +92,9 @@ class GeminiAssistant(
     private suspend fun answer(s: PlannerSupport, calls: List<PlannerSupport.Call>) {
         planPendingReset = false
         val parts = JSONArray()
-        for (call in calls) {
-            val (output, _) = s.run(call)
+        for ((index, call) in calls.withIndex()) {
+            // Un texto leído (PDF, página) podría pedir 100 acciones: sólo se hacen las primeras 8.
+            val output = if (index >= PlannerSupport.MAX_CALLS) "NO SE HIZO: demasiadas acciones de una vez. Hacé sólo lo que pidió el usuario, de a una." else s.run(call).first
             val fr = JSONObject().put("name", call.name).put("response", JSONObject().put("result", output))
             if (call.id.isNotBlank()) fr.put("id", call.id)
             parts.put(JSONObject().put("functionResponse", fr))

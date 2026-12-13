@@ -306,6 +306,12 @@ fun SettingsScreen(
                 settings.personality,
                 subtitle = "Cómo te habla. Siempre corto y al grano.",
             ) { v -> actions.update { it.copy(personality = v) } }
+            OptionChips(
+                "Cómo se ve Lucy",
+                LucyVisualView.OPTIONS,
+                settings.visual,
+                subtitle = "El mapa mental enciende la rama de lo que Lucy está haciendo.",
+            ) { v -> actions.update { it.copy(visual = v) } }
             SwitchRow(
                 "Esfera al llamarla",
                 if (system.canOpenAppsFromBackground) "Aparece en el centro sobre cualquier pantalla, también bloqueada"

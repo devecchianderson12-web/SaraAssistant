@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'">
+<title>Lucy</title>
+<!--
+  Visuales de Lucy. Los dibujos vienen de Jarvis (github.com/mateusmirandaia/jarvis, licencia MIT,
+  ver LICENCIA-JARVIS.txt), pasados al español y a los colores de Lucy (fucsia, violeta y dorado).
+  La app la maneja con window.lucy: estado(), nivel(), evento(), visual(), datos(), leyenda(), elegir().
+-->
+<style>
+  :root {
+    --fondo: #0B0716; --superficie: rgba(23, 15, 43, 0.86); --linea: #2E2050; --texto: #F3EAFF; --texto2: #A99BC9;
+    --fucsia: #FF2EA6; --violeta: #965FFF; --dorado: #FFB42E; --estado: var(--texto2);
+  }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--fondo); color: var(--texto);
+    font-family: "Segoe UI", Roboto, system-ui, sans-serif; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  body.transparente { background: transparent; }
+  canvas { display: block; }
+  #cena { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #pie { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; pointer-events: none; }
+  #estado { display: inline-flex; align-items: center; gap: 8px; font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--texto2); }
+  #estado i { width: 7px; height: 7px; border-radius: 50%; background: var(--estado); box-shadow: 0 0 10px var(--estado); }
+  #leyenda { margin: 6px auto 0; max-width: 86%; font-size: 15px; line-height: 1.35; color: var(--texto); opacity: 0; transition: opacity .3s; text-shadow: 0 0 12px rgba(0,0,0,.8); }
+  #leyenda.ver { opacity: .92; }
+  body.sin-pie #pie { display: none; }
+  /* Elegir visual: tarjetas con vista previa animada */
+  #elegir { position: absolute; inset: 0; background: rgba(8, 5, 18, 0.96); display: none; flex-direction: column; padding: 16px; box-sizing: border-box; }
+  #elegir.ver { display: flex; }
+  #elegir h1 { font-size: 18px; font-weight: 600; margin: 4px 0 12px; letter-spacing: .04em; }
+  #elegir h1 b { background: linear-gradient(90deg, var(--fucsia), var(--violeta), var(--dorado)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #grilla { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; align-content: start; }
+  .tarjeta { background: var(--superficie); border: 1px solid var(--linea); border-radius: 14px; overflow: hidden; cursor: pointer; text-align: left; color: inherit; font: inherit; padding: 0; }
+  .tarjeta.actual { border-color: var(--fucsia); box-shadow: 0 0 0 1px var(--fucsia), 0 0 18px rgba(255, 46, 166, .35); }
+  .tarjeta canvas { width: 100%; aspect-ratio: 4 / 3; background: var(--fondo); }
+  .tarjeta div { padding: 8px 10px 10px; }
+  .tarjeta b { display: block; font-size: 13px; }
+  .tarjeta span { display: block; font-size: 11px; color: var(--texto2); margin-top: 2px; line-height: 1.3; }
+  #volver { align-self: flex-end; margin-top: 10px; background: transparent; color: var(--texto); border: 1px solid var(--linea); border-radius: 999px; padding: 8px 18px; font: inherit; cursor: pointer; }
+</style>
+<script>
+"use strict";
+// Registro de visuales (cada archivo llama LucyVisuales.registrar({...})).
+window.LucyVisuales = { lista: [], registrar(def) {
+  if (!def || typeof def.id !== "string" || typeof def.criar !== "function") return false;
+  const i = this.lista.findIndex((d) => d.id === def.id);
+  if (i >= 0) this.lista[i] = def; else this.lista.push(def);
+  return true;
+} };
+</script>
+<script src="mapa.js"></script>
+<script src="galaxia.js"></script>
+<script src="cerebro.js"></script>
+<script src="cortex.js"></script>
+<script src="reator.js"></script>
+<script src="holograma.js"></script>
+<script src="esfera.js"></script>
+<script src="aura.js"></script>
+<script src="globo.js"></script>
+<script src="anillo.js"></script>
+</head>
+<body>
+<canvas id="cena"></canvas>
+<div id="pie"><div id="estado"><i></i><span>en espera</span></div><div id="leyenda"></div></div>
+<div id="elegir" role="dialog" aria-label="Elegir visual">
+  <h1>Elegí cómo se ve <b>Lucy</b></h1>
+  <div id="grilla"></div>
+  <button id="volver" type="button">Volver</button>
+</div>
+<script>
+"use strict";
+(function () {
+  // Paleta de Lucy con todas las claves que usan los visuales de Jarvis:
+  // escuchando = fucsia, pensando = violeta, hablando = dorado.
+  const C = {
+    fundo: "#0B0716", superficie: "#170F2B", linha: "#2E2050", texto: "#F3EAFF", texto2: "#A99BC9",
+    primaria: "#FF2EA6", escura: "#965FFF", destaque: "#FFB42E", erro: "#FF4D6D",
+    ouvindo: "#FF2EA6", pensando: "#965FFF", falando: "#FFB42E",
+    clara: "#FF8FD1", gelo: "#FFE3F4", nucleo: "#FFB42E", ouro: "#FFD27A",
+    ciano: "#FF2EA6", violeta: "#965FFF", ambar: "#FFB42E",
+  };
+  const TEXTOS = { idle: "en espera", listening: "escuchando", thinking: "pensando", speaking: "hablando", offline: "sin conexión" };
+  const AGIT = { idle: [0, 0.15], listening: [0, 0.3], thinking: [0.55, 1], speaking: [1, 0.6], offline: [0, 0.05] };
+  const ORDEN = ["mapa", "anillo", "galaxia", "cerebro", "cortex", "reator", "holograma", "esfera", "aura", "globo"];
+  const $ = (id) => document.getElementById(id);
+  const cena = $("cena"), ctx = cena.getContext("2d");
+  let def = null, inst = null, estado = "idle", alvoNivel = 0;
+  const suave = { nivel: 0, mistura: 0, agitacao: 0.15 };
+  const q = { t: 0, dt: 0, x: 0, y: 0, w: 1, h: 1, estado: "idle", nivel: 0, mistura: 0, agitacao: 0.15, previa: false, cores: C };
+  const inicio = performance.now();
+  let ultimo = inicio, dpr = 1, timerLeyenda = 0;
+
+  function avisar(msg) {
+    try { if (window.LucyHost && window.LucyHost.mensaje) window.LucyHost.mensaje(JSON.stringify(msg)); } catch (e) {}
+    try { if (window.chrome && chrome.webview) chrome.webview.postMessage(msg); } catch (e) {}
+  }
+  function lista() {
+    const l = window.LucyVisuales.lista;
+    return ORDEN.map((id) => l.find((d) => d.id === id)).filter(Boolean).concat(l.filter((d) => !ORDEN.includes(d.id)));
+  }
+  function crear(d) {
+    try { const i = d.criar(); if (i && typeof i.desenhar === "function") return i; } catch (e) { console.error("visual", d.id, e); }
+    return null;
+  }
+  function usar(id) {
+    const d = lista().find((x) => x.id === id) || lista()[0];
+    const i = d && crear(d);
+    if (!i) return false;
+    def = d; inst = i;
+    return true;
+  }
+  function medir() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(cena.clientWidth * dpr)), h = Math.max(1, Math.round(cena.clientHeight * dpr));
+    if (cena.width !== w || cena.height !== h) { cena.width = w; cena.height = h; }
+  }
+  window.addEventListener("resize", medir);
+  const lim = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const f = (k, dt) => 1 - Math.pow(1 - k, dt * 60);
+
+  function cuadro(ahora) {
+    const dt = Math.min(0.1, (ahora - ultimo) / 1000);
+    ultimo = ahora;
+    const [mi, ag] = AGIT[estado] || AGIT.idle;
+    suave.nivel += (alvoNivel - suave.nivel) * f(0.25, dt);
+    suave.mistura += (mi - suave.mistura) * f(0.08, dt);
+    suave.agitacao += (ag - suave.agitacao) * f(0.08, dt);
+    if (estado !== "listening" && estado !== "speaking") alvoNivel *= Math.pow(0.9, dt * 60);
+    const W = cena.clientWidth, H = cena.clientHeight;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    if (!document.body.classList.contains("transparente")) { ctx.fillStyle = C.fundo; ctx.fillRect(0, 0, W, H); }
+    const pie = document.body.classList.contains("sin-pie") ? 0 : 46;
+    Object.assign(q, { t: (ahora - inicio) / 1000, dt, x: 0, y: 0, w: W, h: Math.max(1, H - pie), estado, nivel: suave.nivel, mistura: suave.mistura, agitacao: suave.agitacao, previa: false, cores: C });
+    if (inst) {
+      try { ctx.save(); inst.desenhar(ctx, q); ctx.restore(); }
+      catch (e) { console.error("visual", def && def.id, e); ctx.restore(); if (def.id !== "anillo") usar("anillo"); }
+    }
+    if ($("elegir").classList.contains("ver")) previas(ahora);
+    requestAnimationFrame(cuadro);
+  }
+
+  // ---- Elegir visual (vistas previas animadas, como en Jarvis)
+  let tarjetas = [];
+  function abrirElegir() {
+    const g = $("grilla");
+    g.innerHTML = "";
+    tarjetas = lista().map((d) => {
+      const b = document.createElement("button");
+      b.className = "tarjeta" + (def && d.id === def.id ? " actual" : "");
+      b.type = "button";
+      const cv = document.createElement("canvas");
+      const tx = document.createElement("div");
+      const nb = document.createElement("b"); nb.textContent = d.nome || d.id;
+      const sp = document.createElement("span"); sp.textContent = d.descricao || "";
+      tx.append(nb, sp); b.append(cv, tx); g.append(b);
+      b.addEventListener("click", () => { usar(d.id); cerrarElegir(); avisar({ tipo: "visual", id: d.id }); });
+      return { d, cv, inst: crear(d) };
+    });
+    $("elegir").classList.add("ver");
+  }
+  function cerrarElegir() { $("elegir").classList.remove("ver"); tarjetas = []; }
+  $("volver").addEventListener("click", () => { cerrarElegir(); avisar({ tipo: "cerrar" }); });
+  const ESTADOS_DEMO = ["listening", "thinking", "speaking"];
+  function previas(ahora) {
+    const t = (ahora - inicio) / 1000;
+    const est = ESTADOS_DEMO[Math.floor(t / 3) % 3];
+    for (const k of tarjetas) {
+      if (!k.inst) continue;
+      const w = Math.max(1, Math.round(k.cv.clientWidth * dpr)), h = Math.max(1, Math.round(k.cv.clientHeight * dpr));
+      if (k.cv.width !== w || k.cv.height !== h) { k.cv.width = w; k.cv.height = h; }
+      const c = k.cv.getContext("2d");
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      c.fillStyle = C.fundo; c.fillRect(0, 0, k.cv.clientWidth, k.cv.clientHeight);
+      try {
+        c.save();
+        k.inst.desenhar(c, { t, dt: 1 / 60, x: 0, y: 0, w: k.cv.clientWidth, h: k.cv.clientHeight, estado: est, nivel: est === "speaking" ? 0.4 + 0.3 * Math.sin(t * 7) : 0.2,
+          mistura: AGIT[est][0], agitacao: AGIT[est][1], previa: true, cores: C });
+        c.restore();
+      } catch (e) { c.restore(); k.inst = null; }
+    }
+  }
+
+  // ---- Lo que maneja la app
+  window.lucy = {
+    estado(s) {
+      estado = TEXTOS[s] ? s : "idle";
+      document.querySelector("#estado span").textContent = TEXTOS[estado];
+      document.documentElement.style.setProperty("--estado", { listening: C.ouvindo, thinking: C.pensando, speaking: C.falando, offline: C.erro }[estado] || C.texto2);
+    },
+    nivel(v) { alvoNivel = lim(Number(v) || 0, 0, 1); },
+    evento(e) { try { if (inst && inst.evento) inst.evento(e); } catch (x) {} },
+    /** Acción terminada: {nombre, ok}. El mapa mental enciende la rama que corresponde. */
+    accion(nombre, ok) { this.evento({ tipo: "tool", nome: String(nombre || ""), ok: ok !== false }); },
+    visual(id) { return usar(id) ? def.id : ""; },
+    actual() { return def ? def.id : ""; },
+    datos(d) { window.LucyDatos = Object.assign(window.LucyDatos || {}, d || {}); if (def) usar(def.id); },
+    leyenda(texto) {
+      const el = $("leyenda");
+      el.textContent = String(texto || "");
+      el.classList.toggle("ver", !!texto);
+      clearTimeout(timerLeyenda);
+      if (texto) timerLeyenda = setTimeout(() => el.classList.remove("ver"), 6000);
+    },
+    pie(ver) { document.body.classList.toggle("sin-pie", !ver); },
+    transparente(si) { document.body.classList.toggle("transparente", !!si); },
+    elegir() { abrirElegir(); },
+    lista() { return JSON.stringify(lista().map((d) => ({ id: d.id, nombre: d.nome, descripcion: d.descricao }))); },
+  };
+
+  // Parámetros de la dirección: ?visual=mapa&pie=0&transparente=1
+  const p = new URLSearchParams(location.search);
+  usar(p.get("visual") || "mapa");
+  if (p.get("pie") === "0") window.lucy.pie(false);
+  if (p.get("transparente") === "1") window.lucy.transparente(true);
+  medir();
+  requestAnimationFrame(cuadro);
+  avisar({ tipo: "listo" });
+})();
+</script>
+</body>
+</html>

@@ -19,7 +19,17 @@ if (!sherpaAar.isFile) {
 /** «1.5.2» del archivo VERSION de Lucy en Android. */
 val lucyVersion: List<Int> = rootProject.file("VERSION").readText().trim().split('.').map { it.toInt() }
 
+// Visuales de Lucy (mapa mental, anillo…): la misma página que usa la PC, en lucy-remota/visuales.
+// Se copian a assets/visuales al compilar para no tener dos copias en el repositorio.
+val lucyVisualesDir = layout.buildDirectory.dir("generated/lucyVisuales")
+val copyLucyVisuales by tasks.registering(Sync::class) {
+    from(rootProject.file("../visuales")) { include("*.html", "*.js", "*.txt") }
+    into(lucyVisualesDir.map { it.dir("visuales") })
+}
+tasks.named("preBuild") { dependsOn(copyLucyVisuales) }
+
 android {
+    sourceSets["main"].assets.srcDir(lucyVisualesDir)
     namespace = "com.lucyremota.emisor"
     compileSdk = 35
 

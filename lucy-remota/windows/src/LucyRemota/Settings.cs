@@ -28,6 +28,14 @@ sealed class AppSettings
     public bool ShowNotifications { get; set; } = true;
     /// <summary>Ocultar la aplicación: sin ícono en la bandeja, sin barra de tareas ni Alt+Tab. Sigue funcionando.</summary>
     public bool HideApp { get; set; }
+    /// <summary>Permiso de archivos: 0 nada, 1 sólo leer, 2 leer y escribir, 3 también papelera (con confirmación en el teléfono).</summary>
+    public int FilesLevel { get; set; } = 3;
+    /// <summary>Dejar correos listos en el programa de correo (nunca se envían solos).</summary>
+    public bool AllowEmail { get; set; } = true;
+    /// <summary>Abrir sitios web.</summary>
+    public bool AllowWeb { get; set; } = true;
+    /// <summary>Visual de la ventana (mapa mental, galaxia…; «esfera» = la esfera ASCII de Lucy).</summary>
+    public string Visual { get; set; } = "mapa";
     /// <summary>Lo último que pediste escuchar (para «poné música» sin decir qué).</summary>
     public string LastMusicQuery { get; set; } = "";
 

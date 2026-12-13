@@ -75,6 +75,8 @@ data class SaraSettings(
     val heySara: Boolean = false,
     /** Mostrar la esfera a pantalla completa al llamarla fuera de la app (también bloqueado). */
     val sphereOverlay: Boolean = true,
+    /** Cómo se ve Lucy en el inicio: «mapa» (mapa mental), «anillo», «galaxia», «cerebro»… */
+    val visual: String = "mapa",
     // Micrófono y Bluetooth (auto, auriculares)
     /** Micrófono para las órdenes con un Bluetooth conectado. */
     val micChoice: com.lucyremota.emisor.audio.MicChoice = com.lucyremota.emisor.audio.MicChoice.AUTO,
@@ -157,6 +159,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         val personality = stringPreferencesKey("personality")
         val heySara = booleanPreferencesKey("hey_sara_v2")
         val sphereOverlay = booleanPreferencesKey("sphere_overlay")
+        val visual = stringPreferencesKey("visual")
         val micChoice = stringPreferencesKey("mic_choice")
         val voiceBoost = booleanPreferencesKey("voice_boost")
         val micBoost = intPreferencesKey("mic_boost")
@@ -209,6 +212,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
             continuousConversation = this[Keys.continuousConversation] ?: d.continuousConversation,
             heySara = this[Keys.heySara] ?: d.heySara,
             sphereOverlay = this[Keys.sphereOverlay] ?: d.sphereOverlay,
+            visual = this[Keys.visual] ?: d.visual,
             micChoice = this[Keys.micChoice].toEnum(d.micChoice),
             voiceBoost = this[Keys.voiceBoost] ?: d.voiceBoost,
             micBoost = (this[Keys.micBoost] ?: d.micBoost).coerceIn(1, 8),
@@ -257,6 +261,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         this[Keys.continuousConversation] = s.continuousConversation
         this[Keys.heySara] = s.heySara
         this[Keys.sphereOverlay] = s.sphereOverlay
+        this[Keys.visual] = s.visual
         this[Keys.micChoice] = s.micChoice.name
         this[Keys.voiceBoost] = s.voiceBoost
         this[Keys.micBoost] = s.micBoost

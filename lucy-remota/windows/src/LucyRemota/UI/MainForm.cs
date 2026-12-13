@@ -34,6 +34,7 @@ sealed class MainForm : LucyForm, IMessageFilter
 
     // Inicio
     readonly SphereView sphere = new() { Size = new Size(150, 150), Backdrop = Theme.Card };
+    VisualView? visual;
     readonly Label status = Flow.Text("", 17f, style: FontStyle.Bold);
     readonly Label detail = Flow.Text("", 10.5f, Theme.Muted);
     readonly Label lastOrder = Flow.Text("", 10.5f);
@@ -75,6 +76,9 @@ sealed class MainForm : LucyForm, IMessageFilter
         ["MINIMIZE_WINDOWS"] = "Minimizar todo", ["RESTORE_WINDOWS"] = "Mostrar ventanas", ["SLEEP"] = "Suspender", ["SHUTDOWN"] = "Apagar",
         ["RESTART"] = "Reiniciar", ["CANCEL_SHUTDOWN"] = "Cancelar apagado", ["GET_TIME"] = "Hora", ["GET_SYSTEM_INFO"] = "Estado de la PC",
         ["TAKE_SCREENSHOT"] = "Captura", ["GET_SCREEN"] = "Pantalla al teléfono", ["NOTIFY"] = "Aviso del teléfono", ["WEB_SEARCH"] = "Buscar en Google",
+        ["LIST_FOLDER"] = "Ver carpeta", ["FIND_FILE"] = "Buscar archivo", ["OPEN_FILE"] = "Abrir archivo", ["READ_FILE"] = "Leer archivo",
+        ["CREATE_FOLDER"] = "Crear carpeta", ["MOVE_ITEM"] = "Mover o renombrar", ["COPY_ITEM"] = "Copiar", ["CREATE_TEXT_FILE"] = "Crear texto",
+        ["WRITE_WORD_DOCUMENT"] = "Documento de Word", ["DELETE_TO_TRASH"] = "A la papelera", ["DRAFT_EMAIL"] = "Correo listo", ["OPEN_WEBSITE"] = "Abrir sitio",
     };
 
     internal static readonly Dictionary<string, (string text, Color color)> StatusText = new()
@@ -165,7 +169,7 @@ sealed class MainForm : LucyForm, IMessageFilter
         Modules.PcNotices.Shown += (title, text) => Ui(() => Notify(title, text, 6000));
         history.Added += r => Ui(() =>
         {
-            sphere.Pulse();
+            visual?.Order(r.Intent, r.Status == Status.Success);
             historyDirty = true;
             RefreshStatus();
             if (current == pages[2].page) RefreshHistory();
@@ -205,7 +209,16 @@ sealed class MainForm : LucyForm, IMessageFilter
         var text = new VBox();
         detail.Margin = new Padding(0, 6, 0, 0);
         text.Add(status, detail);
-        phone.Body.Add(new Columns(sphere, text, pair) { Padding = new Padding(0, 4, 0, 6) });
+        phone.Body.Add(new Columns(null, text, pair) { Padding = new Padding(44, 4, 0, 6) });
+        // Lucy a la vista: el visual elegido (por defecto el mapa mental, como en Jarvis).
+        visual = new VisualView(sphere, AppSettings.Current.Visual);
+        visual.VisualChosen += id => Change(x => x.Visual = id);
+        visual.Data(Environment.MachineName);
+        var look = new Card();
+        var choose = new PillButton("Cambiar visual");
+        choose.Click += (_, _) => visual.Choose();
+        look.Add(visual, new Columns(null, Flow.Caption("Las ramas del mapa se encienden con lo que Lucy está haciendo."), choose) { Padding = new Padding(0, 6, 0, 0) });
+        page.Add(look);
         page.Add(phone);
 
         var lucy = new Section(Glyphs.Mic, "Lucy en esta PC", "Lucy completa en esta computadora, sin teléfono");
@@ -425,6 +438,34 @@ sealed class MainForm : LucyForm, IMessageFilter
         var minimized = new ToggleSwitch { Checked = s.StartMinimized };
         minimized.CheckedChanged += (_, _) => Change(x => x.StartMinimized = minimized.Checked);
         page.Add(Flow.Setting(Glyphs.Pc, "Abrir minimizada en la bandeja", "Arranca sin mostrar la ventana", minimized));
+
+        // Permisos (como en Jarvis): qué puede hacer Lucy con tus archivos, correos y sitios.
+        page.Add(Flow.Subtitle("Permisos"));
+        var files = Flow.Combo(240);
+        files.Items.AddRange(Modules.FilePermissions.Levels);
+        files.SelectedIndex = Math.Clamp(s.FilesLevel, 0, 3);
+        files.SelectionChangeCommitted += (_, _) => Change(x => x.FilesLevel = files.SelectedIndex);
+        page.Add(Flow.Setting(Glyphs.Rename, "Archivos y carpetas", "Buscar, leer, crear, mover y copiar. La papelera siempre pregunta en el teléfono antes", files));
+        var mail = new ToggleSwitch { Checked = s.AllowEmail };
+        mail.CheckedChanged += (_, _) => Change(x => x.AllowEmail = mail.Checked);
+        page.Add(Flow.Setting(Glyphs.Phone, "Preparar correos", "Lucy deja el correo listo; lo mandás vos", mail));
+        var web = new ToggleSwitch { Checked = s.AllowWeb };
+        web.CheckedChanged += (_, _) => Change(x => x.AllowWeb = web.Checked);
+        page.Add(Flow.Setting(Glyphs.Pc, "Abrir sitios web", "En el navegador de esta computadora", web));
+        page.Add(Flow.Caption("Siempre bloqueado: Windows, Archivos de programas, ProgramData, AppData, la raíz de los discos, " +
+            "la carpeta de Lucy, archivos de claves y contraseñas, carpetas de red, programas y scripts. Nunca se pisa ni se borra nada para siempre."));
+
+        page.Add(Flow.Subtitle("Cómo se ve Lucy"));
+        var look = Flow.Combo(240);
+        look.Items.AddRange(VisualView.Options.Select(o => (object)o.Name).ToArray());
+        look.SelectedIndex = Math.Max(0, Array.FindIndex(VisualView.Options, o => o.Id == s.Visual));
+        look.SelectionChangeCommitted += (_, _) =>
+        {
+            var id = VisualView.Options[look.SelectedIndex].Id;
+            Change(x => x.Visual = id);
+            visual?.SetVisual(id);
+        };
+        page.Add(Flow.Setting(Glyphs.Home, "Visual", "Mapa mental, anillo, galaxia, cerebro… (en Inicio también: «Cambiar visual»)", look));
 
         page.Add(Flow.Subtitle("Música"));
         var music = Flow.Combo(280);
@@ -820,18 +861,21 @@ sealed class MainForm : LucyForm, IMessageFilter
             status.Text = "Ningún teléfono vinculado";
             status.ForeColor = Theme.Warn;
             sphere.Energy = 0.25f;
+            visual?.Idle(false);
         }
         else if (connected.Count > 0)
         {
             status.Text = "● Conectada con " + string.Join(", ", connected.Select(x => x.ViaRelay ? x.Name + " (por Internet)" : x.Name));
             status.ForeColor = Theme.Ok;
             sphere.Energy = 0.65f;
+            visual?.Idle(true);
         }
         else
         {
             status.Text = "Esperando al teléfono…";
             status.ForeColor = Theme.Text;
             sphere.Energy = 0.3f;
+            visual?.Idle(false);
         }
         detail.Text = devices.Count == 0
             ? "Tocá «Vincular teléfono» y escaneá el código con Lucy Remota en el teléfono."

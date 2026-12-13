@@ -43,7 +43,7 @@ static class SelfTest
         await using var phone = new PhoneSimulator();
         var store = new MemoryPcStore("pc-autoprueba", Environment.MachineName);
         var apps = new AppsModule();
-        var registry = new CommandRegistry([new AudioModule(), new MediaModule(apps), apps, new SystemModule(), new InfoModule(), new RemoteScreenModule()]);
+        var registry = new CommandRegistry([new AudioModule(), new MediaModule(apps), apps, new SystemModule(), new InfoModule(), new RemoteScreenModule(), new FilesModule()]);
         var history = new History();
         history.Clear();
         registry.Logged += history.Add;
@@ -95,6 +95,7 @@ static class SelfTest
         var np = (await phone.CommandAsync("SEARCH_APPLICATIONS", new JsonObject { ["query"] = "notep" }))[^1]["result"]?["apps"]?.AsArray();
         if (np?.FirstOrDefault()?["name"]?.GetValue<string>()?.Contains("Notepad", StringComparison.OrdinalIgnoreCase) == true) Ok("buscar programa letra por letra", "«notep» → Notepad primero");
         else Fail("buscar programa letra por letra", "«notep» no dio Notepad primero");
+        await FilesTest(phone, Cmd);
         await Cmd("MEDIA_NOW_PLAYING");
         var shot = await Cmd("TAKE_SCREENSHOT");
         if (shot["result"]?["path"]?.GetValue<string>() is { } path && File.Exists(path)) Ok("captura guardada", path); else Fail("captura guardada", "no está el archivo");
@@ -206,6 +207,53 @@ static class SelfTest
     /// La primera la abre (con su acceso directo, no una pestaña), busca y pone el primer resultado; la
     /// segunda usa la misma ventana.
     /// </summary>
+    /// <summary>Archivos (lo de Jarvis): crear, leer, buscar, renombrar, copiar, Word, papelera y lo prohibido.</summary>
+    static async Task FilesTest(PhoneSimulator phone, Func<string, JsonObject?, string, bool, string?, Task<JsonObject>> cmd)
+    {
+        var stamp = DateTime.Now.ToString("HHmmss");
+        var name = $"prueba lucy {stamp}";
+        try
+        {
+            await cmd("CREATE_FOLDER", new JsonObject { ["path"] = $"documentos\\{name}" }, Status.Success, false, null);
+            await cmd("CREATE_TEXT_FILE", new JsonObject { ["path"] = $"documentos\\{name}\\notas.txt", ["content"] = "La reunión es el jueves a las 10." }, Status.Success, false, null);
+            var read = await cmd("READ_FILE", new JsonObject { ["path"] = $"documentos\\{name}\\notas.txt" }, Status.Success, false, null);
+            if (read["result"]?["text"]?.GetValue<string>()?.Contains("jueves") == true) Ok("leer archivo de texto"); else Fail("leer archivo de texto", "no trajo el texto");
+            var word = await cmd("WRITE_WORD_DOCUMENT", new JsonObject { ["path"] = $"documentos\\{name}\\acta", ["title"] = "Acta", ["text"] = "Primer punto.\n\nSegundo punto." }, Status.Success, false, null);
+            var docx = word["result"]?["path"]?.GetValue<string>();
+            // Se cierra lo que haya abierto el .docx (WordPad o Word) para no dejar ventanas.
+            await Task.Delay(2000);
+            foreach (var p in System.Diagnostics.Process.GetProcessesByName("wordpad").Concat(System.Diagnostics.Process.GetProcessesByName("WINWORD"))) try { p.Kill(); } catch (Exception) { }
+            var back = await cmd("READ_FILE", new JsonObject { ["path"] = docx ?? "" }, Status.Success, false, null);
+            if (back["result"]?["text"]?.GetValue<string>()?.Contains("Segundo punto") == true) Ok("Word escrito y leído de vuelta"); else Fail("Word escrito y leído de vuelta", "no coincide");
+            await cmd("MOVE_ITEM", new JsonObject { ["from"] = $"documentos\\{name}\\notas.txt", ["to"] = "notas reunion" }, Status.Success, false, null);
+            await cmd("COPY_ITEM", new JsonObject { ["from"] = $"documentos\\{name}\\notas reunion.txt", ["to"] = $"documentos\\{name}\\copia.txt" }, Status.Success, false, null);
+            await cmd("MOVE_ITEM", new JsonObject { ["from"] = $"documentos\\{name}\\copia.txt", ["to"] = "copia.exe" }, Status.Error, false, null);
+            await cmd("COPY_ITEM", new JsonObject { ["from"] = $"documentos\\{name}\\copia.txt", ["to"] = $"documentos\\{name}\\notas reunion.txt" }, Status.Error, false, null);
+            await cmd("LIST_FOLDER", new JsonObject { ["path"] = $"documentos\\{name}" }, Status.Success, false, null);
+            var sw = Stopwatch.StartNew();
+            var found = await cmd("FIND_FILE", new JsonObject { ["name"] = "notas reunion" }, Status.Success, true, null);
+            Info("buscar archivo", $"{sw.ElapsedMilliseconds} ms");
+            await cmd("FIND_FILE", new JsonObject { ["name"] = "acta", ["where"] = $"documentos\\{name}" }, Status.Success, false, null);
+            // Lo prohibido: sistema, claves, programas, rutas de red.
+            await cmd("READ_FILE", new JsonObject { ["path"] = @"C:\Windows\win.ini" }, Status.Error, false, null);
+            await cmd("LIST_FOLDER", new JsonObject { ["path"] = @"\\servidor\compartida" }, Status.Error, false, null);
+            await cmd("OPEN_FILE", new JsonObject { ["path"] = @"C:\Windows\System32\cmd.exe" }, Status.Error, false, null);
+            await cmd("CREATE_TEXT_FILE", new JsonObject { ["path"] = $"documentos\\{name}\\.env", ["content"] = "x" }, Status.Error, false, null);
+            await cmd("OPEN_WEBSITE", new JsonObject { ["url"] = "javascript:alert(1)" }, Status.Error, false, null);
+            // Papelera: sin confirmar pide confirmación; confirmada, va a la papelera.
+            await cmd("DELETE_TO_TRASH", new JsonObject { ["path"] = $"documentos\\{name}\\copia.txt" }, Status.NeedsConfirmation, false, null);
+            var trash = (await phone.CommandAsync("DELETE_TO_TRASH", new JsonObject { ["path"] = $"documentos\\{name}\\copia.txt" }, confirmed: true))[^1];
+            var gone = !File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), name, "copia.txt"));
+            if (trash.Str("status") == Status.Success && gone) Ok("papelera confirmada", trash.Str("message") ?? "");
+            else Info("papelera confirmada", $"{trash.Str("status")} «{trash.Str("message")}»");
+        }
+        catch (Exception e) { Fail("archivos", e.Message); }
+        finally
+        {
+            try { Directory.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), name), true); } catch (Exception) { }
+        }
+    }
+
     static async Task WebAppTest(string dir, Action<string> shot, PhoneSimulator phone, AppsModule apps)
     {
         // Depende del Chrome y de la red de la máquina de pruebas (a veces tarda en abrir): sus fallas

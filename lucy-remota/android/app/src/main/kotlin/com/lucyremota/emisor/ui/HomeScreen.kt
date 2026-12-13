@@ -90,7 +90,12 @@ fun HomeScreen(
         Spacer(Modifier.height(12.dp))
         updateBanner()
         Spacer(Modifier.height(12.dp))
-        SaraOrb(state, level, enabled = settings.manualActivationEnabled, size = 280.dp, onClick = onOrbClick)
+        // Visual elegido en Ajustes (por defecto el mapa mental); si no hay WebView, la esfera de siempre.
+        LucyVisual(
+            state, level, settings.visual, enabled = settings.manualActivationEnabled,
+            modifier = Modifier.fillMaxWidth().height(if (settings.visual == "mapa") 360.dp else 300.dp),
+            onClick = onOrbClick,
+        ) { SaraOrb(state, level, enabled = settings.manualActivationEnabled, size = 280.dp, onClick = onOrbClick) }
         Spacer(Modifier.height(8.dp))
 
         AnimatedContent(state.title(), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "title") { title ->
@@ -98,7 +103,7 @@ fun HomeScreen(
         }
         Text(
             when (state) {
-                AssistantState.Inactive -> if (settings.manualActivationEnabled) "Tocá el círculo para hablar" else "Activación manual desactivada"
+                AssistantState.Inactive -> if (settings.manualActivationEnabled) "Tocá a Lucy para hablar" else "Activación manual desactivada"
                 AssistantState.WaitingForWakeWord -> if (settings.heySara) "Decí «Ey Lucy» cuando quieras" else "Decí «Lucy» cuando quieras"
                 is AssistantState.Listening -> state.partialText.ifBlank { "Decime qué necesitás" } +
                     programs.let { if (it.isEmpty()) "" else "\nEn la PC: " + it.joinToString(" · ") }

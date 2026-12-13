@@ -155,7 +155,7 @@ class AppContainer(private val app: Application) {
     /** Lo que la IA puede usar: acciones → la PC; del teléfono, sólo lo que informa. */
     private val plannerSkills: com.lucyremota.nucleo.skills.SkillRegistry by lazy {
         com.lucyremota.nucleo.skills.SkillRegistry(
-            listOf(com.lucyremota.nucleo.skills.CommandSkills { remoteExecutor }) +
+            listOf(com.lucyremota.nucleo.skills.CommandSkills { remoteExecutor }, com.lucyremota.remoto.PcFilesSkill(link)) +
                 skills.skills.filter { it.id in com.lucyremota.remoto.RemoteExecutor.PHONE_INFO_SKILLS },
             isGranted = { com.lucyremota.emisor.permissions.PermissionCenter.isGranted(app, it) },
         )

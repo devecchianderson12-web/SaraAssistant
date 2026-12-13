@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
@@ -24,7 +25,8 @@ import kotlinx.coroutines.launch
  * ~120 ms y se cierra sola cuando Sara termina; tocar fuera de la esfera la cancela.
  */
 class SphereActivity : ComponentActivity() {
-    private lateinit var sphere: SphereView
+    private lateinit var sphere: View
+    private var web: LucyVisualView? = null
     private lateinit var root: FrameLayout
     private var closing = false
 
@@ -38,7 +40,9 @@ class SphereActivity : ComponentActivity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        sphere = SphereView(this)
+        // El visual elegido en Ajustes (mapa mental, anillo…); sin WebView, la esfera de siempre.
+        web = LucyVisualView.create(this, container.settings.settings.value.visual)
+        sphere = web ?: SphereView(this)
         val suggestions = android.widget.TextView(this).apply {
             setTextColor(Color.WHITE); textSize = 17f; gravity = android.view.Gravity.CENTER
             setPadding(48, 0, 48, (resources.displayMetrics.density * 72).toInt())
@@ -65,18 +69,20 @@ class SphereActivity : ComponentActivity() {
         val c = container
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { c.levels.level.collect { sphere.level = it } }
+                launch { c.levels.level.collect { setLevel(it) } }
                 // «Abrí …»: lo que coincide en la PC mientras lo decís (como el buscador de Windows).
                 launch { c.programSuggestions.collect { suggestions.text = if (it.isEmpty()) "" else "En la PC:\n" + it.joinToString("\n") } }
                 launch {
                     c.orchestrator.state.collect { state ->
-                        sphere.energy = when (state) {
+                        web?.state(state)
+                        val ring = sphere as? SphereView ?: return@collect
+                        ring.energy = when (state) {
                             is AssistantState.Listening -> 1f
                             is AssistantState.Speaking -> 0.85f
                             is AssistantState.Processing, is AssistantState.Executing -> 0.7f
                             else -> 0.4f
                         }
-                        if (state is AssistantState.Speaking) sphere.level = maxOf(sphere.level, 0.35f)
+                        if (state is AssistantState.Speaking) ring.level = maxOf(ring.level, 0.35f)
                     }
                 }
                 // Se cierra cuando Sara termina (con un margen para no parpadear entre pasos).
@@ -94,6 +100,16 @@ class SphereActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun setLevel(v: Float) {
+        web?.level(v)
+        (sphere as? SphereView)?.level = v
+    }
+
+    override fun onDestroy() {
+        runCatching { web?.destroy() }
+        super.onDestroy()
     }
 
     private fun close() {
