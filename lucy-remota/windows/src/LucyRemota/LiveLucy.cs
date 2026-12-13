@@ -27,14 +27,14 @@ sealed partial class LiveLucy : IDisposable
     const int FollowUpMs = 8000;
     long awakeUntil;
 
-    /// <summary>¿La llamaron? «Lucy», «ey Lucy», «oye Luci»… (no «Lucía», que es otra persona).</summary>
+    /// <summary>¿La llamaron? «Lucy», «ey Lucy», «oye Luci»… (también «Lucía»: así escribe a veces Google lo que dijiste).</summary>
     public static bool Called(string text)
     {
         var plain = new string(text.Normalize(NormalizationForm.FormD).Where(ch => CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark).ToArray()).ToLowerInvariant();
         return WakeWord().IsMatch(plain);
     }
 
-    [GeneratedRegex(@"\bl+u+(c|s|ss|z)+(y|i|ie|ee)\b")]
+    [GeneratedRegex(@"\bl+u+(c|s|ss|z)+(y|i|ie|ee|ia)\b")]
     private static partial Regex WakeWord();
 
     /// <summary>En charla (la llamaron hace poco): responde sin que repitan el nombre.</summary>
@@ -118,6 +118,8 @@ sealed partial class LiveLucy : IDisposable
         State = s;
         StateChanged?.Invoke(s);
     }
+
+    static string Short(string t) { t = t.Trim(); return t.Length > 90 ? t[..90] + "…" : t; }
 
     void Say(string who, string text) { if (!string.IsNullOrWhiteSpace(text)) Line?.Invoke(who, text.Trim()); }
 
@@ -332,6 +334,87 @@ sealed partial class LiveLucy : IDisposable
         throw new WebSocketException("ningún modelo de Gemini Live anduvo con esta clave");
     }
 
+    /// <summary>
+    /// Autoprueba con VOZ: le pasa audios grabados como si fuera el micrófono (una charla ajena y dos
+    /// órdenes que empiezan con «Lucy») por el mismo camino que usa en tu PC, con el filtro de «Lucy».
+    /// </summary>
+    internal async Task<string> ProbeVoiceAsync(string key, string folder, CancellationToken ct)
+    {
+        var tools = new List<string>();
+        Tool += (intent, ok) => { lock (tools) tools.Add($"{intent}:{(ok ? "ok" : "falló")}"); };
+        var mic = Channel.CreateUnbounded<byte[]>();
+        TestMic = mic.Reader;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var session = Task.Run(() => SessionAsync(key, false, stop.Token), stop.Token);
+        var report = new List<string>();
+        try
+        {
+            var ready = Stopwatch.StartNew();
+            while (State != "listening" && ready.Elapsed < TimeSpan.FromSeconds(20))
+            {
+                if (session.IsCompleted) await session; // tira el error de conexión
+                await Task.Delay(100, ct);
+            }
+            if (State != "listening") throw new TimeoutException("no se conectó");
+            var silence = new byte[MicRate * 2 / 25]; // 40 ms
+            async Task Feed(byte[] pcm16k, double waitS, Func<bool> done)
+            {
+                for (var i = 0; i < pcm16k.Length; i += silence.Length)
+                {
+                    mic.Writer.TryWrite(pcm16k.AsSpan(i, Math.Min(silence.Length, pcm16k.Length - i)).ToArray());
+                    await Task.Delay(40, ct);
+                }
+                var t = Stopwatch.StartNew();
+                while (t.Elapsed.TotalSeconds < waitS && !done()) { mic.Writer.TryWrite(silence); await Task.Delay(40, ct); }
+                for (var i = 0; i < 50; i++) { mic.Writer.TryWrite(silence); await Task.Delay(40, ct); } // que termine de hablar
+            }
+            string Tools() { lock (tools) return string.Join(" ", tools); }
+            bool Has(string t) { lock (tools) return tools.Any(x => x.StartsWith(t + ":ok", StringComparison.Ordinal)); }
+
+            var before = Interlocked.Read(ref TestPlayed);
+            await Feed(Load(Path.Combine(folder, "prueba_ajena.wav")), 8, () => false);
+            var spoke = Interlocked.Read(ref TestPlayed) - before;
+            report.Add(tools.Count == 0 && spoke == 0 ? "charla ajena: ignorada ✔" : $"charla ajena: NO la ignoró (acciones: {Tools()}, sonó {spoke / 48} ms) ✘");
+
+            await Feed(Load(Path.Combine(folder, "prueba_archivo.wav")), 25, () => Has("CREATE_TEXT_FILE"));
+            report.Add(Has("CREATE_TEXT_FILE") ? "«Lucy, creá un archivo…»: creado ✔" : $"«Lucy, creá un archivo…»: NO ({Tools()}) ✘");
+
+            await Feed(Load(Path.Combine(folder, "prueba_bloc.wav")), 25, () => Has("OPEN_APPLICATION"));
+            report.Add(Has("OPEN_APPLICATION") ? "«Lucy, abrí el bloc de notas»: abierto ✔" : $"«Lucy, abrí el bloc de notas»: NO ({Tools()}) ✘");
+            report.Add($"sonó {Interlocked.Read(ref TestPlayed) / 48} ms de voz");
+        }
+        finally
+        {
+            stop.Cancel();
+            mic.Writer.TryComplete();
+            try { await session; } catch (Exception) { }
+            TestMic = null;
+        }
+        return string.Join(" · ", report);
+    }
+
+    /// <summary>WAV mono 16 bits (24 kHz) → PCM a 16 kHz.</summary>
+    static byte[] Load(string wav)
+    {
+        using var r = new WaveFileReader(wav);
+        var src = new byte[r.Length];
+        r.ReadExactly(src);
+        var inRate = r.WaveFormat.SampleRate;
+        var n = src.Length / 2;
+        var outN = (int)((long)n * MicRate / inRate);
+        var dst = new byte[outN * 2];
+        for (var i = 0; i < outN; i++)
+        {
+            var pos = (double)i * inRate / MicRate;
+            var a = (int)pos;
+            var b = Math.Min(a + 1, n - 1);
+            var f = pos - a;
+            var v = (short)(BitConverter.ToInt16(src, a * 2) * (1 - f) + BitConverter.ToInt16(src, b * 2) * f);
+            BitConverter.TryWriteBytes(dst.AsSpan(i * 2), v);
+        }
+        return dst;
+    }
+
     static bool IsKeyError(string s) => s.Contains("API key", StringComparison.OrdinalIgnoreCase) || s.Contains("PERMISSION_DENIED", StringComparison.Ordinal) || s.Contains("unregistered callers", StringComparison.OrdinalIgnoreCase);
 
     static async Task<JsonObject?> ReceiveAsync(ClientWebSocket ws, CancellationToken ct)
@@ -433,6 +516,12 @@ sealed partial class LiveLucy : IDisposable
             Nunca leas en voz alta mensajes técnicos, códigos ni rutas largas. Nunca digas que hiciste algo que la herramienta no confirmó.
             Las cuentas las hacés de cabeza.
 
+            EJEMPLOS (hacelo con la herramienta, sin preguntar):
+            «Lucy, abrí Steam» → open_application con name "Steam".
+            «Lucy, creá un archivo en el escritorio que diga hola mundo» → create_text_file con path "escritorio\\nota.txt" y content "hola mundo"
+            (si dice el nombre del archivo, usalo). «Lucy, subí el volumen» → set_volume. «Lucy, buscá recetas de pizza» → web_search.
+            Si no tenés la herramienta exacta, usá la más parecida; nunca digas que lo hiciste si no la usaste.
+
             ARCHIVOS: para leer, buscá con find_file y leé con read_file; después resumí en pocas frases (nunca leas todo).
             «Escribilo en Word»: write_word_document (crea un documento nuevo, nunca pisa otro).
             Correos: draft_email sólo los deja listos; nunca digas que lo mandaste.
@@ -453,20 +542,24 @@ sealed partial class LiveLucy : IDisposable
         if (m["toolCall"]?["functionCalls"] is JsonArray calls)
         {
             s.Begin();
-            if (s.Allowed || Called(s.User.ToString()))
+            _ = Task.Run(async () =>
             {
-                s.Allow(audio);
-                SetState("thinking");
-                _ = Task.Run(() => ToolsAsync(calls, send, ct), ct);
-            }
-            else
-            {
+                // La orden suele llegar ANTES que el texto de lo que dijiste: se espera un poco a ver si dijo «Lucy».
+                var waited = Stopwatch.StartNew();
+                while (!s.Allowed && waited.ElapsedMilliseconds < 3000 && !ct.IsCancellationRequested) await Task.Delay(100, ct);
+                if (s.Allowed)
+                {
+                    SetState("thinking");
+                    await ToolsAsync(calls, send, ct);
+                    return;
+                }
                 // No era para Lucy (no la llamaron): no hace nada y se lo dice al modelo.
+                Log.Write($"Escucha continua: orden ignorada (no dijo «Lucy»): {string.Join(",", calls.Select(x => x?["name"]?.GetValue<string>()))} · oí «{Short(s.User.ToString())}»");
                 var ignored = new JsonArray();
                 foreach (var call in calls.OfType<JsonObject>())
-                    ignored.Add(new JsonObject { ["id"] = call["id"]?.GetValue<string>() ?? "", ["name"] = call["name"]?.GetValue<string>() ?? "", ["response"] = new JsonObject { ["result"] = "No lo hice: no te llamaron por tu nombre, así que no era para vos. Quedate en silencio." } });
-                _ = Task.Run(async () => { try { await send(new JsonObject { ["toolResponse"] = new JsonObject { ["functionResponses"] = ignored } }); } catch (Exception) { } }, ct);
-            }
+                    ignored.Add(new JsonObject { ["id"] = call["id"]?.GetValue<string>() ?? "", ["name"] = call["name"]?.GetValue<string>() ?? "", ["response"] = new JsonObject { ["result"] = "Ignorado: esa frase no era para Lucy (no dijo «Lucy»). No respondas nada." } });
+                try { await send(new JsonObject { ["toolResponse"] = new JsonObject { ["functionResponses"] = ignored } }); } catch (Exception) { }
+            }, ct);
         }
         if (m["serverContent"] is not JsonObject c) return;
         if (c["inputTranscription"]?["text"]?.GetValue<string>() is { Length: > 0 } heard)
@@ -512,7 +605,7 @@ sealed partial class LiveLucy : IDisposable
                 Say("lucy", s.Lucy.ToString());
                 KeepAwake();
             }
-            else if (s.Lucy.Length > 0) Log.Write("Escucha continua: no la llamaron; no respondió");
+            else if (s.User.Length > 0) Log.Write($"Escucha continua: no era para Lucy, no respondió · oí «{Short(s.User.ToString())}»");
             s.EndTurn();
         }
         await Task.CompletedTask;
@@ -564,6 +657,7 @@ sealed partial class LiveLucy : IDisposable
         var status = final?["status"]?.GetValue<string>() ?? Status.Error;
         var message = final?["message"]?.GetValue<string>() ?? "";
         var success = status == Status.Success;
+        Log.Write($"Escucha continua: {intent} {(args ?? new JsonObject()).ToJsonString()} → {status} «{message}»");
         Tool?.Invoke(intent, success);
         var text = success ? message : "ERROR: " + message;
         if (final?["result"] is JsonObject r)
@@ -635,11 +729,12 @@ sealed partial class LiveLucy : IDisposable
     sealed class SessionState(LiveLucy owner, AppSettings settings)
     {
         public readonly AppSettings Settings = settings;
+        public LiveLucy Owner => owner;
         public readonly StringBuilder User = new(), Lucy = new();
         public long HeardAt;
         public bool Answered;
         /// <summary>Este turno es para Lucy (la llamaron o están en charla). Si no, su respuesta no suena.</summary>
-        public bool Allowed;
+        public volatile bool Allowed;
         bool started;
         public readonly List<byte[]> Held = [];
         public readonly StringBuilder HeldText = new();
@@ -725,6 +820,11 @@ sealed partial class LiveLucy : IDisposable
     }
 
     /// <summary>Micrófono (16 kHz) y parlante (24 kHz), PCM 16 bits mono.</summary>
+    /// <summary>Para la autoprueba: un «micrófono» que lee audios grabados (16 kHz) en vez del de verdad.</summary>
+    internal ChannelReader<byte[]>? TestMic;
+    /// <summary>Para la autoprueba: cuánto audio de Lucy «sonó» (pasó el filtro de «Lucy»).</summary>
+    internal long TestPlayed;
+
     sealed class AudioIo(SessionState s) : IDisposable
     {
         public readonly Channel<byte[]> Mic = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(50) { FullMode = BoundedChannelFullMode.DropOldest });
@@ -741,6 +841,11 @@ sealed partial class LiveLucy : IDisposable
 
         public void Open()
         {
+            if (s.Owner.TestMic is { } fake)
+            {
+                _ = Task.Run(async () => { await foreach (var c in fake.ReadAllAsync()) Mic.Writer.TryWrite(c); });
+                return;
+            }
             buffer = new BufferedWaveProvider(new WaveFormat(SpeakerRate, 16, 1)) { BufferDuration = TimeSpan.FromMinutes(2), DiscardOnBufferOverflow = true, ReadFully = true };
             output = new WaveOutEvent { DesiredLatency = 120 };
             output.Init(buffer);
@@ -762,6 +867,7 @@ sealed partial class LiveLucy : IDisposable
 
         public void Play(byte[] pcm)
         {
+            if (s.Owner.TestMic != null) { Interlocked.Add(ref s.Owner.TestPlayed, pcm.Length); Interlocked.Exchange(ref lastAudio, Stopwatch.GetTimestamp()); return; }
             if (buffer == null) return;
             buffer.AddSamples(pcm, 0, pcm.Length);
             outLevel = Rms(pcm);

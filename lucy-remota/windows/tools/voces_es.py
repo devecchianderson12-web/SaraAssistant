@@ -6,6 +6,7 @@ Sólo crea los archivos que faltan: una vez guardados en el repositorio, no se v
 
     python voces_es.py <carpeta>
     python voces_es.py <carpeta> Sara   (sólo las muestras, diciendo «soy Sara»: para Sara en Android)
+    python voces_es.py <carpeta> prueba (órdenes habladas para la autoprueba de la escucha continua)
 """
 
 from __future__ import annotations
@@ -21,6 +22,11 @@ import wave
 from pathlib import Path
 
 VOCES = ["Charon", "Puck", "Kore", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr"]
+PRUEBAS = {
+    "ajena": "Che, Martín, ¿me pasás el control de la tele? Y después abrí la ventana, que hace calor.",
+    "archivo": "Lucy, creá un archivo en el escritorio que se llame prueba de Lucy y que diga hola mundo.",
+    "bloc": "Lucy, abrí el bloc de notas.",
+}
 TEXTOS = {
     "muestra": "Hola, soy Lucy, tu asistente personal. ¿En qué te ayudo?",
     "internet": "Perdí la conexión a internet. Apenas vuelva, sigo con vos.",
@@ -68,7 +74,7 @@ def tts(clave: str, voz: str, texto: str) -> bytes:
 def main() -> int:
     carpeta = Path(sys.argv[1] if len(sys.argv) > 1 else "voces")
     nombre = sys.argv[2] if len(sys.argv) > 2 else "Lucy"
-    textos = TEXTOS if nombre == "Lucy" else {"muestra": TEXTOS["muestra"].replace("Lucy", nombre)}
+    textos = TEXTOS if nombre == "Lucy" else PRUEBAS if nombre == "prueba" else {"muestra": TEXTOS["muestra"].replace("Lucy", nombre)}
     carpeta.mkdir(parents=True, exist_ok=True)
     clave = os.environ.get("GEMINI_API_KEY", "").strip()
     if not clave:
@@ -76,8 +82,8 @@ def main() -> int:
         return 0
     hechos = fallas = 0
     for tipo, texto in textos.items():
-        for voz in VOCES if tipo != "elevenlabs" else ["Charon"]:
-            destino = carpeta / f"{tipo}_{voz}.wav"
+        for voz in ["Puck"] if nombre == "prueba" else VOCES if tipo != "elevenlabs" else ["Charon"]:
+            destino = carpeta / (f"prueba_{tipo}.wav" if nombre == "prueba" else f"{tipo}_{voz}.wav")
             if destino.exists():
                 continue
             try:

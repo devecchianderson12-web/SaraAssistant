@@ -163,8 +163,8 @@ static class SelfTest
 
         // Escucha continua (como Jarvis): conexión real con Gemini Live, saludo con voz y una herramienta.
         {
-            string[] yes = ["Lucy, ¿qué hora es?", "ey lucy poné música", "Oye Luci", "hey, LUCY!", "lusi apagá la luz"];
-            string[] no = ["Lucía, ¿me pasás la sal?", "lúcido", "luz", "la lucha", "che Martín, ¿venís?", "lucyana"];
+            string[] yes = ["Lucy, ¿qué hora es?", "ey lucy poné música", "Oye Luci", "hey, LUCY!", "lusi apagá la luz", "Lucía, abrí Steam"];
+            string[] no = ["lucidez", "lúcido", "luz", "la lucha", "che Martín, ¿venís?", "lucyana"];
             var bad = yes.Where(t => !LiveLucy.Called(t)).Concat(no.Where(LiveLucy.Called)).ToList();
             if (bad.Count == 0) Ok("palabra «Lucy»", $"{yes.Length} llamadas reconocidas y {no.Length} frases ajenas ignoradas");
             else Fail("palabra «Lucy»", "se equivocó con: " + string.Join(" | ", bad));
@@ -183,6 +183,17 @@ static class SelfTest
             }
             catch (Exception e) { Fail("escucha continua", e.GetType().Name + ": " + e.Message); }
         }
+        var audios = Environment.GetEnvironmentVariable("LUCY_PRUEBA_AUDIOS") ?? "";
+        if (liveKey.Length > 0 && File.Exists(Path.Combine(audios, "prueba_bloc.wav")))
+        {
+            try
+            {
+                var voice = await new LiveLucy(registry).ProbeVoiceAsync(liveKey, audios, new CancellationTokenSource(TimeSpan.FromSeconds(150)).Token);
+                if (voice.Contains('✘')) Fail("escucha con voz", voice); else Ok("escucha con voz", voice);
+            }
+            catch (Exception e) { Fail("escucha con voz", e.GetType().Name + ": " + e.Message); }
+        }
+        else Info("escucha con voz", "sin audios de prueba: no se probó");
         foreach (var v in LiveLucy.Voices)
             if (LiveLucy.Sample(v.Id) == null) Info("voces", $"falta la muestra de {v.Id}");
 

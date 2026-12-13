@@ -321,3 +321,11 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 - Las 8 voces de Jarvis ahora hablan con acento latino (el mismo de Lucy en la PC); las frases guardadas con el acento anterior no se reusan.
 - «Escuchar»: al tocar una voz suena su muestra grabada (viene en la app: no gasta Internet ni cupo). Lucy dice «soy Lucy» y Sara «soy Sara» (muestras generadas en la nube con el secreto GEMINI_API_KEY).
 - Descripciones iguales a las de la PC.
+
+## Lucy PC 1.8.2 (13/12) — la escucha continua no ejecutaba las órdenes
+
+- Causa: la orden de Gemini (abrir Steam, crear archivo) llega muchas veces ANTES que el texto de lo que dijiste; el filtro de «Lucy» todavía no lo había visto y la rechazaba (y le decía al modelo «quedate en silencio»). Ahora espera hasta 3 s a que llegue el texto antes de decidir; el rechazo es neutro.
+- «Lucía» también cuenta como «Lucy» (Google a veces lo escribe así).
+- Instrucción con ejemplos (abrir programa, crear archivo en el escritorio, volumen, búsqueda).
+- El registro anota cada orden de la escucha (intención, datos, resultado) y lo que oyó cuando no era para Lucy.
+- Autoprueba con VOZ: audios grabados («Che Martín…», «Lucy, creá un archivo en el escritorio…», «Lucy, abrí el bloc de notas») pasados como micrófono por el mismo camino que en tu PC.
