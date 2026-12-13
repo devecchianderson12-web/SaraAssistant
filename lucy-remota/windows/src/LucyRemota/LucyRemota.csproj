@@ -45,10 +45,14 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
     <!-- Visuales de Lucy (mapa mental…): WebView2, que ya viene con Windows 10/11. -->
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <!-- Micrófono y parlante de la escucha continua (MIT). -->
+    <PackageReference Include="NAudio" Version="2.2.1" />
   </ItemGroup>
   <ItemGroup>
     <!-- La misma página de visuales que usa el teléfono (lucy-remota/visuales), adentro del .exe. -->
     <EmbeddedResource Include="..\..\..\visuales\*.html;..\..\..\visuales\*.js;..\..\..\visuales\*.txt" LogicalName="visuales/%(Filename)%(Extension)" />
+    <!-- Muestras y avisos de las voces en español (los genera tools/voces_es.py una sola vez). -->
+    <EmbeddedResource Include="voces\*.wav" LogicalName="voces/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\LucyRemota.Core\LucyRemota.Core.csproj" />

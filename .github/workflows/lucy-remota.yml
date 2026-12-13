@@ -51,6 +51,20 @@ jobs:
           (cd ../relay && node test/relay.test.mjs)
           LUCY_RELAY_URL=http://127.0.0.1:8787 dotnet test tests/LucyRemota.Tests -c Release
 
+      - name: Voces de Lucy en español (sólo las que faltan)
+        shell: bash
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python tools/voces_es.py src/LucyRemota/voces || true
+          # Las nuevas se guardan en la rama «voces-lucy» para sumarlas al repositorio (no se regeneran).
+          if [ -n "$(git status --porcelain src/LucyRemota/voces)" ]; then
+            git config user.name "lucy-ci"; git config user.email "lucy-ci@users.noreply.github.com"
+            git add src/LucyRemota/voces
+            git commit -qm "Voces de Lucy en español"
+            git push -f origin HEAD:refs/heads/voces-lucy || true
+          fi
+
       - name: Compilar Lucy Remota (un solo .exe portable)
         shell: bash
         run: dotnet publish src/LucyRemota -c Release -o publicado -p:Version=$(tr -d '[:space:]' < VERSION)
