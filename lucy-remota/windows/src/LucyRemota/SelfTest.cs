@@ -174,12 +174,12 @@ static class SelfTest
         {
             string? got = null;
             Task Catch(System.Text.Json.Nodes.JsonObject m) { got = m["status"]?.GetValue<string>(); return Task.CompletedTask; }
-            System.Text.Json.Nodes.JsonObject Cmd() => new() { ["command_id"] = Guid.NewGuid().ToString("N"), ["intent"] = "GET_TIME", ["params"] = new System.Text.Json.Nodes.JsonObject(), ["sent_at"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
+            System.Text.Json.Nodes.JsonObject PhoneCmd() => new() { ["command_id"] = Guid.NewGuid().ToString("N"), ["intent"] = "GET_TIME", ["params"] = new System.Text.Json.Nodes.JsonObject(), ["sent_at"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
             registry.PhoneOrdersBlocked = () => true;
-            await registry.HandleAsync("telefono-prueba", Cmd(), 0, Catch, CancellationToken.None);
+            await registry.HandleAsync("telefono-prueba", PhoneCmd(), 0, Catch, CancellationToken.None);
             var blocked = got;
             registry.PhoneOrdersBlocked = () => false;
-            await registry.HandleAsync("telefono-prueba", Cmd(), 0, Catch, CancellationToken.None);
+            await registry.HandleAsync("telefono-prueba", PhoneCmd(), 0, Catch, CancellationToken.None);
             var normal = got;
             registry.PhoneOrdersBlocked = null;
             if (blocked == Status.Unauthorized && normal != Status.Unauthorized) Ok("modo Lucy local", $"prendido rechaza órdenes de Android ({blocked}); apagado las hace ({normal})");
