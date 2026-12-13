@@ -188,7 +188,17 @@ static class SelfTest
         {
             try
             {
-                var voice = await new LiveLucy(registry).ProbeVoiceAsync(liveKey, audios, new CancellationTokenSource(TimeSpan.FromSeconds(150)).Token);
+                var probeStart = DateTime.Now;
+                string voice;
+                try { voice = await new LiveLucy(registry).ProbeVoiceAsync(liveKey, audios, new CancellationTokenSource(TimeSpan.FromSeconds(150)).Token); }
+                finally
+                {
+                    // Lo que abrió la prueba (el bloc de notas) se cierra: si no, la autoprueba nunca termina.
+                    foreach (var np in System.Diagnostics.Process.GetProcessesByName("notepad"))
+                        try { if (np.StartTime >= probeStart.AddSeconds(-2)) np.Kill(true); } catch (Exception) { } finally { np.Dispose(); }
+                    foreach (var f in Directory.EnumerateFiles(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "prueba*lucy*"))
+                        try { File.Delete(f); } catch (Exception) { }
+                }
                 if (voice.Contains('✘')) Fail("escucha con voz", voice); else Ok("escucha con voz", voice);
             }
             catch (Exception e) { Fail("escucha con voz", e.GetType().Name + ": " + e.Message); }
