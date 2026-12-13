@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -460,14 +461,13 @@ class PhoneLink(
                 val left = sentAt + expiresMs - System.currentTimeMillis()
                 val s = session ?: run { poke(); awaitSession(left) }
                     ?: return CommandStatus(id, CommandStatus.NOT_CONNECTED, "La computadora no está conectada.", null, null)
-                runCatching { s.send(cmd) }
-                if (!checkAlive) {
-                    return withTimeoutOrNull(left.coerceAtLeast(1_000)) { if (returnWhenReceived) received.await() else final.await() }
-                        ?: CommandStatus(id, CommandStatus.NO_ANSWER, "La computadora no contestó.", null, null)
-                }
+                // Siempre fuera del hilo principal: Android prohíbe usar la red ahí (el visor de pantalla
+                // llamaba desde ahí y el error quedaba oculto: los cuadros nunca salían).
+                withContext(Dispatchers.IO) { runCatching { s.send(cmd) } }
                 // En la red local la PC confirma en milisegundos: si no llega enseguida, la conexión quedó
                 // muerta (Wi‑Fi dormido): se corta, se reconecta y se reenvía con el mismo id (no se repite).
-                if (withTimeoutOrNull(RECEIPT_MS) { received.await() } == null) {
+                // Con cuadros de pantalla viajando a la vez el «recibido» puede demorar más: margen mayor.
+                if (withTimeoutOrNull(if (checkAlive) RECEIPT_MS else 6_000L) { received.await() } == null) {
                     if (System.currentTimeMillis() - sentAt > expiresMs) return CommandStatus(id, CommandStatus.NO_ANSWER, "La computadora no contestó.", null, null)
                     if (session === s && !s.viaRelay) s.close()
                     poke()

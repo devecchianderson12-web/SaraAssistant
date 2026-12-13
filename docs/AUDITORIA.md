@@ -275,3 +275,6 @@ Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compi
 
 ## Lucy Android 1.8.0
 - Pantalla en vivo: los cuadros ya no activan el detector de «conexión muerta» (cortaba y rehacía la conexión cada 2–3 s y la imagen se congelaba). 2 pedidos en paralelo en vez de 3, calidad máx. 62, y el aviso de error sólo aparece si pasan 5 s sin imagen.
+
+## Lucy Android 1.8.1
+- Pantalla en vivo: el visor mandaba los pedidos desde el hilo principal de Android, que prohíbe usar la red; el error quedaba oculto y en red local no salía ningún cuadro («La computadora no contestó»). Ahora todo envío a la PC sale por un hilo de red. Si la conexión de verdad se muere, se rehace (margen de 6 s mientras se ve la pantalla).
