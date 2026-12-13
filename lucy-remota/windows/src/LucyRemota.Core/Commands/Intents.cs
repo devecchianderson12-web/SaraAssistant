@@ -136,7 +136,9 @@ public static class Validator
                     s = s.Trim();
                     if (s.Length == 0) continue;
                     if (s.Length > p.MaxLength) return (null, $"«{name}» es demasiado largo");
-                    if (s.Any(char.IsControl)) return (null, $"«{name}» tiene caracteres no permitidos");
+                    // Textos largos (contenido de un documento o un correo) pueden tener renglones; nombres y rutas no.
+                    var multiline = p.MaxLength >= 1000;
+                    if (s.Any(c => char.IsControl(c) && !(multiline && c is '\n' or '\r' or '\t'))) return (null, $"«{name}» tiene caracteres no permitidos");
                     if (p.Type == ParamType.Enum && !(p.Options ?? []).Contains(s)) return (null, $"«{name}» no admite «{s}»");
                     values[name] = s;
                     break;
