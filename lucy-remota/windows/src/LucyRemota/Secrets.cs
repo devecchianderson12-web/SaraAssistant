@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -14,7 +15,23 @@ static class Secrets
 
     static string FileFor(string name) => Paths.File($"clave-{name}.bin");
 
+    /// <summary>
+    /// La clave de Gemini que trae Lucy (la misma de Sara y Lucy en el celular): se mete al compilar
+    /// desde el secreto de GitHub GEMINI_API_KEY, nunca está en el código. La que pegues en Ajustes tiene prioridad.
+    /// </summary>
+    static readonly string BuiltInGoogle = typeof(Secrets).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+        .FirstOrDefault(a => a.Key == "GeminiKey")?.Value?.Trim() ?? "";
+
+    /// <summary>¿Usa la clave que trae Lucy (no pegaste una propia)?</summary>
+    public static bool UsingBuiltIn(string name) => name == Google && Own(name).Length == 0 && BuiltInGoogle.Length > 0;
+
     public static string Get(string name)
+    {
+        var own = Own(name);
+        return own.Length == 0 && name == Google ? BuiltInGoogle : own;
+    }
+
+    static string Own(string name)
     {
         try
         {
@@ -39,6 +56,7 @@ static class Secrets
     /// <summary>Lo que se muestra de una clave guardada: sólo el final («…a1B2»).</summary>
     public static string Hint(string name)
     {
+        if (UsingBuiltIn(name)) return "la que trae Lucy (no hace falta pegar nada)";
         var k = Get(name);
         return k.Length < 8 ? "" : "…" + k[^4..];
     }

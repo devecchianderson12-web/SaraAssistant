@@ -312,4 +312,5 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 - Botón «Hablarle ahora (sin decir «Lucy»)». Estado en la ventana: «Atenta: decile «Lucy»» / «En charla con vos».
 - Si «Lucy en esta PC» (la de antes) estaba prendida, se apaga al arrancar la escucha para no responder dos veces.
 - Autoprueba: reconocimiento de la palabra «Lucy» (5 llamadas, 6 frases ajenas como «Lucía» o «luz») y, con la clave, la reacción del modelo a una charla ajena.
+- La clave de Gemini viene adentro del .exe (secreto GEMINI_API_KEY al compilar, como Sara y Lucy del celular); la que se pegue en Ajustes tiene prioridad.
 - Sin probar: micrófono real (la máquina de pruebas no tiene).

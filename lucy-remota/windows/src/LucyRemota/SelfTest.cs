@@ -169,6 +169,8 @@ static class SelfTest
             if (bad.Count == 0) Ok("palabra «Lucy»", $"{yes.Length} llamadas reconocidas y {no.Length} frases ajenas ignoradas");
             else Fail("palabra «Lucy»", "se equivocó con: " + string.Join(" | ", bad));
         }
+        if (Secrets.UsingBuiltIn(Secrets.Google)) Ok("clave de Gemini", "viene adentro del .exe (la misma de Sara y Lucy del celular)");
+        else Info("clave de Gemini", "este .exe no trae clave (compilado sin el secreto)");
         var liveKey = Environment.GetEnvironmentVariable("LUCY_PRUEBA_GEMINI") ?? "";
         if (liveKey.Length == 0) Info("escucha continua", "sin clave en esta máquina: no se probó");
         else

@@ -67,6 +67,9 @@ jobs:
 
       - name: Compilar Lucy Remota (un solo .exe portable)
         shell: bash
+        env:
+          # La misma clave de Gemini que Sara y Lucy del celular (se mete en el .exe al compilar).
+          LUCY_GEMINI_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: dotnet publish src/LucyRemota -c Release -o publicado -p:Version=$(tr -d '[:space:]' < VERSION)
 
       - name: Nombre del archivo
