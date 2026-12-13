@@ -20,15 +20,42 @@ import java.net.URL
 enum class GeminiVoice(val label: String, val description: String) {
     KORE("Kore", "femenina · firme"),
     AOEDE("Aoede", "femenina · suave"),
-    LEDA("Leda", "femenina · juvenil"),
-    ZEPHYR("Zephyr", "femenina · luminosa"),
-    CHARON("Charon", "masculina · grave, la de Jarvis"),
-    PUCK("Puck", "masculina · alegre"),
-    FENRIR("Fenrir", "masculina · enérgica"),
+    LEDA("Leda", "femenina · joven"),
+    ZEPHYR("Zephyr", "femenina · clara"),
+    CHARON("Charon", "masculina · grave y calma"),
+    PUCK("Puck", "masculina · animada"),
+    FENRIR("Fenrir", "masculina · entusiasta"),
     ORUS("Orus", "masculina · firme"),
     ;
 
     val apiName get() = label
+}
+
+/** «Escuchar»: la muestra grabada de cada voz (viene en la app, no gasta Internet ni cupo). */
+object GeminiVoiceSample {
+    private var player: android.media.MediaPlayer? = null
+
+    fun play(context: android.content.Context, voice: GeminiVoice) {
+        stop()
+        try {
+            context.assets.openFd("voces/muestra_${voice.label}.wav").use { fd ->
+                player = android.media.MediaPlayer().apply {
+                    setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANT).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                    setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
+                    setOnCompletionListener { stop() }
+                    prepare()
+                    start()
+                }
+            }
+        } catch (e: Exception) {
+            stop()
+        }
+    }
+
+    fun stop() {
+        player?.let { runCatching { it.release() } }
+        player = null
+    }
 }
 
 /**
@@ -56,7 +83,8 @@ class GeminiVoiceEngine(
     override suspend fun voices(languageTag: String): List<VoiceOption> =
         GeminiVoice.entries.map { VoiceOption(it.name, it.label, "es", requiresNetwork = true, description = it.description) }
 
-    private fun cacheKey(v: GeminiVoice, text: String) = cache.key(id, v.name, 1f, text)
+    // «-latam»: las frases que se guardaron con el acento anterior no se reusan.
+    private fun cacheKey(v: GeminiVoice, text: String) = cache.key("$id-latam", v.name, 1f, text)
 
     override suspend fun prepare(text: String, params: VoiceParams) {
         val v = selected() ?: return fallback().prepare(text, params)
@@ -140,6 +168,7 @@ class GeminiVoiceEngine(
         const val TIMEOUT_MS = 7_000L
         const val MAX_CACHED = 140
         val MODELS = listOf("gemini-2.5-flash-preview-tts", "gemini-2.5-flash-tts", "gemini-2.5-pro-preview-tts")
-        const val STYLE = "Decí esto en español de Argentina, con voz cálida, natural y a ritmo normal (sólo el texto, sin agregar nada):"
+        // El mismo acento que las muestras de «Escuchar» (y que Lucy en la PC).
+        const val STYLE = "Decilo en español de Latinoamérica, con voz natural, cálida y clara, a ritmo normal (sólo el texto, sin agregar nada):"
     }
 }

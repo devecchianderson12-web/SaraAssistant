@@ -5,6 +5,7 @@ Corre en la compilación en la nube con la clave secreta GEMINI_API_KEY (nunca e
 Sólo crea los archivos que faltan: una vez guardados en el repositorio, no se vuelve a gastar nada.
 
     python voces_es.py <carpeta>
+    python voces_es.py <carpeta> Sara   (sólo las muestras, diciendo «soy Sara»: para Sara en Android)
 """
 
 from __future__ import annotations
@@ -66,13 +67,15 @@ def tts(clave: str, voz: str, texto: str) -> bytes:
 
 def main() -> int:
     carpeta = Path(sys.argv[1] if len(sys.argv) > 1 else "voces")
+    nombre = sys.argv[2] if len(sys.argv) > 2 else "Lucy"
+    textos = TEXTOS if nombre == "Lucy" else {"muestra": TEXTOS["muestra"].replace("Lucy", nombre)}
     carpeta.mkdir(parents=True, exist_ok=True)
     clave = os.environ.get("GEMINI_API_KEY", "").strip()
     if not clave:
         print("Sin GEMINI_API_KEY: no genero las voces.")
         return 0
     hechos = fallas = 0
-    for tipo, texto in TEXTOS.items():
+    for tipo, texto in textos.items():
         for voz in VOCES if tipo != "elevenlabs" else ["Charon"]:
             destino = carpeta / f"{tipo}_{voz}.wav"
             if destino.exists():

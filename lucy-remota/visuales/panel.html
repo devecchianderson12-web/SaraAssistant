@@ -258,7 +258,15 @@
   .modal-cabeza { display: flex; align-items: center; gap: 12px; padding: 14px 16px 10px 22px; }
   .modal-cabeza h1 { margin: 0; font-weight: 400; font-size: 20px; color: var(--texto); }
   .modal-cabeza .espacio { flex: 1; }
-  .solapas { display: flex; gap: 2px; padding: 0 16px; border-bottom: 1px solid var(--linea); overflow-x: auto; }
+  .solapas { display: flex; gap: 2px; padding: 0 16px; border-bottom: 1px solid var(--linea); overflow-x: auto; scrollbar-width: none; scroll-behavior: smooth; }
+  .solapas::-webkit-scrollbar { display: none; }
+  /* Barras de desplazamiento finas, con el color de la estética (sin flechas ni fondo blanco).
+     Sólo con ::-webkit-scrollbar: si se usa scrollbar-color, Chromium vuelve a dibujar las de Windows. */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--primaria) 40%, transparent); border-radius: 6px; }
+  ::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--primaria) 75%, transparent); }
+  ::-webkit-scrollbar-button { display: none; height: 0; width: 0; }
   .solapas button { flex: none; padding: 9px 14px; font-size: 13px; color: var(--texto2); background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px; }
   .solapas button:hover { color: var(--texto); }
   .solapas button[aria-selected="true"] { color: var(--texto); border-bottom-color: var(--primaria); }
@@ -1351,11 +1359,13 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
   function abrirAjustes(solapa) { $("ajustes").hidden = false; elegirSolapa(solapa || "general"); setTexto($("ajustes-estado"), ""); }
   function cerrarAjustes() { $("ajustes").hidden = true; }
   function elegirSolapa(id) {
-    for (const b of document.querySelectorAll(".solapas button")) b.setAttribute("aria-selected", String(b.dataset.solapa === id));
+    for (const b of document.querySelectorAll(".solapas button")) { b.setAttribute("aria-selected", String(b.dataset.solapa === id)); if (b.dataset.solapa === id) b.scrollIntoView({ block: "nearest", inline: "center" }); }
     for (const s of document.querySelectorAll("[data-panel]")) s.hidden = s.dataset.panel !== id;
     if (id === "musica") cargarAppsMusica();
   }
   for (const b of document.querySelectorAll(".solapas button")) b.addEventListener("click", () => elegirSolapa(b.dataset.solapa));
+  // Las solapas se corren con la rueda del mouse (sin barra a la vista).
+  for (const sol of document.querySelectorAll(".solapas")) sol.addEventListener("wheel", (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { sol.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
   $("btn-ajustes").addEventListener("click", () => abrirAjustes("general"));
   $("ajustes-x").addEventListener("click", cerrarAjustes);
   $("ajustes-cerrar").addEventListener("click", cerrarAjustes);

@@ -413,6 +413,7 @@ fun SettingsScreen(
         // ---------------------------------------------------------------- Voz
         SectionCard("Voz", Modifier.anchor("Voz"), "Cómo te habla Lucy", SaraColors.Pink) {
             SubHeader("Voz de Lucy")
+            val context = androidx.compose.ui.platform.LocalContext.current
             val current = when {
                 settings.geminiVoice.isNotBlank() -> "jarvis:" + settings.geminiVoice
                 settings.usePiper -> "piper:" + settings.piperVoice.name
@@ -431,7 +432,7 @@ fun SettingsScreen(
                 actions.downloadPiper(false)
             }
             OptionChips(
-                "Voces de Jarvis en español (Gemini, con Internet)",
+                "Voces de Jarvis en español latino (Gemini, con Internet) · tocá una para escucharla",
                 com.lucyremota.emisor.voice.GeminiVoice.entries.map { "jarvis:" + it.name to it.label },
                 current,
                 subtitle = com.lucyremota.emisor.voice.GeminiVoice.entries.firstOrNull { "jarvis:" + it.name == current }
@@ -439,8 +440,15 @@ fun SettingsScreen(
                     ?: "Las 8 voces de Jarvis hablando en español. Si se acaba el cupo gratis o no hay Internet, habla la voz de Lucy.",
             ) { id ->
                 // La voz de Lucy (Daniela) queda de respaldo.
-                actions.update { it.copy(geminiVoice = id.removePrefix("jarvis:"), usePiper = true) }
+                val voice = com.lucyremota.emisor.voice.GeminiVoice.valueOf(id.removePrefix("jarvis:"))
+                actions.update { it.copy(geminiVoice = voice.name, usePiper = true) }
                 actions.downloadPiper(false)
+                com.lucyremota.emisor.voice.GeminiVoiceSample.play(context, voice) // la escuchás al elegirla
+            }
+            com.lucyremota.emisor.voice.GeminiVoice.entries.firstOrNull { "jarvis:" + it.name == current }?.let { voice ->
+                androidx.compose.material3.OutlinedButton(onClick = { com.lucyremota.emisor.voice.GeminiVoiceSample.play(context, voice) }) {
+                    androidx.compose.material3.Text("▶  Escuchar a ${voice.label}")
+                }
             }
             OptionChips(
                 "Otras",

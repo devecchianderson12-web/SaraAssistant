@@ -57,10 +57,12 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           python tools/voces_es.py src/LucyRemota/voces || true
+          # Las mismas voces diciendo «soy Sara», para «Escuchar» en Sara de Android.
+          python tools/voces_es.py ../../app/src/main/assets/voces Sara || true
           # Las nuevas se guardan en la rama «voces-lucy» para sumarlas al repositorio (no se regeneran).
-          if [ -n "$(git status --porcelain src/LucyRemota/voces)" ]; then
+          if [ -n "$(git status --porcelain src/LucyRemota/voces ../../app/src/main/assets/voces)" ]; then
             git config user.name "lucy-ci"; git config user.email "lucy-ci@users.noreply.github.com"
-            git add src/LucyRemota/voces
+            git add src/LucyRemota/voces ../../app/src/main/assets/voces
             git commit -qm "Voces de Lucy en español"
             git push -f origin HEAD:refs/heads/voces-lucy || true
           fi

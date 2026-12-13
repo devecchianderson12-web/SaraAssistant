@@ -314,3 +314,10 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 - Autoprueba: reconocimiento de la palabra «Lucy» (5 llamadas, 6 frases ajenas como «Lucía» o «luz») y, con la clave, la reacción del modelo a una charla ajena.
 - La clave de Gemini viene adentro del .exe (secreto GEMINI_API_KEY al compilar, como Sara y Lucy del celular); la que se pegue en Ajustes tiene prioridad.
 - Sin probar: micrófono real (la máquina de pruebas no tiene).
+- Barras de desplazamiento: finas y del color de la estética (sin flechas ni fondo blanco); la fila de solapas de Ajustes ya no muestra barra y se corre con la rueda del mouse.
+
+## Sara 1.7.3 y Lucy Android 1.8.3 (13/12) — voces de Jarvis como en la PC
+
+- Las 8 voces de Jarvis ahora hablan con acento latino (el mismo de Lucy en la PC); las frases guardadas con el acento anterior no se reusan.
+- «Escuchar»: al tocar una voz suena su muestra grabada (viene en la app: no gasta Internet ni cupo). Lucy dice «soy Lucy» y Sara «soy Sara» (muestras generadas en la nube con el secreto GEMINI_API_KEY).
+- Descripciones iguales a las de la PC.
