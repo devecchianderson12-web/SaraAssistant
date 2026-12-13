@@ -436,6 +436,11 @@ class PhoneLink(
         expiresMs: Int = 10_000,
         /** Volver apenas la PC confirma que la recibió (la hace igual; los estados siguen llegando a [onStatus]). */
         returnWhenReceived: Boolean = false,
+        /**
+         * false para pedidos muy seguidos y pesados (cuadros de la pantalla en vivo): no se toma la
+         * demora del «recibido» como conexión muerta (antes se cortaba y rehacía la conexión cada 2 s).
+         */
+        checkAlive: Boolean = true,
         onStatus: (CommandStatus) -> Unit = {},
     ): CommandStatus {
         val id = UUID.randomUUID().toString()
@@ -456,6 +461,10 @@ class PhoneLink(
                 val s = session ?: run { poke(); awaitSession(left) }
                     ?: return CommandStatus(id, CommandStatus.NOT_CONNECTED, "La computadora no está conectada.", null, null)
                 runCatching { s.send(cmd) }
+                if (!checkAlive) {
+                    return withTimeoutOrNull(left.coerceAtLeast(1_000)) { if (returnWhenReceived) received.await() else final.await() }
+                        ?: CommandStatus(id, CommandStatus.NO_ANSWER, "La computadora no contestó.", null, null)
+                }
                 // En la red local la PC confirma en milisegundos: si no llega enseguida, la conexión quedó
                 // muerta (Wi‑Fi dormido): se corta, se reconecta y se reenvía con el mismo id (no se repite).
                 if (withTimeoutOrNull(RECEIPT_MS) { received.await() } == null) {

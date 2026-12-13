@@ -272,3 +272,6 @@ Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compi
 
 - «Mostrame la pantalla» decía «no me deja abrirla sola» con Lucy abierta: se salteaba el intento si Lucy «no parecía» estar en primer plano (con la esfera de voz arriba fallaba esa cuenta). Ahora siempre lo intenta, comprueba en 3 s que apareció y sólo si no, deja el aviso (y lo anota en el registro).
 - Compartir registro (Sara y Lucy): sólo las últimas 300 líneas. Al pegarlo en un chat se cortaba el final y se perdía justo lo nuevo.
+
+## Lucy Android 1.8.0
+- Pantalla en vivo: los cuadros ya no activan el detector de «conexión muerta» (cortaba y rehacía la conexión cada 2–3 s y la imagen se congelaba). 2 pedidos en paralelo en vez de 3, calidad máx. 62, y el aviso de error sólo aparece si pasan 5 s sin imagen.

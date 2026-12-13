@@ -145,8 +145,8 @@ class RemoteScreenActivity : Activity() {
     private suspend fun frameLoop() = kotlinx.coroutines.coroutineScope {
         val link = container.link
         val width = maxOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels).coerceIn(640, 1280)
-        var failures = 0
-        repeat(3) { lane ->
+        var lastShown = System.currentTimeMillis()
+        repeat(2) { lane ->
             launch {
                 delay(lane * 60L)
                 while (isActive) {
@@ -157,16 +157,19 @@ class RemoteScreenActivity : Activity() {
                     val t0 = System.currentTimeMillis()
                     val params = JSONObject().put("width", width).put("quality", quality)
                     if (lastHash.isNotEmpty()) params.put("last", lastHash)
-                    val st = runCatching { link.send("SCREEN_FRAME", params, expiresMs = 8_000) }.getOrNull()
+                    val st = runCatching { link.send("SCREEN_FRAME", params, expiresMs = 8_000, checkAlive = false) }.getOrNull()
                     val r = st?.result
                     if (st?.status != CommandStatus.SUCCESS || r == null) {
-                        failures++
-                        if (failures >= 4) { status.text = st?.message?.ifBlank { null } ?: "No pude ver la pantalla de la computadora."; status.visibility = View.VISIBLE }
-                        delay(600); continue
+                        // Un cuadro perdido no es un problema: el aviso sólo si hace 5 s que no llega nada.
+                        if (System.currentTimeMillis() - lastShown > 5_000) {
+                            status.text = st?.message?.ifBlank { null } ?: "No pude ver la pantalla de la computadora."
+                            status.visibility = View.VISIBLE
+                        }
+                        delay(300); continue
                     }
-                    failures = 0
+                    lastShown = System.currentTimeMillis()
                     val stamp = r.optLong("t")
-                    if (r.optBoolean("same")) { delay(80); continue } // quieta: no hace falta redibujar
+                    if (r.optBoolean("same")) { status.visibility = View.GONE; delay(80); continue } // quieta: no hace falta redibujar
                     val data = r.optString("image")
                     if (data.isEmpty() || stamp < lastStamp) continue // llegó uno más nuevo antes
                     val bmp = withContext(Dispatchers.Default) {
@@ -181,7 +184,7 @@ class RemoteScreenActivity : Activity() {
                     val took = System.currentTimeMillis() - t0
                     quality = when {
                         took > 1200 -> (quality - 5).coerceAtLeast(35)
-                        took < 400 -> (quality + 5).coerceAtMost(70)
+                        took < 400 -> (quality + 5).coerceAtMost(62)
                         else -> quality
                     }
                 }
@@ -213,7 +216,7 @@ class RemoteScreenActivity : Activity() {
 
     private suspend fun send1(link: com.lucyremota.protocolo.PhoneLink, input: JSONObject) {
         if (link.state.value !is LinkState.Connected) return
-        runCatching { link.send("REMOTE_INPUT", input, expiresMs = 5_000, returnWhenReceived = true) }
+        runCatching { link.send("REMOTE_INPUT", input, expiresMs = 5_000, returnWhenReceived = true, checkAlive = false) }
     }
 
     /** ⌨: lo que se escribe va a la PC (Enter al final). */
