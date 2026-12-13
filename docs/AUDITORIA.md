@@ -329,3 +329,10 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 - Instrucción con ejemplos (abrir programa, crear archivo en el escritorio, volumen, búsqueda).
 - El registro anota cada orden de la escucha (intención, datos, resultado) y lo que oyó cuando no era para Lucy.
 - Autoprueba con VOZ: audios grabados («Che Martín…», «Lucy, creá un archivo en el escritorio…», «Lucy, abrí el bloc de notas») pasados como micrófono por el mismo camino que en tu PC.
+
+## Lucy PC 1.8.3 (13/12) — charla seguida, sin la Lucy vieja y con globito
+
+- La Lucy vieja seguía apareciendo (con su voz): si se estaba bajando/actualizando cuando la escucha la apagaba, se abría igual; y la que quedaba abierta de otra vez no se cerraba. Ahora no arranca con la escucha prendida, no se abre si la apagaron mientras se bajaba, y se cierra cualquier Lucy.exe que haya quedado (y su inicio con Windows viejo).
+- Charla seguida como Jarvis: después de «Lucy» sigue escuchando y respondiendo sin repetir el nombre hasta 30 s de silencio (cada vez que le hablás se renueva). La instrucción ya no le dice «ante la duda, silencio» (por eso callaba a la segunda frase).
+- Globito flotante al minimizar (o en la bandeja): esfera que reacciona a tu voz y a la de Lucy, estado y última frase; se arrastra, doble clic abre la ventana; se apaga en Lucy PC.
+- Autoprueba con voz: suma «Y ahora cerrá el bloc de notas» sin decir «Lucy» (tiene que hacerlo) y captura del globito.

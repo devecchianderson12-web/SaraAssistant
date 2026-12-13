@@ -68,7 +68,9 @@ static class Program
         var minimized = args.Contains("--minimizada") || AppSettings.Current.StartMinimized;
         // «Lucy en esta PC»: si estaba activada, se abre sola con Lucy Remota.
         var local = new LocalLucy();
-        if (AppSettings.Current.LocalLucy) _ = local.StartAsync();
+        // Con la escucha continua prendida, la Lucy de antes no se abre (si no, contestan las dos).
+        if (AppSettings.Current.Listen) AppSettings.Update(x => x.LocalLucy = false);
+        else if (AppSettings.Current.LocalLucy) _ = local.StartAsync();
         var form = new MainForm(link, store, history, apps, local, startHidden: minimized) { JustUpdated = oldExe != null, Registry = registry };
         // Otra copia pidió mostrarse.
         ThreadPool.RegisterWaitForSingleObject(showSignal, (_, _) => form.BeginInvoke(form.ShowFromTray), null, -1, false);

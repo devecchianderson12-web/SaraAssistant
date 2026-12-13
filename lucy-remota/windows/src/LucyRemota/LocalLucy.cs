@@ -150,6 +150,8 @@ sealed partial class LocalLucy
         Set(State.Starting, "Abriendo Lucy…");
         var dir = await EnsureInstalledAsync(update, ct);
         if (dir == null) { Set(State.Failed, "No pude bajar Lucy para esta PC. Revisá la conexión a Internet y probá de nuevo."); return; }
+        // La apagaron mientras se bajaba o actualizaba (por ejemplo, arrancó la escucha continua): no se abre.
+        lock (gate) if (stopping) { Set(State.Off); return; }
         try
         {
             var psi = new ProcessStartInfo(Path.Combine(dir, "Lucy.exe")) { UseShellExecute = false, WorkingDirectory = dir };
@@ -194,6 +196,37 @@ sealed partial class LocalLucy
     }
 
     public bool IsRunning { get { lock (gate) return process is { HasExited: false }; } }
+
+    /// <summary>
+    /// La Lucy de antes, apagada del todo: la que abrió este programa, la que quedó abierta de otra vez
+    /// (por ejemplo, después de una actualización) y la versión vieja suelta con su inicio con Windows.
+    /// </summary>
+    public async Task ShutdownOldAsync()
+    {
+        await StopAsync();
+        foreach (var p in Process.GetProcessesByName("Lucy"))
+        {
+            try
+            {
+                var path = p.MainModule?.FileName ?? "";
+                if (!path.EndsWith("Lucy.exe", StringComparison.OrdinalIgnoreCase)) continue;
+                p.Kill(entireProcessTree: true);
+                Log.Write("Lucy de antes cerrada: " + path);
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
+            finally { p.Dispose(); }
+        }
+        try
+        {
+            using var run = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true);
+            if (run?.GetValue("Lucy") is string cmd && cmd.Contains("Lucy.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                run.DeleteValue("Lucy", false);
+                Log.Write("Quité el inicio con Windows de la Lucy de antes");
+            }
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
+    }
 
     /// <summary>Muestra la ventana de Lucy (con su historial, la esfera y «Hablar»).</summary>
     public void Show() => Send("show");

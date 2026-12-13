@@ -279,6 +279,17 @@ static class SelfTest
         shot("buscador-programas.png");
         await Js("lucy.pestana('inicio')");
         Ok("ventanas", "capturas: inicio, cada pestaña, vincular, cada ajuste y elegir visual");
+        // El globito flotante (con la ventana minimizada).
+        form.WindowState = FormWindowState.Minimized;
+        using (var mini = new MiniLucy())
+        {
+            mini.SetState("speaking", "Hablando…");
+            mini.SetLine("lucy", "Listo, abrí el bloc de notas.");
+            mini.Show();
+            for (var i = 0; i < 20; i++) { mini.SetLevel(0.6f); await Task.Delay(30); }
+            shot("globito.png");
+            if (mini.Visible) Ok("globito flotante", "se ve con la ventana minimizada"); else Fail("globito flotante", "no apareció");
+        }
         form.DisposeForTest();
     }
 

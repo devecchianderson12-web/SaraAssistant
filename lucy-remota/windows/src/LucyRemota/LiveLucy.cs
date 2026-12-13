@@ -23,8 +23,8 @@ namespace LucyRemota;
 /// </summary>
 sealed partial class LiveLucy : IDisposable
 {
-    /// <summary>Después de responder, sigue la charla sin repetir «Lucy» durante este tiempo de silencio.</summary>
-    const int FollowUpMs = 8000;
+    /// <summary>Después de responder, sigue la charla sin repetir «Lucy» mientras no pasen 30 s de silencio.</summary>
+    const int FollowUpMs = 30_000;
     long awakeUntil;
 
     /// <summary>¿La llamaron? «Lucy», «ey Lucy», «oye Luci»… (también «Lucía»: así escribe a veces Google lo que dijiste).</summary>
@@ -393,6 +393,11 @@ sealed partial class LiveLucy : IDisposable
 
             await Feed(bloc, 25, () => Has("OPEN_APPLICATION"));
             report.Add(Has("OPEN_APPLICATION") ? "«Lucy, abrí el bloc de notas»: abierto ✔" : $"«Lucy, abrí el bloc de notas»: NO ({Tools()}) ✘");
+
+            // Sigue la charla SIN decir «Lucy» (como con Jarvis): también tiene que hacerlo.
+            var seguir = await Phrase("seguir", "Y ahora cerrá el bloc de notas.");
+            await Feed(seguir, 25, () => Has("CLOSE_APPLICATION"));
+            report.Add(Has("CLOSE_APPLICATION") ? "sigue la charla sin «Lucy» («cerrá el bloc de notas»): cerrado ✔" : $"sigue la charla sin «Lucy»: NO ({Tools()}) ✘");
             report.Add($"sonó {Interlocked.Read(ref TestPlayed) / 48} ms de voz");
         }
         finally
@@ -549,9 +554,9 @@ sealed partial class LiveLucy : IDisposable
         var call = name.Length > 0 ? $"Llamalo/a por su nombre, {name}, de vez en cuando." : "";
         var wake = AppSettings.Current.OnlyWhenCalled
             ? """
-              MICRÓFONO SIEMPRE ABIERTO: oís todo lo que pasa en la habitación, también charlas con otras personas, la tele o llamadas.
-              Sólo te hablan a vos cuando dicen «Lucy» o «ey Lucy», o cuando siguen la charla que acaban de tener con vos.
-              Si lo que oís no es para vos, no digas absolutamente nada y no uses herramientas. Ante la duda, silencio.
+              MICRÓFONO SIEMPRE ABIERTO: la persona te llama con «Lucy» o «ey Lucy» y después sigue charlando con vos SIN repetir tu nombre.
+              Respondé normalmente todo lo que te diga y hacé lo que te pida: la computadora ya filtra lo que no es para vos.
+              Sólo si es clarísimo que habla con otra persona (le dice a otro por su nombre), no contestes.
               """
             : "";
         return $"""
@@ -622,6 +627,7 @@ sealed partial class LiveLucy : IDisposable
             s.HeardAt = Stopwatch.GetTimestamp();
             s.Answered = false;
             if (!s.Allowed && Called(s.User.ToString())) s.Allow(audio);
+            if (s.Allowed) KeepAwake(); // mientras le hablás, la charla sigue abierta
         }
         if (c["outputTranscription"]?["text"]?.GetValue<string>() is { Length: > 0 } said)
         {

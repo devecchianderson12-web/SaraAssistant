@@ -465,10 +465,11 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     <section class="painel ancha">
       <h2>Escucha continua (como Jarvis)</h2>
       <p id="vivo-estado" class="grande-estado">—</p>
-      <p class="fraco chico">Con el programa abierto, Lucy escucha todo el tiempo. Decí «Lucy» o «ey Lucy» y te responde al toque; después seguí hablando sin repetir el nombre (si te quedás callado unos segundos, vuelve a esperar «Lucy»). Si hablás por encima, se calla. Usa tu clave de Google (gratis) y la voz que elijas en el engranaje.</p>
+      <p class="fraco chico">Con el programa abierto, Lucy escucha todo el tiempo. Decí «Lucy» o «ey Lucy» y te responde al toque; después seguí charlando y pidiéndole cosas sin repetir el nombre (si pasan 30 segundos sin hablarle, vuelve a esperar «Lucy»). Funciona igual con la ventana minimizada. Si hablás por encima, se calla. Usa tu clave de Google (gratis) y la voz que elijas en el engranaje.</p>
       <div class="opciones" style="margin-top:10px">
         <label class="opcion"><span class="tit">Escuchar siempre</span><span class="desc">Prendida, Lucy está atenta mientras el programa esté abierto.</span><input id="sw-vivo" type="checkbox" role="switch"></label>
         <label class="opcion"><span class="tit">Sólo cuando me llaman «Lucy»</span><span class="desc">Si charlás con otra persona, Lucy no se mete. Apagado, responde a todo lo que oye (como Jarvis).</span><input type="checkbox" role="switch" data-ajuste="OnlyWhenCalled"></label>
+        <label class="opcion"><span class="tit">Globito flotante al minimizar</span><span class="desc">Con la ventana minimizada, un globito arriba a la derecha muestra a Lucy escuchando y hablando (se arrastra; doble clic abre la ventana).</span><input type="checkbox" role="switch" data-ajuste="MiniWidget"></label>
       </div>
       <div class="botonera"><button id="btn-despertar" class="boton" type="button">Hablarle ahora (sin decir «Lucy»)</button></div>
       <div class="botonera"><select id="mic-vivo" style="flex:1"></select><button id="btn-mic-vivo" class="boton" type="button">Usar este micrófono</button></div>
@@ -803,7 +804,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     switch (cmd) {
       case "inicio": return { ok: true, data: {
         version: "1.7.1", visual: new URLSearchParams(location.search).get("visual") || POR_DEFECTO, pc: "MI-PC", carpeta: "C:\\Lucy\\LucyRemota-datos",
-        ajustes: { Estetica: new URLSearchParams(location.search).get("estetica") || "lucy", UserName: "Anderson", VoiceSource: "google", GoogleVoice: "Kore", Headphones: false, OnlyWhenCalled: true, AllowApps: true, PcName: "", Autostart: true, StartMinimized: false, FilesLevel: 3, AllowEmail: true, AllowWeb: true, MusicApp: "", HiddenMusic: true, UseRelay: true, RelayUrl: "https://relay.ejemplo.dev", SaveHistory: true, NotifyOrders: false, ShowNotifications: true, HideApp: false, CheckUpdates: true, AutoUpdate: true },
+        ajustes: { Estetica: new URLSearchParams(location.search).get("estetica") || "lucy", UserName: "Anderson", VoiceSource: "google", GoogleVoice: "Kore", Headphones: false, OnlyWhenCalled: true, MiniWidget: true, AllowApps: true, PcName: "", Autostart: true, StartMinimized: false, FilesLevel: 3, AllowEmail: true, AllowWeb: true, MusicApp: "", HiddenMusic: true, UseRelay: true, RelayUrl: "https://relay.ejemplo.dev", SaveHistory: true, NotifyOrders: false, ShowNotifications: true, HideApp: false, CheckUpdates: true, AutoUpdate: true },
         niveles: ["Nada", "Sólo leer", "Leer y escribir", "Leer, escribir y papelera"],
         estado: { nivel: "ok", texto: "Conectada con Moto g54", detalle: "Decile «Lucy» al teléfono para darle una orden.", conectados: 1, vinculados: 1, via: "Wi-Fi" },
         telefonos: [{ id: "a", nombre: "Moto g54", conectado: true, detalle: "Conectado en tu red · 192.168.0.12 · 24 ms" }],

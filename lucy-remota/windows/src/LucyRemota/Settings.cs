@@ -52,6 +52,11 @@ sealed class AppSettings
     public bool Listen { get; set; } = true;
     /// <summary>Sólo responde cuando la llaman «Lucy» / «ey Lucy» (después sigue la charla unos segundos sin repetirlo).</summary>
     public bool OnlyWhenCalled { get; set; } = true;
+    /// <summary>Globito flotante de Lucy cuando la ventana está minimizada (reacciona a la voz, como Jarvis).</summary>
+    public bool MiniWidget { get; set; } = true;
+    /// <summary>Dónde dejaste el globito (-1: esquina de arriba a la derecha).</summary>
+    public int MiniX { get; set; } = -1;
+    public int MiniY { get; set; } = -1;
     /// <summary>Micrófono de la escucha continua (vacío: el de Windows).</summary>
     public string LiveMicrophone { get; set; } = "";
     /// <summary>ID de la voz de ElevenLabs y su nombre (la clave va aparte, cifrada).</summary>
@@ -100,4 +105,12 @@ sealed class AppSettings
     }
 
     public AppSettings Copy() => (AppSettings)MemberwiseClone();
+
+    /// <summary>Cambia y guarda los ajustes.</summary>
+    public static void Update(Action<AppSettings> edit)
+    {
+        var s = Current.Copy();
+        edit(s);
+        Save(s);
+    }
 }

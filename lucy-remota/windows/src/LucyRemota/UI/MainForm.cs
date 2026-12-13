@@ -197,15 +197,43 @@ sealed class MainForm : LucyForm, IMessageFilter
             Interlocked.Exchange(ref lastLevelPush, now);
             Ui(() => panel?.Push(new { evento = "nivel", v }));
         };
-        live.AwakeChanged += _ => Ui(PushLive);
+        live.AwakeChanged += _ => Ui(() => { PushLive(); UpdateMini(); });
+        // Globito flotante: cuando la ventana está minimizada o en la bandeja, Lucy sigue a la vista.
+        mini = new MiniLucy();
+        mini.OpenRequested += ShowFromTray;
+        live.StateChanged += _ => Ui(UpdateMini);
+        live.Line += (who, text) => Ui(() => mini?.SetLine(who, text));
+        live.Level += v => mini?.SetLevel(v);
+        Resize += (_, _) => UpdateMini();
+        VisibleChanged += (_, _) => UpdateMini();
+        AppSettings.Changed += () => Ui(UpdateMini);
         live.Confirm = AskAsync;
         if (AppSettings.Current.Listen && Secrets.Get(Secrets.Google).Length > 0)
         {
             // La Lucy de antes también escucha «Lucy»: con las dos prendidas respondería dos veces.
-            if (AppSettings.Current.LocalLucy) _ = ToggleLocalAsync();
+            if (AppSettings.Current.LocalLucy) Change(x => x.LocalLucy = false);
+            _ = local.ShutdownOldAsync();
             live.Start();
         }
         PushLive();
+    }
+
+    MiniLucy? mini;
+
+    void UpdateMini()
+    {
+        if (mini == null || mini.IsDisposed || live == null) return;
+        var st = live.State;
+        var text = st switch
+        {
+            "listening" => live.Awake ? "Te escucho…" : "Decile «Lucy»",
+            "thinking" => "Pensando…", "speaking" => "Hablando…",
+            _ => AppSettings.Current.Listen ? "Conectando…" : "Apagada",
+        };
+        mini.SetState(st, text);
+        var show = AppSettings.Current.MiniWidget && AppSettings.Current.Listen && live.Running && (WindowState == FormWindowState.Minimized || !Visible);
+        if (show && !mini.Visible) mini.Show();
+        else if (!show && mini.Visible) mini.Hide();
     }
 
     object LiveEvent()
@@ -306,7 +334,7 @@ sealed class MainForm : LucyForm, IMessageFilter
         ["StartMinimized"] = (s, v) => s.StartMinimized = v, ["AllowEmail"] = (s, v) => s.AllowEmail = v, ["AllowWeb"] = (s, v) => s.AllowWeb = v,
         ["HiddenMusic"] = (s, v) => s.HiddenMusic = v, ["UseRelay"] = (s, v) => s.UseRelay = v, ["SaveHistory"] = (s, v) => s.SaveHistory = v,
         ["NotifyOrders"] = (s, v) => s.NotifyOrders = v, ["ShowNotifications"] = (s, v) => s.ShowNotifications = v,
-        ["CheckUpdates"] = (s, v) => s.CheckUpdates = v, ["AutoUpdate"] = (s, v) => s.AutoUpdate = v, ["AllowApps"] = (s, v) => s.AllowApps = v,
+        ["MiniWidget"] = (s, v) => s.MiniWidget = v, ["CheckUpdates"] = (s, v) => s.CheckUpdates = v, ["AutoUpdate"] = (s, v) => s.AutoUpdate = v, ["AllowApps"] = (s, v) => s.AllowApps = v,
     };
 
     /// <summary>Lo que pide la página (botones, interruptores, buscador…).</summary>
@@ -410,7 +438,8 @@ sealed class MainForm : LucyForm, IMessageFilter
                 if (on)
                 {
                     // La Lucy de antes (palabra «Lucy») usaría el mismo micrófono: se apaga.
-                    if (AppSettings.Current.LocalLucy) await ToggleLocalAsync();
+                    if (AppSettings.Current.LocalLucy) Change(x => x.LocalLucy = false);
+                    await local.ShutdownOldAsync();
                     live?.Start();
                 }
                 else if (live != null) await live.StopAsync();
@@ -595,7 +624,7 @@ sealed class MainForm : LucyForm, IMessageFilter
             {
                 s.PcName, Autostart = autostart, s.StartMinimized, s.FilesLevel, s.AllowEmail, s.AllowWeb, s.MusicApp, s.HiddenMusic,
                 s.UseRelay, s.RelayUrl, s.SaveHistory, s.NotifyOrders, s.ShowNotifications, s.HideApp, s.CheckUpdates, s.AutoUpdate,
-                s.AllowApps, s.Estetica, s.UserName, s.VoiceSource, s.GoogleVoice, s.Headphones, s.OnlyWhenCalled,
+                s.AllowApps, s.Estetica, s.UserName, s.VoiceSource, s.GoogleVoice, s.Headphones, s.OnlyWhenCalled, s.MiniWidget,
             },
             voces = LiveLucy.Voices.Select(v => new { id = v.Id, desc = v.Desc }).ToList(),
             claveGoogle = Secrets.Hint(Secrets.Google),
