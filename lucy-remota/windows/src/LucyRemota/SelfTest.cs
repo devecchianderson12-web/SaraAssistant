@@ -194,8 +194,8 @@ static class SelfTest
                 finally
                 {
                     // Lo que abrió la prueba (el bloc de notas) se cierra: si no, la autoprueba nunca termina.
-                    foreach (var np in System.Diagnostics.Process.GetProcessesByName("notepad"))
-                        try { if (np.StartTime >= probeStart.AddSeconds(-2)) np.Kill(true); } catch (Exception) { } finally { np.Dispose(); }
+                    foreach (var opened in System.Diagnostics.Process.GetProcessesByName("notepad"))
+                        try { if (opened.StartTime >= probeStart.AddSeconds(-2)) opened.Kill(true); } catch (Exception) { } finally { opened.Dispose(); }
                     foreach (var f in Directory.EnumerateFiles(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "prueba*lucy*"))
                         try { File.Delete(f); } catch (Exception) { }
                 }
