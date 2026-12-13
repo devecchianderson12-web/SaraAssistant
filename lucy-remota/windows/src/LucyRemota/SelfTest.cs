@@ -184,7 +184,7 @@ static class SelfTest
             catch (Exception e) { Fail("escucha continua", e.GetType().Name + ": " + e.Message); }
         }
         var audios = Environment.GetEnvironmentVariable("LUCY_PRUEBA_AUDIOS") ?? "";
-        if (liveKey.Length > 0 && File.Exists(Path.Combine(audios, "prueba_bloc.wav")))
+        if (liveKey.Length > 0)
         {
             try
             {
@@ -193,7 +193,7 @@ static class SelfTest
             }
             catch (Exception e) { Fail("escucha con voz", e.GetType().Name + ": " + e.Message); }
         }
-        else Info("escucha con voz", "sin audios de prueba: no se probó");
+        else Info("escucha con voz", "sin clave en esta máquina: no se probó");
         foreach (var v in LiveLucy.Voices)
             if (LiveLucy.Sample(v.Id) == null) Info("voces", $"falta la muestra de {v.Id}");
 

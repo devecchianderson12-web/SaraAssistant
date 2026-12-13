@@ -371,15 +371,27 @@ sealed partial class LiveLucy : IDisposable
             string Tools() { lock (tools) return string.Join(" ", tools); }
             bool Has(string t) { lock (tools) return tools.Any(x => x.StartsWith(t + ":ok", StringComparison.Ordinal)); }
 
+            async Task<byte[]> Phrase(string name, string text)
+            {
+                var file = Path.Combine(folder, $"prueba_{name}.wav");
+                if (File.Exists(file)) return Load(file);
+                // Sin el audio grabado: lo dice Gemini Live con otra voz (como otra persona hablando).
+                return Resample(await SpeakAsync(key, text, ct), SpeakerRate);
+            }
+            var ajena = await Phrase("ajena", "Che, Martín, ¿me pasás el control de la tele? Y después abrí la ventana, que hace calor.");
+            var archivo = await Phrase("archivo", "Lucy, creá un archivo en el escritorio que se llame prueba de Lucy y que diga hola mundo.");
+            var bloc = await Phrase("bloc", "Lucy, abrí el bloc de notas.");
+            report.Add($"audios {ajena.Length / 32} / {archivo.Length / 32} / {bloc.Length / 32} ms");
+
             var before = Interlocked.Read(ref TestPlayed);
-            await Feed(Load(Path.Combine(folder, "prueba_ajena.wav")), 8, () => false);
+            await Feed(ajena, 8, () => false);
             var spoke = Interlocked.Read(ref TestPlayed) - before;
             report.Add(tools.Count == 0 && spoke == 0 ? "charla ajena: ignorada ✔" : $"charla ajena: NO la ignoró (acciones: {Tools()}, sonó {spoke / 48} ms) ✘");
 
-            await Feed(Load(Path.Combine(folder, "prueba_archivo.wav")), 25, () => Has("CREATE_TEXT_FILE"));
+            await Feed(archivo, 25, () => Has("CREATE_TEXT_FILE"));
             report.Add(Has("CREATE_TEXT_FILE") ? "«Lucy, creá un archivo…»: creado ✔" : $"«Lucy, creá un archivo…»: NO ({Tools()}) ✘");
 
-            await Feed(Load(Path.Combine(folder, "prueba_bloc.wav")), 25, () => Has("OPEN_APPLICATION"));
+            await Feed(bloc, 25, () => Has("OPEN_APPLICATION"));
             report.Add(Has("OPEN_APPLICATION") ? "«Lucy, abrí el bloc de notas»: abierto ✔" : $"«Lucy, abrí el bloc de notas»: NO ({Tools()}) ✘");
             report.Add($"sonó {Interlocked.Read(ref TestPlayed) / 48} ms de voz");
         }
@@ -393,13 +405,54 @@ sealed partial class LiveLucy : IDisposable
         return string.Join(" · ", report);
     }
 
-    /// <summary>WAV mono 16 bits (24 kHz) → PCM a 16 kHz.</summary>
+    /// <summary>Para la autoprueba: Gemini Live dice un texto tal cual (PCM 24 kHz), con una voz distinta a la de Lucy.</summary>
+    internal static async Task<byte[]> SpeakAsync(string key, string text, CancellationToken ct)
+    {
+        using var ws = new ClientWebSocket();
+        await ws.ConnectAsync(new Uri($"{Url}?key={Uri.EscapeDataString(key)}"), ct);
+        async Task Send(JsonObject o) => await ws.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(o.ToJsonString())), WebSocketMessageType.Text, true, ct);
+        await Send(new JsonObject
+        {
+            ["setup"] = new JsonObject
+            {
+                ["model"] = "models/" + Models[0],
+                ["generationConfig"] = new JsonObject
+                {
+                    ["responseModalities"] = new JsonArray("AUDIO"),
+                    ["speechConfig"] = new JsonObject { ["voiceConfig"] = new JsonObject { ["prebuiltVoiceConfig"] = new JsonObject { ["voiceName"] = "Puck" } } },
+                },
+                ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = "Sos un locutor argentino. Leés en voz alta, textualmente y a ritmo normal, la frase que te pasan entre comillas. No agregás ni cambiás nada." }) },
+            },
+        });
+        if ((await ReceiveAsync(ws, ct))?["setupComplete"] == null) throw new WebSocketException("Gemini Live no aceptó la sesión: " + ws.CloseStatusDescription);
+        await Send(new JsonObject { ["clientContent"] = new JsonObject { ["turns"] = new JsonArray(new JsonObject { ["role"] = "user", ["parts"] = new JsonArray(new JsonObject { ["text"] = $"«{text}»" }) }), ["turnComplete"] = true } });
+        using var ms = new MemoryStream();
+        while (true)
+        {
+            var m = await ReceiveAsync(ws, ct) ?? throw new WebSocketException("cerró: " + ws.CloseStatusDescription);
+            if (m["serverContent"] is not JsonObject c) continue;
+            if (c["modelTurn"]?["parts"] is JsonArray parts)
+                foreach (var part in parts)
+                    if (part?["inlineData"]?["data"]?.GetValue<string>() is { } b64) ms.Write(Convert.FromBase64String(b64));
+            if (c["turnComplete"]?.GetValue<bool>() == true) break;
+        }
+        try { await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None); } catch (Exception) { }
+        if (ms.Length < 4800) throw new InvalidOperationException("Gemini Live no dijo la frase");
+        return ms.ToArray();
+    }
+
+    /// <summary>WAV mono 16 bits → PCM a 16 kHz.</summary>
     static byte[] Load(string wav)
     {
         using var r = new WaveFileReader(wav);
         var src = new byte[r.Length];
         r.ReadExactly(src);
-        var inRate = r.WaveFormat.SampleRate;
+        return Resample(src, r.WaveFormat.SampleRate);
+    }
+
+    /// <summary>PCM mono 16 bits → 16 kHz (lo que espera Gemini del micrófono).</summary>
+    static byte[] Resample(byte[] src, int inRate)
+    {
         var n = src.Length / 2;
         var outN = (int)((long)n * MicRate / inRate);
         var dst = new byte[outN * 2];
