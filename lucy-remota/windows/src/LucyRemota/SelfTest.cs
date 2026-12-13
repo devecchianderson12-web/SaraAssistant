@@ -161,6 +161,22 @@ static class SelfTest
         }
         await OnStaAsync(() => WindowTest(link, store, history, apps, Shot));
 
+        // Escucha continua (como Jarvis): conexión real con Gemini Live, saludo con voz y una herramienta.
+        var liveKey = Environment.GetEnvironmentVariable("LUCY_PRUEBA_GEMINI") ?? "";
+        if (liveKey.Length == 0) Info("escucha continua", "sin clave en esta máquina: no se probó");
+        else
+        {
+            try
+            {
+                var probe = await new LiveLucy(registry).ProbeAsync(liveKey, new CancellationTokenSource(TimeSpan.FromSeconds(90)).Token);
+                if (probe.Contains("herramienta: get_time")) Ok("escucha continua", probe);
+                else Info("escucha continua", "conectó pero no usó la herramienta: " + probe);
+            }
+            catch (Exception e) { Fail("escucha continua", e.GetType().Name + ": " + e.Message); }
+        }
+        foreach (var v in LiveLucy.Voices)
+            if (LiveLucy.Sample(v.Id) == null) Info("voces", $"falta la muestra de {v.Id}");
+
         // Actualizaciones: encuentra el .exe en el release (como lo haría el botón «Actualizar»).
         var latest = await Updater.LatestAsync();
         if (latest != null) Ok("buscar actualizaciones", $"última publicada: {latest.Name} (esta: V{Updater.CurrentName})");
@@ -218,7 +234,7 @@ static class SelfTest
         if (qr == "true") Ok("vincular desde la ventana", "QR y código a la vista"); else Fail("vincular desde la ventana", "no apareció el QR");
         shot("vincular.png");
         await Js("document.getElementById('btn-cancelar-vinculo').click()");
-        foreach (var tab in new[] { "general", "permisos", "musica", "avisos", "actualizaciones", "avanzado", "acerca" })
+        foreach (var tab in new[] { "general", "permisos", "clave", "eleven", "musica", "avisos", "actualizaciones", "avanzado", "acerca" })
         {
             await Js($"lucy.ajustes('{tab}')", 700);
             shot($"ajustes-{tab}.png");

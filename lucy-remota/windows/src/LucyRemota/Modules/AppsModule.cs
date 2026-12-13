@@ -48,6 +48,8 @@ sealed class AppsModule : ISkillModule
 
     public async Task<Outcome> ExecuteAsync(string intent, Params p, CancellationToken ct)
     {
+        var blocked = FilePermissions.Check(intent);
+        if (blocked != null) return Outcome.Fail(blocked, "permission");
         if (intent == "LIST_APPLICATIONS")
         {
             var list = await Apps();

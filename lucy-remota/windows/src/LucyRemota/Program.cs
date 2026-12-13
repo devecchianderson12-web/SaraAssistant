@@ -69,7 +69,7 @@ static class Program
         // «Lucy en esta PC»: si estaba activada, se abre sola con Lucy Remota.
         var local = new LocalLucy();
         if (AppSettings.Current.LocalLucy) _ = local.StartAsync();
-        var form = new MainForm(link, store, history, apps, local, startHidden: minimized) { JustUpdated = oldExe != null };
+        var form = new MainForm(link, store, history, apps, local, startHidden: minimized) { JustUpdated = oldExe != null, Registry = registry };
         // Otra copia pidió mostrarse.
         ThreadPool.RegisterWaitForSingleObject(showSignal, (_, _) => form.BeginInvoke(form.ShowFromTray), null, -1, false);
         Application.Run(form);

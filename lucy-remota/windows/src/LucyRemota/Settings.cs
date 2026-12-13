@@ -36,6 +36,25 @@ sealed class AppSettings
     public bool AllowWeb { get; set; } = true;
     /// <summary>Visual de la ventana (mapa mental, galaxia…; «esfera» = la esfera ASCII de Lucy).</summary>
     public string Visual { get; set; } = "mapa";
+    /// <summary>Abrir, cerrar y listar programas.</summary>
+    public bool AllowApps { get; set; } = true;
+    /// <summary>Estética de la ventana: «lucy» (Lucy - original) o «jarvis» (Jarvis - moderno).</summary>
+    public string Estetica { get; set; } = "lucy";
+    /// <summary>Cómo te llama Lucy (opcional).</summary>
+    public string UserName { get; set; } = "";
+    /// <summary>Voz de la escucha continua: «google» (las 8 voces) o «elevenlabs» (voz personalizada).</summary>
+    public string VoiceSource { get; set; } = "google";
+    /// <summary>Voz de Google (Charon, Puck, Kore, Fenrir, Aoede, Leda, Orus, Zephyr).</summary>
+    public string GoogleVoice { get; set; } = "Kore";
+    /// <summary>Con auriculares Lucy escucha mientras habla; sin ellos, se hace la sorda mientras habla (no se oye a sí misma).</summary>
+    public bool Headphones { get; set; }
+    /// <summary>Escucha continua (como Jarvis): el micrófono siempre abierto, sin decir «Lucy».</summary>
+    public bool AlwaysListen { get; set; }
+    /// <summary>Micrófono de la escucha continua (vacío: el de Windows).</summary>
+    public string LiveMicrophone { get; set; } = "";
+    /// <summary>ID de la voz de ElevenLabs y su nombre (la clave va aparte, cifrada).</summary>
+    public string ElevenVoiceId { get; set; } = "";
+    public string ElevenVoiceName { get; set; } = "";
     /// <summary>Lo último que pediste escuchar (para «poné música» sin decir qué).</summary>
     public string LastMusicQuery { get; set; } = "";
 

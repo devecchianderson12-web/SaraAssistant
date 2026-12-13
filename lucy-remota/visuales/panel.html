@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; media-src data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lucy</title>
 <!--
@@ -20,6 +20,27 @@
     --f-titulo: "Bahnschrift", "Segoe UI", sans-serif;
     --f-datos: "Cascadia Mono", "Consolas", monospace;
     --estado: var(--texto2);
+  }
+  /* Estética «Jarvis - moderno»: las paletas de Jarvis (cada visual con la suya). */
+  body[data-paleta="petroleo"] {
+    --fondo: #030605; --superficie: #0A1413; --linea: #16302D; --texto: #9FB3AF; --texto2: #7FA09A;
+    --primaria: #2FB5A8; --escura: #0E5E5A; --destaque: #C6F000; --erro: #E2483B; --ok: #2FB5A8;
+    --vidrio: rgba(10, 20, 19, 0.62); --vidrio-fuerte: rgba(3, 6, 5, 0.94);
+  }
+  body[data-paleta="aurora"] {
+    --fondo: #05070F; --superficie: #0B1124; --linea: #1A2444; --texto: #E6F1FF; --texto2: #8FA3BF;
+    --primaria: #38E1FF; --escura: #8B7CFF; --destaque: #FFB23F; --erro: #FF5C7A; --ok: #38E1FF;
+    --vidrio: rgba(11, 17, 36, 0.62); --vidrio-fuerte: rgba(5, 7, 15, 0.94);
+  }
+  body[data-paleta="aura"] {
+    --fondo: #02040B; --superficie: #07102A; --linea: #1B3A7A; --texto: #D6ECFF; --texto2: #7DB8FF;
+    --primaria: #2F7BFF; --escura: #1B3A7A; --destaque: #FFD25A; --erro: #FF5C7A; --ok: #7DB8FF;
+    --vidrio: rgba(7, 16, 42, 0.55); --vidrio-fuerte: rgba(2, 4, 11, 0.94);
+  }
+  body[data-paleta="nuvem"] {
+    --fondo: #041012; --superficie: #08201F; --linea: #12403D; --texto: #F0EEE9; --texto2: #8FB8B2;
+    --primaria: #2BA79B; --escura: #1E7F7A; --destaque: #F0EEE9; --erro: #FF6B6B; --ok: #5FC8BE;
+    --vidrio: rgba(8, 32, 31, 0.6); --vidrio-fuerte: rgba(4, 16, 18, 0.94);
   }
   @media (max-width: 1099px) { body { --col: 240px; } }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--fondo); color: var(--texto); font-family: var(--f-titulo); user-select: none; }
@@ -177,7 +198,7 @@
   .etiqueta.ok { color: var(--ok); } .etiqueta.mal { color: var(--erro); } .etiqueta.espera { color: var(--destaque); }
   .punto-fila { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--linea); }
   .punto-fila.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
-  input[type="text"], input[type="search"], select { width: 100%; min-height: 36px; padding: 7px 10px; font: inherit; font-size: 14px; color: var(--texto); background: var(--superficie); border: 1px solid var(--linea); border-radius: 3px; user-select: text; }
+  input[type="text"], input[type="search"], input[type="password"], select { width: 100%; min-height: 36px; padding: 7px 10px; font: inherit; font-size: 14px; color: var(--texto); background: var(--superficie); border: 1px solid var(--linea); border-radius: 3px; user-select: text; }
   input:focus, select:focus { outline: none; border-color: var(--primaria); }
   select option { background: var(--superficie); }
   #buscador { font-size: 16px; min-height: 42px; margin-bottom: 12px; }
@@ -206,6 +227,27 @@
   .bloqueado { columns: 2; column-gap: 28px; margin: 4px 0 0; padding-left: 18px; }
   .bloqueado li { font-size: 12.5px; line-height: 1.5; break-inside: avoid; }
   .bloqueado li::marker { color: var(--destaque); }
+
+  .voces { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+  @media (max-width: 900px) { .voces { grid-template-columns: repeat(2, 1fr); } }
+  .voz { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--linea); border-radius: 3px; background: var(--vidrio); cursor: pointer; }
+  .voz:has(input:checked) { border-color: var(--primaria); box-shadow: 0 0 0 1px var(--primaria) inset; }
+  .voz .cab { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--texto); }
+  .voz input { accent-color: var(--primaria); width: 15px; height: 15px; margin: 0; }
+  .voz .desc { font-size: 11.5px; color: var(--texto2); min-height: 28px; }
+  .voz .boton { align-self: flex-start; }
+  .campo { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+  .campo label { font-size: 13px; color: var(--texto); }
+  .linea-campo { display: flex; gap: 8px; }
+  .linea-campo input { flex: 1; }
+  .resultado { margin: 6px 0 0; font-size: 12.5px; color: var(--texto2); min-height: 18px; }
+  .resultado.ok { color: var(--ok); } .resultado.mal { color: var(--erro); }
+  .resumen { display: flex; gap: 10px; align-items: baseline; margin-bottom: 12px; font-size: 13px; }
+  .avisos-lista { margin: 0 0 12px; padding-left: 18px; font-size: 13px; line-height: 1.5; }
+  .avisos-lista li::marker { color: var(--destaque); }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--texto); margin: 4px 0; cursor: pointer; }
+  .check input { accent-color: var(--primaria); width: 15px; height: 15px; margin: 0; }
+  #lista-charla li.vos .quien { color: var(--primaria); }
 
   /* ---------- ajustes (engrenaje) ---------- */
   .velo { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(7, 4, 14, 0.78); }
@@ -240,7 +282,7 @@
   #elegir .sub { margin: 6px 0 0; font-size: 13px; color: var(--texto2); }
   #elegir .cabeza .espacio { flex: 1; }
   #grilla-visuales { --cols: 5; --vano: 14px; max-width: 1240px; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--vano); }
-  .tarjeta { flex: 0 0 calc((100% - (var(--cols) - 1) * var(--vano)) / var(--cols)); min-width: 0; display: flex; flex-direction: column; text-align: left; padding: 0; overflow: hidden; background: #0A0614; border: 1px solid var(--linea); border-radius: 4px; transition: border-color 0.2s, transform 0.2s; }
+  .tarjeta { flex: 0 0 calc((100% - (var(--cols) - 1) * var(--vano)) / var(--cols)); min-width: 0; display: flex; flex-direction: column; text-align: left; padding: 0; overflow: hidden; background: var(--fondo); border: 1px solid var(--linea); border-radius: 4px; transition: border-color 0.2s, transform 0.2s; }
   .tarjeta:hover { border-color: var(--primaria); transform: translateY(-2px); }
   .tarjeta.actual { border-color: var(--primaria); box-shadow: 0 0 0 1px var(--primaria) inset; }
   .tarjeta canvas { width: 100%; aspect-ratio: 4 / 3; }
@@ -410,10 +452,20 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
 
 <!-- Lucy PC -->
 <section id="pag-lucypc" class="pagina" hidden><div class="contenido">
-  <h1>Lucy en esta PC</h1><p class="bajada">Lucy completa en esta computadora, sin teléfono: escucha «Lucy», habla y hace todo acá.</p>
+  <h1>Lucy en esta PC</h1><p class="bajada">Lucy completa en esta computadora, sin teléfono.</p>
   <div class="grilla2">
     <section class="painel ancha">
-      <h2>Estado</h2>
+      <h2>Escucha continua (como Jarvis)</h2>
+      <p id="vivo-estado" class="grande-estado">—</p>
+      <p class="fraco chico">El micrófono queda abierto: hablás y Lucy responde al toque, sin decir «Lucy». Si hablás por encima, se calla. Usa tu clave de Google (gratis) y la voz que elijas en el engranaje.</p>
+      <div class="opciones" style="margin-top:10px">
+        <label class="opcion"><span class="tit">Escuchar siempre</span><span class="desc">Prendida, Lucy está atenta todo el tiempo mientras la computadora esté prendida.</span><input id="sw-vivo" type="checkbox" role="switch"></label>
+      </div>
+      <div class="botonera"><select id="mic-vivo" style="flex:1"></select><button id="btn-mic-vivo" class="boton" type="button">Usar este micrófono</button></div>
+      <p id="vivo-res" class="resultado" role="status"></p>
+    </section>
+    <section class="painel ancha">
+      <h2>Lucy con la palabra «Lucy» (la de antes)</h2>
       <p id="local-estado" class="grande-estado">—</p>
       <p id="local-detalle" class="fraco chico">—</p>
       <div class="botonera">
@@ -453,6 +505,8 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     <div class="solapas" role="tablist">
       <button role="tab" data-solapa="general" aria-selected="true">General</button>
       <button role="tab" data-solapa="permisos" aria-selected="false">Permisos</button>
+      <button role="tab" data-solapa="clave" aria-selected="false">Clave de Google</button>
+      <button role="tab" data-solapa="eleven" aria-selected="false">Voz personalizada (ElevenLabs)</button>
       <button role="tab" data-solapa="musica" aria-selected="false">Música</button>
       <button role="tab" data-solapa="avisos" aria-selected="false">Avisos y privacidad</button>
       <button role="tab" data-solapa="actualizaciones" aria-selected="false">Actualizaciones</button>
@@ -461,12 +515,30 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     </div>
     <div class="modal-cuerpo">
       <section data-panel="general">
+        <div class="campo">
+          <label for="usuario">¿Cómo te llamo? <span class="fraco">(opcional)</span></label>
+          <div class="linea-campo"><input id="usuario" type="text" maxlength="40" autocomplete="off" spellcheck="false"><button id="btn-usuario" class="boton" type="button">Guardar</button></div>
+        </div>
+        <h2>¿Qué voz uso?</h2>
+        <label class="check"><input type="radio" name="fuente" value="google"> Voz de Google <span class="fraco">— gratis, elegila abajo</span></label>
+        <label class="check"><input type="radio" name="fuente" value="elevenlabs"> Mi voz de ElevenLabs <span id="fuente-eleven-nombre" class="fraco"></span></label>
+        <p id="fuente-dica" class="fraco chico" hidden>Para usar una voz tuya, configurala primero en la pestaña Voz personalizada.</p>
+        <h2>Voz de Google <span class="fraco" style="letter-spacing:0;text-transform:none">— tocá Escuchar para oírla</span></h2>
+        <div id="voces" class="voces"></div>
+        <h2>Sonido</h2>
+        <label class="check"><input type="checkbox" data-ajuste="Headphones"> Estoy usando auriculares</label>
+        <p class="fraco chico">Sin auriculares, mientras hablo no te escucho (así no me oigo a mí misma por los parlantes).</p>
         <h2>Esta computadora</h2>
         <label class="rotulo" for="pc-nombre">Nombre (con el que la ve el teléfono)</label>
         <div class="botonera" style="margin-bottom:12px"><input id="pc-nombre" type="text" maxlength="40" spellcheck="false" style="flex:1"><button id="btn-pc-nombre" class="boton" type="button">Guardar</button></div>
         <div class="opciones">
           <label class="opcion"><span class="tit">Iniciar con Windows</span><span class="desc">Lucy se abre sola al prender la PC.</span><input type="checkbox" role="switch" data-ajuste="Autostart"></label>
           <label class="opcion"><span class="tit">Abrir minimizada en la bandeja</span><span class="desc">Arranca sin mostrar la ventana.</span><input type="checkbox" role="switch" data-ajuste="StartMinimized"></label>
+        </div>
+        <h2>Estética</h2>
+        <div class="niveles">
+          <label class="nivel"><input type="radio" name="estetica" value="lucy" checked><span class="tit">Lucy - original</span><span class="desc">Fucsia, violeta y dorado.</span></label>
+          <label class="nivel"><input type="radio" name="estetica" value="jarvis"><span class="tit">Jarvis - moderno</span><span class="desc">Los colores de Jarvis: verde petróleo, celeste y azul, según el visual.</span></label>
         </div>
         <h2>Cómo se ve Lucy</h2>
         <div class="botonera"><span id="ajustes-visual" class="dato">—</span><button id="ajustes-elegir" class="boton" type="button">Elegir visual</button></div>
@@ -476,14 +548,51 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
         <div id="niveles" class="niveles"></div>
         <h2>Otras cosas</h2>
         <div class="opciones">
+          <label class="opcion"><span class="tit">Abrir y cerrar programas</span><span class="desc">Abre, cierra y lista los programas por el nombre.</span><input type="checkbox" role="switch" data-ajuste="AllowApps"></label>
           <label class="opcion"><span class="tit">Preparar correos</span><span class="desc">Lucy deja el correo listo; lo mandás vos.</span><input type="checkbox" role="switch" data-ajuste="AllowEmail"></label>
-          <label class="opcion"><span class="tit">Abrir sitios web</span><span class="desc">En el navegador de esta computadora (sólo http y https).</span><input type="checkbox" role="switch" data-ajuste="AllowWeb"></label>
+          <label class="opcion"><span class="tit">Abrir sitios y buscar</span><span class="desc">Abre sitios y hace búsquedas en el navegador de esta computadora.</span><input type="checkbox" role="switch" data-ajuste="AllowWeb"></label>
         </div>
         <h2>Siempre bloqueado</h2>
         <ul class="bloqueado">
           <li>Windows y Archivos de programas</li><li>ProgramData y AppData</li><li>La raíz de los discos</li><li>La carpeta de Lucy</li>
           <li>Archivos de claves y contraseñas</li><li>Carpetas de red</li><li>Programas y scripts</li><li>Nunca se pisa ni se borra nada para siempre</li>
         </ul>
+      </section>
+      <section data-panel="clave" hidden>
+        <div class="resumen"><span>Clave guardada:</span><span id="clave-final" class="dato">—</span></div>
+        <p>Es la clave que uso para hablar con Gemini, la inteligencia artificial de Google, en la escucha continua. Es gratis; si la que tenés dejó de andar, creá otra y pegala acá.</p>
+        <div class="botonera" style="margin-bottom:12px"><button class="boton" type="button" data-web="clave">Crear mi clave gratis ↗</button><span class="fraco chico">se abre en tu navegador</span></div>
+        <div class="campo">
+          <label for="clave">Clave nueva <span class="fraco">(vacío + Probar prueba la guardada)</span></label>
+          <div class="linea-campo"><input id="clave" type="password" autocomplete="off" spellcheck="false"><button class="boton" type="button" data-mostrar="clave">Mostrar</button><button id="btn-clave-probar" class="boton" type="button">Probar</button><button id="btn-clave-guardar" class="boton primario" type="button">Guardar</button></div>
+          <p id="clave-res" class="resultado" role="status"></p>
+        </div>
+        <p class="fraco chico">La clave queda sólo en esta computadora, cifrada para tu usuario de Windows.</p>
+      </section>
+      <section data-panel="eleven" hidden>
+        <div class="resumen"><span>Situación:</span><span id="el-estado" class="dato">apagada</span></div>
+        <p><b>Opcional y pago.</b> Cambia la voz de Google por una de ElevenLabs (incluso una voz tuya).</p>
+        <ul class="avisos-lista">
+          <li>Gasta créditos de tu plan de ElevenLabs en cada respuesta.</li>
+          <li>Responde un poco más lento (unos 2 s, contra 1 s de la voz de Google).</li>
+          <li>No clones la voz de otra persona sin su permiso.</li>
+        </ul>
+        <div class="botonera" style="margin-bottom:10px"><button class="boton" type="button" data-web="elevenlabs">Crear cuenta en ElevenLabs ↗</button><span class="fraco chico">se abre en tu navegador</span></div>
+        <p class="nota" style="margin-bottom:12px">Al crear la clave (API key) en ElevenLabs, marcá los permisos <b>Text to Speech</b> y <b>Voices: read</b>.</p>
+        <div class="campo">
+          <label for="el-clave">Clave de ElevenLabs <span id="el-clave-dica" class="fraco"></span></label>
+          <div class="linea-campo"><input id="el-clave" type="password" autocomplete="off" spellcheck="false"><button class="boton" type="button" data-mostrar="el-clave">Mostrar</button></div>
+        </div>
+        <div class="botonera"><button id="btn-el-buscar" class="boton" type="button">Buscar mis voces</button><button id="btn-el-manual" class="boton" type="button">Prefiero pegar el ID de la voz</button></div>
+        <p id="el-buscar-res" class="resultado" role="status"></p>
+        <div id="el-lista" class="niveles" hidden></div>
+        <div id="el-manual" class="campo" hidden>
+          <label for="el-voz-id">ID de la voz <span class="fraco">(en ElevenLabs, en Voices, copiá el ID)</span></label>
+          <div class="linea-campo"><input id="el-voz-id" type="text" maxlength="64" autocomplete="off" spellcheck="false"><button id="btn-el-usar-id" class="boton" type="button">Usar esta voz</button></div>
+        </div>
+        <h2>Probar y apagar</h2>
+        <div class="botonera"><button id="btn-el-probar" class="boton" type="button">Probar la voz</button><button id="btn-el-apagar" class="boton peligro" type="button">Volver a la voz de Google</button></div>
+        <p id="el-res" class="resultado" role="status"></p>
       </section>
       <section data-panel="musica" hidden>
         <h2>App de música</h2>
@@ -561,13 +670,42 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
 "use strict";
 (function () {
   // ------------------------------------------------------------------ colores de Lucy
-  const C = {
-    fundo: "#07040E", superficie: "#120B22", linha: "#2A1C47", texto: "#CFC3EA", texto2: "#9486B8",
-    primaria: "#FF2EA6", escura: "#965FFF", destaque: "#FFB42E", erro: "#FF4D6D",
-    ouvindo: "#FF2EA6", pensando: "#965FFF", falando: "#FFB42E",
-    clara: "#FF8FD1", gelo: "#FFE3F4", nucleo: "#FFB42E", ouro: "#FFD27A",
-    ciano: "#FF2EA6", violeta: "#965FFF", ambar: "#FFB42E",
+  // Paletas: «Lucy - original» (fucsia, violeta y dorado) y las de Jarvis («Jarvis - moderno»).
+  const PALETAS = {
+    lucy: {
+      fundo: "#07040E", superficie: "#120B22", linha: "#2A1C47", texto: "#CFC3EA", texto2: "#9486B8",
+      primaria: "#FF2EA6", escura: "#965FFF", destaque: "#FFB42E", erro: "#FF4D6D",
+      ouvindo: "#FF2EA6", pensando: "#965FFF", falando: "#FFB42E",
+      clara: "#FF8FD1", gelo: "#FFE3F4", nucleo: "#FFB42E", ouro: "#FFD27A",
+      ciano: "#FF2EA6", violeta: "#965FFF", ambar: "#FFB42E",
+    },
+    petroleo: {
+      fundo: "#030605", superficie: "#0A1413", linha: "#16302D", texto: "#9FB3AF", texto2: "#7FA09A",
+      primaria: "#2FB5A8", escura: "#0E5E5A", destaque: "#C6F000", erro: "#E2483B",
+      ouvindo: "#2FB5A8", pensando: "#2FB5A8", falando: "#C6F000",
+    },
+    aurora: {
+      fundo: "#05070F", superficie: "#0B1124", linha: "#1A2444", texto: "#E6F1FF", texto2: "#8FA3BF",
+      ouvindo: "#38E1FF", pensando: "#8B7CFF", falando: "#FFB23F", erro: "#FF5C7A",
+      primaria: "#38E1FF", destaque: "#FFB23F", escura: "#8B7CFF",
+    },
+    aura: {
+      fundo: "#02040B", superficie: "#07102A", linha: "#1B3A7A", texto: "#D6ECFF", texto2: "#7DB8FF",
+      primaria: "#2F7BFF", clara: "#7DB8FF", gelo: "#D6ECFF", nucleo: "#FF7A1A", ouro: "#FFD25A",
+      erro: "#FF5C7A", destaque: "#FFD25A", escura: "#1B3A7A",
+      ouvindo: "#7DB8FF", pensando: "#2F7BFF", falando: "#FFD25A",
+    },
+    nuvem: {
+      fundo: "#041012", superficie: "#08201F", linha: "#12403D", texto: "#F0EEE9", texto2: "#8FB8B2",
+      primaria: "#2BA79B", escura: "#1E7F7A", clara: "#9FE3DA", destaque: "#F0EEE9", erro: "#FF6B6B",
+      ouvindo: "#5FC8BE", pensando: "#9FE3DA", falando: "#F0EEE9",
+    },
   };
+  // Con «Jarvis - moderno», cada visual usa la paleta que tiene en Jarvis.
+  const PALETA_JARVIS = { aura: "aura", cerebro: "aurora", cortex: "petroleo", esfera: "aurora", galaxia: "nuvem", globo: "petroleo", holograma: "petroleo", reator: "petroleo", mapa: "aurora", anillo: "petroleo" };
+  let estetica = "lucy";
+  const paletaDe = (def) => (estetica === "jarvis" ? PALETA_JARVIS[def && def.id] || "petroleo" : "lucy");
+  let C = PALETAS.lucy;
   const corEstado = (e) => ({ listening: C.ouvindo, thinking: C.pensando, speaking: C.falando, offline: C.erro }[e] || C.texto2);
   const corGrafico = (e) => (e === "idle" ? C.texto2 : corEstado(e));
   const ESTADOS = {
@@ -655,7 +793,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     switch (cmd) {
       case "inicio": return { ok: true, data: {
         version: "1.7.1", visual: new URLSearchParams(location.search).get("visual") || POR_DEFECTO, pc: "MI-PC", carpeta: "C:\\Lucy\\LucyRemota-datos",
-        ajustes: { PcName: "", Autostart: true, StartMinimized: false, FilesLevel: 3, AllowEmail: true, AllowWeb: true, MusicApp: "", HiddenMusic: true, UseRelay: true, RelayUrl: "https://relay.ejemplo.dev", SaveHistory: true, NotifyOrders: false, ShowNotifications: true, HideApp: false, CheckUpdates: true, AutoUpdate: true },
+        ajustes: { Estetica: new URLSearchParams(location.search).get("estetica") || "lucy", UserName: "Anderson", VoiceSource: "google", GoogleVoice: "Kore", Headphones: false, AllowApps: true, PcName: "", Autostart: true, StartMinimized: false, FilesLevel: 3, AllowEmail: true, AllowWeb: true, MusicApp: "", HiddenMusic: true, UseRelay: true, RelayUrl: "https://relay.ejemplo.dev", SaveHistory: true, NotifyOrders: false, ShowNotifications: true, HideApp: false, CheckUpdates: true, AutoUpdate: true },
         niveles: ["Nada", "Sólo leer", "Leer y escribir", "Leer, escribir y papelera"],
         estado: { nivel: "ok", texto: "Conectada con Moto g54", detalle: "Decile «Lucy» al teléfono para darle una orden.", conectados: 1, vinculados: 1, via: "Wi-Fi" },
         telefonos: [{ id: "a", nombre: "Moto g54", conectado: true, detalle: "Conectado en tu red · 192.168.0.12 · 24 ms" }],
@@ -664,7 +802,10 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
           { hora: ahora, orden: "Poner música", intent: "MEDIA_PLAY", mensaje: "Listo, pongo «queen» en YouTube Music.", estado: "Hecho", ok: true },
           { hora: ahora, orden: "Abrir programa", intent: "OPEN_APPLICATION", mensaje: "Abrí Spotify.", estado: "Hecho", ok: true },
           { hora: ahora, orden: "Leer archivo", intent: "READ_FILE", mensaje: "Esa carpeta está protegida.", estado: "Error", ok: false } ],
-        actualizacion: null } };
+        actualizacion: null,
+        voces: [["Kore", "Femenina, firme"], ["Aoede", "Femenina, suave"], ["Leda", "Femenina, joven"], ["Zephyr", "Femenina, clara"], ["Charon", "Masculina, grave y calma"], ["Puck", "Masculina, animada"], ["Fenrir", "Masculina, entusiasta"], ["Orus", "Masculina, firme"]].map(([id, desc]) => ({ id, desc })),
+        claveGoogle: "…a1B2", claveEleven: "", elevenVoz: "",
+        vivo: { activa: true, texto: "Escuchando" } } };
       case "programas": return { ok: true, data: [{ id: "notepad", nombre: "Bloc de notas", donde: "Menú Inicio" }, { id: "nodepad", nombre: "Node.js", donde: "Instalado · node" }] };
       case "microfonos": return { ok: true, data: { lista: ["El predeterminado de Windows", "Micrófono (Realtek)"], actual: "El predeterminado de Windows" } };
       case "apps-musica": return { ok: true, data: ["YouTube Music", "Spotify"] };
@@ -704,6 +845,9 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
   function aplicarVisual(def) {
     const r = crearInstancia(def);
     defActual = r.def; instActual = r.inst;
+    const pal = paletaDe(defActual);
+    C = PALETAS[pal] || PALETAS.lucy; q.cores = C;
+    if (pal === "lucy") delete cuerpo.dataset.paleta; else cuerpo.dataset.paleta = pal;
     const modo = modoHud(defActual);
     cuerpo.dataset.hud = modo;
     $("hud-completo").hidden = modo !== "true" || pagina !== "inicio";
@@ -939,15 +1083,15 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
   function dibujarPrevias(dt) {
     const t = (performance.now() - inicio) / 1000;
     for (const p of previas) {
-      const W = p.canvas.width / dpr, H = p.canvas.height / dpr, g = p.g;
-      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = C.fundo; g.fillRect(0, 0, W, H);
+      const W = p.canvas.width / dpr, H = p.canvas.height / dpr, g = p.g, cores = PALETAS[paletaDe(p.def)] || C;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = cores.fundo; g.fillRect(0, 0, W, H);
       if (!p.inst) continue;
       const tl = t + p.desvio, est = ESTADOS_DEMO[Math.floor(tl / 2.5) % 3];
       const alvo = est === "listening" ? 0.25 + 0.25 * Math.abs(Math.sin(tl * 6.3) * Math.sin(tl * 2.1)) : est === "thinking" ? 0.06 : 0.35 + 0.45 * Math.abs(Math.sin(tl * 8.7) * Math.sin(tl * 1.9));
       const s = p.s; s.nivel += (alvo - s.nivel) * factor(alvo > s.nivel ? 0.35 : 0.08, dt);
       s.mistura += (ESTADOS[est].mistura - s.mistura) * factor(0.05, dt); s.agitacao += (ESTADOS[est].agitacao - s.agitacao) * factor(0.05, dt);
       g.save();
-      try { p.inst.desenhar(g, { t, dt, x: 0, y: 0, w: W, h: H, estado: est, nivel: s.nivel, mistura: s.mistura, agitacao: s.agitacao, previa: true, cores: C }); } catch (e) { p.inst = null; }
+      try { p.inst.desenhar(g, { t, dt, x: 0, y: 0, w: W, h: H, estado: est, nivel: s.nivel, mistura: s.mistura, agitacao: s.agitacao, previa: true, cores }); } catch (e) { p.inst = null; }
       g.restore();
     }
   }
@@ -967,7 +1111,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
   function renderCharla() {
     const ul = $("lista-charla"); ul.replaceChildren();
     if (!charla.length) { ul.append(el("li", "vacio", "—")); return; }
-    for (const c of charla) { const li = el("li", c.quien); li.append(el("span", "quien rotulo", c.quien === "lucy" ? "Lucy" : c.quien === "telefono" ? "Teléfono" : "Aviso"), el("span", null, c.texto)); ul.append(li); }
+    for (const c of charla) { const li = el("li", c.quien); li.append(el("span", "quien rotulo", c.quien === "lucy" ? "Lucy" : c.quien === "telefono" ? "Teléfono" : c.quien === "vos" ? "Vos" : "Aviso"), el("span", null, c.texto)); ul.append(li); }
     if (!$("hud-completo").hidden) { const tope = ul.getBoundingClientRect().top - 1; while (ul.children.length > 1 && ul.firstElementChild.getBoundingClientRect().top < tope) ul.firstElementChild.remove(); }
   }
   function renderActividad() {
@@ -992,8 +1136,8 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     const t = String(texto || "").trim(); if (!t) return;
     charla.push({ quien, texto: t }); while (charla.length > 8) charla.shift(); renderCharla();
     if (quien === "lucy") { const lg = $("leyenda-grande"); lg.textContent = t; lg.classList.remove("vacia"); }
-    const lm = $("linea-min"); lm.querySelector(".rotulo").textContent = quien === "lucy" ? "Lucy" : "Teléfono"; lm.querySelector(".txt").textContent = t;
-    const sl = $("simple-leyenda"); sl.querySelector(".quien").textContent = (quien === "lucy" ? "Lucy" : "Teléfono") + ":"; sl.querySelector(".txt").textContent = t; sl.classList.add("visible");
+    const lm = $("linea-min"); lm.querySelector(".rotulo").textContent = quien === "lucy" ? "Lucy" : quien === "vos" ? "Vos" : "Teléfono"; lm.querySelector(".txt").textContent = t;
+    const sl = $("simple-leyenda"); sl.querySelector(".quien").textContent = (quien === "lucy" ? "Lucy" : quien === "vos" ? "Vos" : "Teléfono") + ":"; sl.querySelector(".txt").textContent = t; sl.classList.add("visible");
     clearTimeout(timerSimple); timerSimple = setTimeout(() => sl.classList.remove("visible"), 7000);
   }
   function ponerEstado(nuevo) {
@@ -1002,6 +1146,30 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     const t = ESTADOS[nuevo].texto;
     setTexto($("pildora-texto"), t); setTexto($("simple-estado"), t); setTexto($("min-estado"), t);
     actualizarColorEstado(); actualizarCapas(performance.now());
+  }
+
+  // ------------------------------------------------------------------ escucha continua
+  let vivo = false;
+  function aplicarVivo(v) {
+    vivo = !!v.activa;
+    $("sw-vivo").checked = vivo;
+    const e = $("vivo-estado"); e.textContent = v.texto || (vivo ? "Escuchando" : "Apagada");
+    e.className = "grande-estado " + (vivo ? "ok" : "espera");
+    if (vivo) { localTexto = "escuchando"; if (estado === "offline" || estado === "idle") { estadoBase = "listening"; ponerEstado("listening"); } }
+    if (!vivo && !timerSecuencia.length) { estadoBase = sesion.conectados ? "idle" : "offline"; ponerEstado(estadoBase); }
+    renderSesion(); actualizarCapas(performance.now());
+  }
+  function vozEstado(e) {
+    if (!vivo || !ESTADOS[e]) return;
+    estadoBase = e === "offline" ? (sesion.conectados ? "idle" : "offline") : "listening";
+    timerSecuencia.forEach(clearTimeout); timerSecuencia = [];
+    ponerEstado(e === "offline" ? estadoBase : e);
+  }
+  function latenciaVoz(seg) {
+    const ms = Math.round((Number(seg) || 0) * 1000); if (ms <= 0) return;
+    pings.push(ms); while (pings.length > 24) pings.shift();
+    sesion.latN++; sesion.latSuma += ms; sesion.latMin = Math.min(sesion.latMin, ms); sesion.latMax = Math.max(sesion.latMax, ms);
+    renderLatencia();
   }
 
   // ------------------------------------------------------------------ lo que avisa la PC
@@ -1018,15 +1186,20 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
       case "ajustes": abrirAjustes(m.solapa || "general"); break;
       case "vincular": if ($("vinculo-qr").hidden) $("btn-vincular").click(); break;
       case "aviso": decir("sistema", m.texto); break;
+      case "voz": vozEstado(m.estado); break;
+      case "nivel": if (vivo) alvoNivel = Math.max(alvoNivel, Number(m.v) || 0); break;
+      case "linea": decir(m.quien, m.texto); break;
+      case "latencia": latenciaVoz(m.s); break;
+      case "confirmar": confirmar("Confirmá", m.texto, "Sí, hacelo").then((si) => llamar("confirmacion", { id: m.id, si })); break;
+      case "vivo": aplicarVivo(m); break;
     }
   }
   function aplicarEstadoPc(s) {
     sesion.conectados = s.conectados || 0; sesion.vinculados = s.vinculados || 0;
     telefonoTexto = s.conectados ? (s.telefono || "conectado") : sesion.vinculados ? "esperando" : "sin vincular";
     via = s.via || "—";
-    estadoBase = s.conectados ? "idle" : "offline";
-    if (!timerSecuencia.length) ponerEstado(estadoBase);
-    if (typeof s.ping === "number" && s.ping > 0) {
+    if (!vivo) { estadoBase = s.conectados ? "idle" : "offline"; if (!timerSecuencia.length) ponerEstado(estadoBase); }
+    if (!vivo && typeof s.ping === "number" && s.ping > 0) {
       pings.push(s.ping); while (pings.length > 24) pings.shift();
       sesion.latN++; sesion.latSuma += s.ping; sesion.latMin = Math.min(sesion.latMin, s.ping); sesion.latMax = Math.max(sesion.latMax, s.ping);
       renderLatencia();
@@ -1047,6 +1220,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     const r = sesion.ordenes.get(o.orden) || { total: 0, fallas: 0, ultima: 0 }; r.total++; if (!ok) r.fallas++; r.ultima = performance.now(); sesion.ordenes.set(o.orden, r);
     renderSesion(); renderOrdenes();
     ultimaAccion = o.orden; accionHasta = performance.now() + 3500;
+    if (o.voz) { actualizarCapas(performance.now()); agregarHistorial(o, true); return; }
     decir("telefono", o.orden);
     if (instActual && typeof instActual.evento === "function") { try { instActual.evento({ tipo: "tool", nome: o.intent || o.orden, ok }); } catch (e) { /* visual */ } }
     // Pensando → respondiendo → en espera (la orden ya se hizo en la PC).
@@ -1083,7 +1257,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     $("hud-simple").hidden = modo !== "false" || id !== "inicio";
     if (id === "inicio") redimensionar();
     if (id === "programas") setTimeout(() => $("buscador").focus(), 30);
-    if (id === "lucypc") cargarMicrofonos();
+    if (id === "lucypc") { cargarMicrofonos(); cargarMicsVivo(); }
   }
   for (const b of document.querySelectorAll(".pestana")) b.addEventListener("click", () => irA(b.dataset.pagina));
 
@@ -1226,6 +1400,84 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
   }
   $("app-musica").addEventListener("change", async () => { const r = await llamar("ajuste", { clave: "MusicApp", valor: $("app-musica").value }); setTexto($("ajustes-estado"), r.ok ? "Guardado." : r.error); });
 
+  // Voces de Google (con «Escuchar»), fuente de la voz, nombre, claves y ElevenLabs
+  let audioMuestra = null;
+  function renderVoces(lista, elegida) {
+    const c = $("voces"); c.replaceChildren();
+    for (const v of lista || []) {
+      const l = el("label", "voz"), cab = el("span", "cab"), r = el("input"); r.type = "radio"; r.name = "voz"; r.value = v.id; r.checked = v.id === elegida;
+      r.addEventListener("change", async () => {
+        const x = await llamar("ajuste", { clave: "GoogleVoice", valor: v.id });
+        if (x.ok) { await llamar("ajuste", { clave: "VoiceSource", valor: "google" }); for (const f of document.querySelectorAll('input[name="fuente"]')) f.checked = f.value === "google"; }
+        setTexto($("ajustes-estado"), x.ok ? "Voz: " + v.id + "." : x.error);
+      });
+      cab.append(r, el("span", null, v.id));
+      const b = el("button", "boton chico", "Escuchar"); b.type = "button";
+      b.addEventListener("click", async (e) => {
+        e.preventDefault();
+        const x = await llamar("escuchar-voz", { id: v.id });
+        if (!x.ok || !x.data) { setTexto($("ajustes-estado"), "La muestra de " + v.id + " todavía no está."); return; }
+        try { if (audioMuestra) audioMuestra.pause(); audioMuestra = new Audio(x.data); await audioMuestra.play(); } catch (err) { setTexto($("ajustes-estado"), "No pude reproducir la muestra."); }
+      });
+      l.append(cab, el("span", "desc", v.desc), b); c.append(l);
+    }
+  }
+  for (const f of document.querySelectorAll('input[name="fuente"]')) f.addEventListener("change", async () => {
+    if (!f.checked) return;
+    if (f.value === "elevenlabs" && !datos.elevenVoz) { $("fuente-dica").hidden = false; for (const g of document.querySelectorAll('input[name="fuente"]')) g.checked = g.value === "google"; return; }
+    const x = await llamar("ajuste", { clave: "VoiceSource", valor: f.value }); setTexto($("ajustes-estado"), x.ok ? "Guardado." : x.error);
+  });
+  $("btn-usuario").addEventListener("click", async () => { const x = await llamar("ajuste", { clave: "UserName", valor: $("usuario").value.trim() }); setTexto($("ajustes-estado"), x.ok ? "Guardado." : x.error); });
+  for (const b of document.querySelectorAll("[data-mostrar]")) b.addEventListener("click", () => { const i = $(b.dataset.mostrar); const ver = i.type === "password"; i.type = ver ? "text" : "password"; b.textContent = ver ? "Ocultar" : "Mostrar"; });
+  for (const b of document.querySelectorAll("[data-web]")) b.addEventListener("click", () => llamar("abrir-web", { que: b.dataset.web }));
+  function resultado(id, r, okTexto) { const p = $(id); p.textContent = r.ok ? (r.data || okTexto || "Listo.") : (r.error || "No se pudo."); p.className = "resultado " + (r.ok ? "ok" : "mal"); }
+  $("btn-clave-probar").addEventListener("click", async () => { setTexto($("clave-res"), "Probando…"); resultado("clave-res", await llamar("clave-probar", { valor: $("clave").value.trim() })); });
+  $("btn-clave-guardar").addEventListener("click", async () => {
+    setTexto($("clave-res"), "Probando y guardando…");
+    const r = await llamar("clave-guardar", { valor: $("clave").value.trim() }); resultado("clave-res", r);
+    if (r.ok) { $("clave").value = ""; const h = await llamar("inicio"); if (h.ok) setTexto($("clave-final"), h.data.claveGoogle || "—"); }
+  });
+  function renderEleven() {
+    setTexto($("el-estado"), datos.elevenVoz ? "prendida · " + datos.elevenVoz : datos.claveEleven ? "clave guardada, falta elegir la voz" : "apagada");
+    setTexto($("el-clave-dica"), datos.claveEleven ? "(guardada: " + datos.claveEleven + "; dejá vacío para usarla)" : "");
+    setTexto($("fuente-eleven-nombre"), datos.elevenVoz ? "— " + datos.elevenVoz : "");
+  }
+  async function elegirEleven(id, nombre) {
+    const r = await llamar("el-elegir", { id, nombre, clave: $("el-clave").value.trim() }); resultado("el-res", r, "Listo: ahora hablo con " + nombre + ".");
+    if (r.ok) { datos.elevenVoz = nombre; datos.claveEleven = datos.claveEleven || "…"; renderEleven(); for (const f of document.querySelectorAll('input[name="fuente"]')) f.checked = f.value === "elevenlabs"; $("fuente-dica").hidden = true; }
+  }
+  $("btn-el-buscar").addEventListener("click", async () => {
+    setTexto($("el-buscar-res"), "Buscando…");
+    const r = await llamar("el-voces", { clave: $("el-clave").value.trim() });
+    if (!r.ok) { resultado("el-buscar-res", r); return; }
+    const c = $("el-lista"); c.replaceChildren(); c.hidden = false;
+    setTexto($("el-buscar-res"), r.data.length ? r.data.length + " voces." : "Tu cuenta no tiene voces.");
+    for (const v of r.data) { const l = el("label", "nivel"), i = el("input"); i.type = "radio"; i.name = "el-voz"; i.addEventListener("change", () => elegirEleven(v.id, v.nombre)); l.append(i, el("span", "tit", v.nombre), el("span", "desc dato", v.id)); c.append(l); }
+  });
+  $("btn-el-manual").addEventListener("click", () => { $("el-manual").hidden = false; $("el-voz-id").focus(); });
+  $("btn-el-usar-id").addEventListener("click", () => { const id = $("el-voz-id").value.trim(); if (id) elegirEleven(id, "voz " + id.slice(0, 6)); });
+  $("btn-el-probar").addEventListener("click", async () => {
+    if (!(await confirmar("Probar la voz", "La prueba dice una frase corta con esa voz y gasta créditos de tu plan de ElevenLabs. ¿Probar igual?", "Sí, probar"))) return;
+    setTexto($("el-res"), "Probando…"); resultado("el-res", await llamar("el-probar"), "¿Se escuchó bien?");
+  });
+  $("btn-el-apagar").addEventListener("click", async () => {
+    const r = await llamar("el-apagar"); resultado("el-res", r, "Listo: vuelvo a la voz de Google.");
+    if (r.ok) { datos.elevenVoz = ""; renderEleven(); for (const f of document.querySelectorAll('input[name="fuente"]')) f.checked = f.value === "google"; }
+  });
+  // Escucha continua (pestaña Lucy PC)
+  $("sw-vivo").addEventListener("change", async () => {
+    const sw = $("sw-vivo"), r = await llamar("escucha", { on: sw.checked });
+    if (!r.ok) { sw.checked = !sw.checked; resultado("vivo-res", r); return; }
+    setTexto($("vivo-res"), "");
+  });
+  let micsVivo = false;
+  async function cargarMicsVivo() {
+    if (micsVivo) return;
+    const r = await llamar("microfonos-vivo"); if (!r.ok || !r.data) return; micsVivo = true;
+    const s = $("mic-vivo"); s.replaceChildren(...r.data.lista.map((m) => { const o = el("option", null, m || "El predeterminado de Windows"); o.value = m; return o; })); s.value = r.data.actual;
+  }
+  $("btn-mic-vivo").addEventListener("click", async () => { const r = await llamar("ajuste", { clave: "LiveMicrophone", valor: $("mic-vivo").value }); resultado("vivo-res", r, "Micrófono guardado."); });
+
   // Confirmar (con el mismo estilo; nada de ventanas de Windows)
   function confirmar(titulo, texto, si) {
     return new Promise((res) => {
@@ -1243,26 +1495,47 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
   });
   document.addEventListener("contextmenu", (e) => { if (!e.target.closest("input")) e.preventDefault(); });
 
+  function ponerEstetica(e) {
+    estetica = e === "jarvis" ? "jarvis" : "lucy";
+    for (const r of document.querySelectorAll('input[name="estetica"]')) r.checked = r.value === estetica;
+    if (defActual) aplicarVisual(defActual);
+  }
+  for (const r of document.querySelectorAll('input[name="estetica"]')) r.addEventListener("change", async () => {
+    if (!r.checked) return;
+    ponerEstetica(r.value);
+    const x = await llamar("ajuste", { clave: "Estetica", valor: r.value }); setTexto($("ajustes-estado"), x.ok ? "Guardado." : x.error);
+  });
+
   // ------------------------------------------------------------------ para la autoprueba y la PC
   window.lucy = {
     pestana: irA, ajustes: abrirAjustes, elegir: abrirElegir,
     buscar(texto) { irA("programas"); $("buscador").value = texto; return buscar(); },
     visual: (id) => cambiarVisual(id),
+    estetica: ponerEstetica,
   };
 
   // ------------------------------------------------------------------ inicio
   renderCharla(); renderActividad(); renderLatencia(); renderSesion(); renderOrdenes();
   ponerEstado("offline");
+  if (new URLSearchParams(location.search).get("estetica") === "jarvis") estetica = "jarvis";
   aplicarVisual(obtenerDef(new URLSearchParams(location.search).get("visual") || POR_DEFECTO));
   programar();
   llamar("inicio").then((r) => {
     if (!r.ok || !r.data) return;
     datos = r.data;
     window.LucyDatos = { pc: datos.pc };
+    estetica = (datos.ajustes && datos.ajustes.Estetica) === "jarvis" ? "jarvis" : "lucy";
+    for (const x of document.querySelectorAll('input[name="estetica"]')) x.checked = x.value === estetica;
     if (datos.visual && (!defActual || datos.visual !== defActual.id)) aplicarVisual(obtenerDef(datos.visual)); else if (defActual) aplicarVisual(defActual);
     const a = datos.ajustes || {};
     for (const sw of document.querySelectorAll("input[data-ajuste]")) sw.checked = !!a[sw.dataset.ajuste];
     $("pc-nombre").value = a.PcName || ""; $("pc-nombre").placeholder = datos.pc || "";
+    $("usuario").value = a.UserName || "";
+    for (const f of document.querySelectorAll('input[name="fuente"]')) f.checked = f.value === (a.VoiceSource === "elevenlabs" && datos.elevenVoz ? "elevenlabs" : "google");
+    renderVoces(datos.voces || [], a.GoogleVoice);
+    setTexto($("clave-final"), datos.claveGoogle || "ninguna");
+    renderEleven();
+    if (datos.vivo) aplicarVivo(datos.vivo);
     $("relay-url").value = a.RelayUrl || "";
     renderNiveles(datos.niveles || [], a.FilesLevel ?? 3);
     setTexto($("ver-instalada"), "Versión instalada: V" + datos.version); setTexto($("acerca-version"), "V" + datos.version);

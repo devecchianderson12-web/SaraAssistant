@@ -30,6 +30,13 @@ sealed class MainForm : LucyForm, IMessageFilter
     bool installing;
     PanelView? panel;
     bool classicBuilt;
+    LiveLucy? live;
+    readonly Dictionary<int, TaskCompletionSource<bool>> confirms = new();
+    int confirmIds;
+    long lastLevelPush;
+
+    /// <summary>Las órdenes (para la escucha continua: usa las mismas que manda el teléfono).</summary>
+    public CommandRegistry? Registry { get; init; }
     readonly System.Windows.Forms.Timer statusTimer = new() { Interval = 10_000 };
 
     // Navegación
@@ -165,9 +172,97 @@ sealed class MainForm : LucyForm, IMessageFilter
         };
         updates.Start();
         // Recién actualizada sola: un aviso (si las notificaciones están prendidas).
+        // Escucha continua (como Jarvis): se arma cuando ya están las órdenes.
+        var liveStart = new System.Windows.Forms.Timer { Interval = 1200 };
+        liveStart.Tick += (_, _) => { liveStart.Stop(); SetupLive(); };
+        liveStart.Start();
         var announce = new System.Windows.Forms.Timer { Interval = 3000 };
         announce.Tick += (_, _) => { announce.Stop(); AnnounceUpdate(); };
         announce.Start();
+    }
+
+    // ------------------------------------------------------------------ Escucha continua
+
+    void SetupLive()
+    {
+        if (Registry == null || live != null || IsDisposed) return;
+        live = new LiveLucy(Registry);
+        live.StateChanged += st => Ui(() => { panel?.Push(new { evento = "voz", estado = st }); PushLive(); });
+        live.Line += (who, text) => Ui(() => panel?.Push(new { evento = "linea", quien = who, texto = text }));
+        live.Latency += sec => Ui(() => panel?.Push(new { evento = "latencia", s = sec }));
+        live.Level += v =>
+        {
+            var now = Environment.TickCount64;
+            if (now - Interlocked.Read(ref lastLevelPush) < 50) return;
+            Interlocked.Exchange(ref lastLevelPush, now);
+            Ui(() => panel?.Push(new { evento = "nivel", v }));
+        };
+        live.Confirm = AskAsync;
+        if (AppSettings.Current.AlwaysListen) live.Start();
+        PushLive();
+    }
+
+    object LiveEvent()
+    {
+        var on = AppSettings.Current.AlwaysListen;
+        var text = !on ? "Apagada" : Secrets.Get(Secrets.Google).Length == 0 ? "Falta la clave de Google" : live?.State switch
+        {
+            "listening" => "Escuchando", "thinking" => "Pensando", "speaking" => "Hablando", _ => "Conectando…",
+        };
+        return new { evento = "vivo", activa = on, texto = text };
+    }
+
+    void PushLive() => panel?.Push(LiveEvent());
+
+    async Task RestartLiveAsync()
+    {
+        if (live == null || !AppSettings.Current.AlwaysListen) return;
+        await live.StopAsync();
+        live.Start();
+        PushLive();
+    }
+
+    /// <summary>Una pregunta con clic (apagar, papelera…) que pidió la escucha continua.</summary>
+    Task<bool> AskAsync(string question)
+    {
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Ui(() =>
+        {
+            ShowFromTray();
+            if (panel is { IsReady: true })
+            {
+                var id = ++confirmIds;
+                confirms[id] = tcs;
+                panel.Push(new { evento = "confirmar", id, texto = question });
+            }
+            else tcs.TrySetResult(MessageBox.Show(this, question, "Lucy", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes);
+        });
+        // Sin respuesta en 60 s: no se hace.
+        _ = Task.Delay(60_000).ContinueWith(_ => tcs.TrySetResult(false), TaskScheduler.Default);
+        return tcs.Task;
+    }
+
+    static readonly Dictionary<string, string> Links = new()
+    {
+        ["clave"] = "https://aistudio.google.com/apikey",
+        ["elevenlabs"] = "https://elevenlabs.io/app/settings/api-keys",
+    };
+
+    static async Task<string> TestGoogleKeyAsync(string key)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        using var req = new HttpRequestMessage(HttpMethod.Get, "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1");
+        req.Headers.Add("x-goog-api-key", key);
+        HttpResponseMessage res;
+        try { res = await http.SendAsync(req); }
+        catch (Exception) { throw new UserError("No pude llegar a Google. Revisá la conexión a Internet."); }
+        using (res)
+        {
+            if (res.IsSuccessStatusCode) return "La clave anda.";
+            if ((int)res.StatusCode is 400 or 401 or 403) throw new UserError("Google rechazó la clave: está mal copiada, se borró o la bloquearon.");
+            if ((int)res.StatusCode == 429) throw new UserError("La clave anda, pero Google pidió esperar (límite de uso).");
+            throw new UserError($"Google respondió {(int)res.StatusCode}. Probá de nuevo en un rato.");
+        }
     }
 
     // ------------------------------------------------------------------ Ventana de Jarvis (WebView2)
@@ -204,7 +299,7 @@ sealed class MainForm : LucyForm, IMessageFilter
         ["StartMinimized"] = (s, v) => s.StartMinimized = v, ["AllowEmail"] = (s, v) => s.AllowEmail = v, ["AllowWeb"] = (s, v) => s.AllowWeb = v,
         ["HiddenMusic"] = (s, v) => s.HiddenMusic = v, ["UseRelay"] = (s, v) => s.UseRelay = v, ["SaveHistory"] = (s, v) => s.SaveHistory = v,
         ["NotifyOrders"] = (s, v) => s.NotifyOrders = v, ["ShowNotifications"] = (s, v) => s.ShowNotifications = v,
-        ["CheckUpdates"] = (s, v) => s.CheckUpdates = v, ["AutoUpdate"] = (s, v) => s.AutoUpdate = v,
+        ["CheckUpdates"] = (s, v) => s.CheckUpdates = v, ["AutoUpdate"] = (s, v) => s.AutoUpdate = v, ["AllowApps"] = (s, v) => s.AllowApps = v,
     };
 
     /// <summary>Lo que pide la página (botones, interruptores, buscador…).</summary>
@@ -293,6 +388,92 @@ sealed class MainForm : LucyForm, IMessageFilter
             case "abrir-registro": Modules.M.ShellOpen(Paths.File("registro.txt")); return null;
             case "abrir-carpeta": Modules.M.ShellOpen(Paths.Data); return null;
             case "salir": BeginInvoke(new Action(ExitApp)); return null;
+            case "confirmacion":
+            {
+                var cid = a.TryGetProperty("id", out var ce) && ce.TryGetInt32(out var n) ? n : 0;
+                if (confirms.Remove(cid, out var tcs)) tcs.TrySetResult(a.TryGetProperty("si", out var si) && si.ValueKind == JsonValueKind.True);
+                return null;
+            }
+            case "escucha":
+            {
+                var on = a.TryGetProperty("on", out var o) && o.ValueKind == JsonValueKind.True;
+                if (on && Secrets.Get(Secrets.Google).Length == 0) throw new UserError("Primero pegá tu clave de Google en el engranaje › Clave de Google (es gratis).");
+                Change(x => x.AlwaysListen = on);
+                SetupLive();
+                if (on)
+                {
+                    // La Lucy de antes (palabra «Lucy») usaría el mismo micrófono: se apaga.
+                    if (AppSettings.Current.LocalLucy) await ToggleLocalAsync();
+                    live?.Start();
+                }
+                else if (live != null) await live.StopAsync();
+                PushLive();
+                return null;
+            }
+            case "microfonos-vivo":
+            {
+                var list = new List<string> { "" };
+                list.AddRange(LiveLucy.Microphones());
+                var cur = AppSettings.Current.LiveMicrophone;
+                return new { lista = list, actual = list.Contains(cur) ? cur : "" };
+            }
+            case "escuchar-voz": return LiveLucy.Sample(Str(a, "id"));
+            case "abrir-web":
+                if (Links.TryGetValue(Str(a, "que"), out var link0)) Modules.M.ShellOpen(link0);
+                return null;
+            case "clave-probar":
+            {
+                var k = Str(a, "valor").Trim();
+                if (k.Length == 0) k = Secrets.Get(Secrets.Google);
+                if (k.Length == 0) throw new UserError("Todavía no hay ninguna clave guardada.");
+                return await TestGoogleKeyAsync(k);
+            }
+            case "clave-guardar":
+            {
+                var k = Str(a, "valor").Trim();
+                if (k.Length < 20 || k.Length > 200 || k.Any(char.IsWhiteSpace)) throw new UserError("Eso no parece una clave de Google (empieza con «AIza…»).");
+                await TestGoogleKeyAsync(k);
+                Secrets.Set(Secrets.Google, k);
+                await RestartLiveAsync();
+                return "Clave guardada y probada: anda.";
+            }
+            case "el-voces":
+            {
+                var k = Str(a, "clave").Trim();
+                if (k.Length == 0) k = Secrets.Get(Secrets.ElevenLabs);
+                if (k.Length == 0) throw new UserError("Pegá tu clave de ElevenLabs.");
+                List<(string Id, string Name)> voices;
+                try { voices = await ElevenLabsVoice.VoicesAsync(k); }
+                catch (UserError) { throw; }
+                catch (Exception) { throw new UserError("No pude llegar a ElevenLabs. Revisá la clave y la conexión."); }
+                Secrets.Set(Secrets.ElevenLabs, k);
+                return voices.Select(v => new { id = v.Id, nombre = v.Name }).ToList();
+            }
+            case "el-elegir":
+            {
+                var k = Str(a, "clave").Trim();
+                if (k.Length > 0) Secrets.Set(Secrets.ElevenLabs, k);
+                if (Secrets.Get(Secrets.ElevenLabs).Length == 0) throw new UserError("Pegá tu clave de ElevenLabs.");
+                var vid = Str(a, "id").Trim();
+                if (vid.Length is 0 or > 64 || !vid.All(char.IsLetterOrDigit)) throw new UserError("Ese ID de voz no es válido.");
+                var vname = Str(a, "nombre").Trim();
+                Change(x => { x.ElevenVoiceId = vid; x.ElevenVoiceName = vname.Length > 0 ? vname[..Math.Min(40, vname.Length)] : vid; x.VoiceSource = "elevenlabs"; });
+                await RestartLiveAsync();
+                return null;
+            }
+            case "el-probar":
+            {
+                var s = AppSettings.Current;
+                if (s.ElevenVoiceId.Length == 0) throw new UserError("Primero elegí una voz.");
+                var pcm = await new ElevenLabsVoice(Secrets.Get(Secrets.ElevenLabs), s.ElevenVoiceId).SampleAsync("Hola, soy Lucy. Así sueno con esta voz.");
+                if (pcm == null) throw new UserError("ElevenLabs no devolvió audio (¿créditos, clave o permiso «Text to Speech»?).");
+                LiveLucy.PlayWav(Wav(pcm, 24_000));
+                return "¿Se escuchó bien?";
+            }
+            case "el-apagar":
+                Change(x => { x.VoiceSource = "google"; x.ElevenVoiceId = ""; x.ElevenVoiceName = ""; });
+                await RestartLiveAsync();
+                return null;
             default: throw new UserError("Pedido desconocido.");
         }
     }
@@ -320,6 +501,37 @@ sealed class MainForm : LucyForm, IMessageFilter
                 var app = value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
                 Change(x => x.MusicApp = app);
                 break;
+            case "Estetica":
+                var est = value.ValueKind == JsonValueKind.String && value.GetString() == "jarvis" ? "jarvis" : "lucy";
+                Change(x => x.Estetica = est);
+                break;
+            case "UserName":
+                var user = (value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "").Trim();
+                if (user.Length > 40 || user.Any(char.IsControl)) throw new UserError("Ese nombre no sirve (máximo 40 letras).");
+                Change(x => x.UserName = user);
+                _ = RestartLiveAsync();
+                break;
+            case "GoogleVoice":
+                var voice = value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
+                if (!LiveLucy.Voices.Any(v => v.Id == voice)) throw new UserError("Esa voz no existe.");
+                Change(x => x.GoogleVoice = voice);
+                _ = RestartLiveAsync();
+                break;
+            case "VoiceSource":
+                var src = value.ValueKind == JsonValueKind.String && value.GetString() == "elevenlabs" && AppSettings.Current.ElevenVoiceId.Length > 0 ? "elevenlabs" : "google";
+                Change(x => x.VoiceSource = src);
+                _ = RestartLiveAsync();
+                break;
+            case "Headphones":
+                Change(x => x.Headphones = B());
+                _ = RestartLiveAsync();
+                break;
+            case "LiveMicrophone":
+                var micName = value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
+                if (micName.Length > 0 && !LiveLucy.Microphones().Contains(micName)) throw new UserError("Ese micrófono no está.");
+                Change(x => x.LiveMicrophone = micName);
+                _ = RestartLiveAsync();
+                break;
             case "HideApp":
                 Change(x => x.HideApp = B());
                 tray.Visible = !B();
@@ -332,12 +544,24 @@ sealed class MainForm : LucyForm, IMessageFilter
         }
     }
 
+    /// <summary>PCM 16 bits mono → WAV.</summary>
+    static byte[] Wav(byte[] pcm, int rate)
+    {
+        using var ms = new MemoryStream();
+        using var w = new BinaryWriter(ms);
+        w.Write("RIFF"u8); w.Write(36 + pcm.Length); w.Write("WAVE"u8);
+        w.Write("fmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16);
+        w.Write("data"u8); w.Write(pcm.Length); w.Write(pcm);
+        w.Flush();
+        return ms.ToArray();
+    }
+
     static string Where(ProgramHit h) => h.Kind switch { "portable" => "Portable · " + h.Id, "registro" or "instalado" => "Instalado · " + h.Id, _ => "Menú Inicio" };
 
     static object Item(CommandRecord r)
     {
         var (text, color) = StatusText.GetValueOrDefault(r.Status, (text: r.Status, color: Theme.Muted));
-        return new { hora = r.At.ToString("o"), orden = Friendly.GetValueOrDefault(r.Intent, r.Intent), intent = r.Intent, mensaje = r.Message, estado = text, ok = r.Status == Status.Success, espera = color == Theme.Warn };
+        return new { hora = r.At.ToString("o"), orden = Friendly.GetValueOrDefault(r.Intent, r.Intent), intent = r.Intent, mensaje = r.Message, estado = text, ok = r.Status == Status.Success, espera = color == Theme.Warn, voz = r.Device == "Lucy PC (voz)" };
     }
 
     object Snapshot()
@@ -355,7 +579,13 @@ sealed class MainForm : LucyForm, IMessageFilter
             {
                 s.PcName, Autostart = autostart, s.StartMinimized, s.FilesLevel, s.AllowEmail, s.AllowWeb, s.MusicApp, s.HiddenMusic,
                 s.UseRelay, s.RelayUrl, s.SaveHistory, s.NotifyOrders, s.ShowNotifications, s.HideApp, s.CheckUpdates, s.AutoUpdate,
+                s.AllowApps, s.Estetica, s.UserName, s.VoiceSource, s.GoogleVoice, s.Headphones,
             },
+            voces = LiveLucy.Voices.Select(v => new { id = v.Id, desc = v.Desc }).ToList(),
+            claveGoogle = Secrets.Hint(Secrets.Google),
+            claveEleven = Secrets.Hint(Secrets.ElevenLabs),
+            elevenVoz = s.ElevenVoiceId.Length > 0 ? s.ElevenVoiceName : "",
+            vivo = LiveEvent(),
             niveles = Modules.FilePermissions.Levels,
             estado = StatusEvent(),
             telefonos = Phones(),
@@ -1124,6 +1354,7 @@ sealed class MainForm : LucyForm, IMessageFilter
         exiting = true;
         Application.RemoveMessageFilter(this);
         try { local.StopAsync().Wait(5000); } catch { }
+        try { live?.StopAsync().Wait(3000); } catch { }
         tray.Visible = false;
         Close();
         Application.Exit();

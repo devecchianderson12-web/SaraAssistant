@@ -447,7 +447,9 @@ static class FilePermissions
         if (need > 0 && s.FilesLevel < need)
             return $"Eso está apagado en los permisos de la computadora (archivos: {Levels[Math.Clamp(s.FilesLevel, 0, 3)].ToLowerInvariant()}). Se cambia en Lucy Remota › Permisos.";
         if (intent == "DRAFT_EMAIL" && !s.AllowEmail) return "Preparar correos está apagado en los permisos de la computadora.";
-        if (intent == "OPEN_WEBSITE" && !s.AllowWeb) return "Abrir sitios está apagado en los permisos de la computadora.";
+        if (intent is "OPEN_WEBSITE" or "WEB_SEARCH" && !s.AllowWeb) return "Abrir sitios y buscar está apagado en los permisos de la computadora. Se prende en el engranaje, en Permisos.";
+        if (intent is "OPEN_APPLICATION" or "CLOSE_APPLICATION" or "FOCUS_APPLICATION" or "LIST_APPLICATIONS" or "SEARCH_APPLICATIONS" && !s.AllowApps)
+            return "Abrir y cerrar programas está apagado en los permisos de la computadora. Se prende en el engranaje, en Permisos.";
         return null;
     }
 }

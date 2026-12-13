@@ -78,6 +78,9 @@ jobs:
 
       - name: Autoprueba en Windows (teléfono simulado, órdenes reales)
         shell: pwsh
+        env:
+          # Sólo para probar la escucha continua contra Google (no se guarda en ningún lado).
+          LUCY_PRUEBA_GEMINI: ${{ secrets.GEMINI_API_KEY }}
         run: |
           $dir = Join-Path $PWD "autoprueba"
           $sw = [Diagnostics.Stopwatch]::StartNew()

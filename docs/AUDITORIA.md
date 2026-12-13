@@ -297,3 +297,10 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 - Vincular, desvincular, confirmar y avisos se hacen dentro de la misma ventana (sin ventanas de Windows).
 - Sin WebView2 queda la ventana clásica de antes.
 - Autoprueba: la ventana corre en su propio hilo STA (lo pide WebView2) y saca captura de cada pestaña y cada ajuste.
+
+## Lucy PC 1.8.0 (13/12) — escucha continua y ajustes de Jarvis
+- Escucha continua (como Jarvis, con Gemini Live): micrófono siempre abierto, conversación en vivo, se calla si hablás por encima. Las acciones usan las mismas órdenes y permisos que el teléfono; apagar, reiniciar, suspender y papelera piden un clic en la ventana. Máximo 8 acciones por pedido y regla contra órdenes escondidas en archivos o sitios.
+- Ajustes como Jarvis: «¿Cómo te llamo?», voz de Google o de ElevenLabs, las 8 voces con «Escuchar» (muestras en español latino), auriculares, Clave de Google (probar y guardar, cifrada con DPAPI), Voz personalizada (ElevenLabs: buscar voces, pegar ID, probar, apagar), permiso «Abrir y cerrar programas» y «Abrir sitios y buscar».
+- Estética: «Lucy - original» o «Jarvis - moderno» (las paletas de Jarvis por visual).
+- Las muestras y avisos de voz se generan una sola vez en la nube con la clave secreta (tools/voces_es.py) y van adentro del .exe.
+- Autoprueba: conexión real con Gemini Live (saludo con voz + herramienta get_time) usando la clave secreta sólo en ese paso.

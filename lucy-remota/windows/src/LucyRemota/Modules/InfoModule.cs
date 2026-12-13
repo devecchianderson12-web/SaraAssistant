@@ -24,6 +24,8 @@ sealed class InfoModule : ISkillModule
 
     public async Task<Outcome> ExecuteAsync(string intent, Params p, CancellationToken ct)
     {
+        var blocked = FilePermissions.Check(intent);
+        if (blocked != null) return Outcome.Fail(blocked, "permission");
         if (intent == "NOTIFY") return await Notify(p);
         return await Task.Run(() => intent switch
         {
