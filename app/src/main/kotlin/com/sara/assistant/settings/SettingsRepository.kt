@@ -100,6 +100,8 @@ data class SaraSettings(
     val usePiper: Boolean = true,
     /** Cuál de las voces de Piper. */
     val piperVoice: com.sara.core.voice.PiperVoice = com.sara.core.voice.PiperVoice.DANIELA,
+    /** Voz de Jarvis (Gemini) en español: «KORE», «CHARON»…; vacío = la voz de Sara. */
+    val geminiVoice: String = "",
 )
 
 private val Context.dataStore by preferencesDataStore(name = "sara_settings")
@@ -169,6 +171,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         val repeatCommands = booleanPreferencesKey("repeat_commands")
         val usePiper = booleanPreferencesKey("use_piper")
         val piperVoice = stringPreferencesKey("piper_voice")
+        val geminiVoice = stringPreferencesKey("gemini_voice")
     }
 
     private inline fun <reified T : Enum<T>> String?.toEnum(default: T): T =
@@ -221,6 +224,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
             repeatCommands = this[Keys.repeatCommands] ?: d.repeatCommands,
             usePiper = this[Keys.usePiper] ?: d.usePiper,
             piperVoice = this[Keys.piperVoice].toEnum(d.piperVoice),
+            geminiVoice = this[Keys.geminiVoice] ?: d.geminiVoice,
         )
     }
 
@@ -269,5 +273,6 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         this[Keys.repeatCommands] = s.repeatCommands
         this[Keys.usePiper] = s.usePiper
         this[Keys.piperVoice] = s.piperVoice.name
+        this[Keys.geminiVoice] = s.geminiVoice
     }
 }

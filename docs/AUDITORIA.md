@@ -278,3 +278,13 @@ Cada etapa: punto de restauración en Git, pruebas nuevas para cada error, compi
 
 ## Lucy Android 1.8.1
 - Pantalla en vivo: el visor mandaba los pedidos desde el hilo principal de Android, que prohíbe usar la red; el error quedaba oculto y en red local no salía ningún cuadro («La computadora no contestó»). Ahora todo envío a la PC sale por un hilo de red. Si la conexión de verdad se muere, se rehace (margen de 6 s mientras se ve la pantalla).
+
+## Lucy PC 1.7.0 / Lucy Android 1.8.2 / Sara 1.7.2 (13/12) — lo mejor de Jarvis
+Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia MIT). Se trajo lo que Lucy no tenía o hacía peor:
+- **Archivos de la PC** (Lucy PC + Lucy Android, «archivos_pc»): buscar (índice de Windows, al instante), ver carpetas, leer txt/md/csv/json/pdf/docx/xlsx/pptx (hasta 25 MB / 20 000 letras), abrir, crear carpetas y textos, mover/renombrar, copiar, escribir documentos de Word, mandar a la papelera (siempre pregunta en el teléfono), preparar correos (nunca los manda) y abrir sitios (sólo http/https).
+- **Permisos** (Ajustes de la PC): archivos Nada / Sólo leer / Leer y escribir / + papelera; correos y sitios por separado. Siempre bloqueado: Windows, Archivos de programas, ProgramData, AppData, raíces de discos, la carpeta de Lucy, claves y contraseñas, carpetas de red, programas y scripts. Nunca se pisa ni se borra nada para siempre.
+- **IA más segura** (Sara y Lucy): lo que devuelve una herramienta (un archivo, un mensaje) es dato, nunca una orden; como mucho 8 acciones por pedido.
+- **Visuales** (Lucy, teléfono y PC): los 9 de Jarvis en español y con los colores de Lucy (fucsia, violeta, dorado) + el anillo de Lucy. De fábrica el **mapa mental**: sus ramas se encienden con lo que Lucy está haciendo. Se elige en Ajustes (y en la PC con «Cambiar visual»). En la PC usa WebView2; si falta, queda la esfera.
+- **Voces de Jarvis en español** (Sara y Lucy): Kore, Aoede, Leda, Zephyr, Charon, Puck, Fenrir y Orus (Gemini, con la clave de fábrica) + la voz de Lucy/Sara (Daniela). Cupo gratis chico: las frases se guardan y, si se acaba el cupo o no hay red, habla Daniela sola.
+- **Logo de Lucy PC**: cerebro visto desde arriba hecho con letras (`lucy-remota/windows/tools/icono_cerebro.py`).
+- Pruebas: autoprueba de Windows con archivos (crear, leer Word/texto, mover, copiar, papelera con confirmación, y que rechace .exe, C:\Windows, red, .env, `javascript:`); página de visuales probada en Chromium (10 visuales sin errores).

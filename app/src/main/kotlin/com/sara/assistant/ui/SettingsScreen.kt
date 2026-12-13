@@ -408,6 +408,7 @@ fun SettingsScreen(
         SectionCard("Voz", Modifier.anchor("Voz"), "Cómo te habla Sara", SaraColors.Pink) {
             SubHeader("Voz de Sara")
             val current = when {
+                settings.geminiVoice.isNotBlank() -> "jarvis:" + settings.geminiVoice
                 settings.usePiper -> "piper:" + settings.piperVoice.name
                 settings.voiceMode != EngineMode.OFFLINE && settings.onlineVoice == OnlineVoiceType.AZURE -> settings.onlineVoiceId ?: NATURAL_VOICES.first().first
                 else -> PHONE
@@ -420,7 +421,19 @@ fun SettingsScreen(
                 else "Daniela (Argentina), Claude (México) y Sharvard (España): todas las voces femeninas en español que hay gratis.",
             ) { id ->
                 val voice = com.sara.core.voice.PiperVoice.valueOf(id.removePrefix("piper:"))
-                actions.update { it.copy(usePiper = true, piperVoice = voice) }
+                actions.update { it.copy(usePiper = true, piperVoice = voice, geminiVoice = "") }
+                actions.downloadPiper(false)
+            }
+            OptionChips(
+                "Voces de Jarvis en español (Gemini, con Internet)",
+                com.sara.assistant.voice.GeminiVoice.entries.map { "jarvis:" + it.name to it.label },
+                current,
+                subtitle = com.sara.assistant.voice.GeminiVoice.entries.firstOrNull { "jarvis:" + it.name == current }
+                    ?.let { "${it.label}: ${it.description}. Gratis con cupo diario chico: si se acaba o no hay Internet, habla la voz de Sara." }
+                    ?: "Las 8 voces de Jarvis hablando en español. Si se acaba el cupo gratis o no hay Internet, habla la voz de Sara.",
+            ) { id ->
+                // La voz de Sara (Daniela) queda de respaldo.
+                actions.update { it.copy(geminiVoice = id.removePrefix("jarvis:"), usePiper = true) }
                 actions.downloadPiper(false)
             }
             OptionChips(
@@ -434,9 +447,9 @@ fun SettingsScreen(
                 },
             ) { id ->
                 when (id) {
-                    PHONE -> actions.update { it.copy(usePiper = false, voiceMode = EngineMode.OFFLINE) }
+                    PHONE -> actions.update { it.copy(usePiper = false, geminiVoice = "", voiceMode = EngineMode.OFFLINE) }
                     else -> {
-                        actions.update { it.copy(usePiper = false, onlineVoice = OnlineVoiceType.AZURE, onlineVoiceId = id, voiceMode = EngineMode.AUTOMATIC) }
+                        actions.update { it.copy(usePiper = false, geminiVoice = "", onlineVoice = OnlineVoiceType.AZURE, onlineVoiceId = id, voiceMode = EngineMode.AUTOMATIC) }
                         if (!system.azureConfigured) azureDialog = true
                     }
                 }

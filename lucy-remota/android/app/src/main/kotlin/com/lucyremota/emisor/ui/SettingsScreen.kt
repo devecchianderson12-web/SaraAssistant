@@ -414,19 +414,32 @@ fun SettingsScreen(
         SectionCard("Voz", Modifier.anchor("Voz"), "Cómo te habla Lucy", SaraColors.Pink) {
             SubHeader("Voz de Lucy")
             val current = when {
+                settings.geminiVoice.isNotBlank() -> "jarvis:" + settings.geminiVoice
                 settings.usePiper -> "piper:" + settings.piperVoice.name
                 settings.voiceMode != EngineMode.OFFLINE && settings.onlineVoice == OnlineVoiceType.AZURE -> settings.onlineVoiceId ?: NATURAL_VOICES.first().first
                 else -> PHONE
             }
             OptionChips(
                 "Voces gratis y sin Internet (se bajan una vez)",
-                com.lucyremota.nucleo.voice.PiperVoice.entries.map { "piper:" + it.name to "${it.label} · ${it.country}" },
+                com.lucyremota.nucleo.voice.PiperVoice.entries.map { "piper:" + it.name to (if (it == com.lucyremota.nucleo.voice.PiperVoice.DANIELA) "Lucy (Daniela) · Argentina" else "${it.label} · ${it.country}") },
                 current,
                 subtitle = if (settings.usePiper) "Mujer, de ${settings.piperVoice.country}. Pesa ${settings.piperVoice.megabytes} MB y se baja sola por Wi-Fi. No hay voces gratis de Chile, Uruguay ni Colombia."
                 else "Daniela (Argentina), Claude (México) y Sharvard (España): todas las voces femeninas en español que hay gratis.",
             ) { id ->
                 val voice = com.lucyremota.nucleo.voice.PiperVoice.valueOf(id.removePrefix("piper:"))
-                actions.update { it.copy(usePiper = true, piperVoice = voice) }
+                actions.update { it.copy(usePiper = true, piperVoice = voice, geminiVoice = "") }
+                actions.downloadPiper(false)
+            }
+            OptionChips(
+                "Voces de Jarvis en español (Gemini, con Internet)",
+                com.lucyremota.emisor.voice.GeminiVoice.entries.map { "jarvis:" + it.name to it.label },
+                current,
+                subtitle = com.lucyremota.emisor.voice.GeminiVoice.entries.firstOrNull { "jarvis:" + it.name == current }
+                    ?.let { "${it.label}: ${it.description}. Gratis con cupo diario chico: si se acaba o no hay Internet, habla la voz de Lucy." }
+                    ?: "Las 8 voces de Jarvis hablando en español. Si se acaba el cupo gratis o no hay Internet, habla la voz de Lucy.",
+            ) { id ->
+                // La voz de Lucy (Daniela) queda de respaldo.
+                actions.update { it.copy(geminiVoice = id.removePrefix("jarvis:"), usePiper = true) }
                 actions.downloadPiper(false)
             }
             OptionChips(
@@ -440,9 +453,9 @@ fun SettingsScreen(
                 },
             ) { id ->
                 when (id) {
-                    PHONE -> actions.update { it.copy(usePiper = false, voiceMode = EngineMode.OFFLINE) }
+                    PHONE -> actions.update { it.copy(usePiper = false, geminiVoice = "", voiceMode = EngineMode.OFFLINE) }
                     else -> {
-                        actions.update { it.copy(usePiper = false, onlineVoice = OnlineVoiceType.AZURE, onlineVoiceId = id, voiceMode = EngineMode.AUTOMATIC) }
+                        actions.update { it.copy(usePiper = false, geminiVoice = "", onlineVoice = OnlineVoiceType.AZURE, onlineVoiceId = id, voiceMode = EngineMode.AUTOMATIC) }
                         if (!system.azureConfigured) azureDialog = true
                     }
                 }

@@ -318,6 +318,16 @@ class AppContainer(private val app: Application) {
 
     val azureVoice = AzureNeuralVoiceEngine(azure, focus, levels, phraseCache)
 
+    /** Voces de Jarvis (Gemini) en español; sin red o sin cupo habla la voz de Lucy. */
+    val geminiVoice = com.lucyremota.emisor.voice.GeminiVoiceEngine(
+        key = { secrets.get(SecretStore.GEMINI_KEY)?.takeIf { it.isNotBlank() } ?: BuildConfig.GEMINI_DEFAULT_KEY.takeIf { it.isNotBlank() } },
+        selected = { settings.settings.value.geminiVoice.takeIf { it.isNotBlank() }?.let { v -> com.lucyremota.emisor.voice.GeminiVoice.entries.firstOrNull { it.name == v } } },
+        fallback = { if (settings.settings.value.usePiper) piperVoice else offlineTts },
+        focus = focus,
+        cache = phraseCache,
+        logger = logger,
+    )
+
     val engines = object : EngineProvider {
         private val s: SaraSettings get() = settings.settings.value
 
@@ -343,7 +353,11 @@ class AppContainer(private val app: Application) {
             OnlineVoiceType.SYSTEM_NETWORK -> systemNetworkTts
         }
 
-        override fun offlineVoice(): VoiceEngine = if (s.usePiper) piperVoice else offlineTts
+        override fun offlineVoice(): VoiceEngine = when {
+            s.geminiVoice.isNotBlank() -> geminiVoice
+            s.usePiper -> piperVoice
+            else -> offlineTts
+        }
 
         override fun foreignVoice(): VoiceEngine = offlineTts
     }
@@ -416,7 +430,7 @@ class AppContainer(private val app: Application) {
         recognitionMode = if (onlineInCar && recognitionMode == com.lucyremota.nucleo.engine.EngineMode.OFFLINE && micRouter.bluetoothAudioConnected()) com.lucyremota.nucleo.engine.EngineMode.AUTOMATIC else recognitionMode,
         allowRecognitionFallback = allowRecognitionFallback,
         // Daniela es local: con ella elegida no se usan voces online.
-        voiceMode = if (usePiper) com.lucyremota.nucleo.engine.EngineMode.OFFLINE else voiceMode,
+        voiceMode = if (usePiper || geminiVoice.isNotBlank()) com.lucyremota.nucleo.engine.EngineMode.OFFLINE else voiceMode,
         languageTag = language,
         endSilenceMillis = speechPauseMillis.toLong(),
         continuousConversation = continuousConversation.also { com.lucyremota.nucleo.model.AssistantIdentity.personality = personality },
