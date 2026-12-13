@@ -125,8 +125,9 @@ static class Reminders
         var text = args?["text"]?.GetValue<string>()?.Trim() ?? "";
         if (text.Length == 0) return "ERROR: falta qué recordar.";
         if (text.Length > 300) text = text[..300];
-        var daily = args?["daily"] is JsonValue dv && dv.TryGetValue<bool>(out var d) && d;
-        var minutes = args?["in_minutes"] is JsonValue mv && mv.TryGetValue<double>(out var m) ? m : 0;
+        var daily = args?["daily"]?.ToJsonString().Trim('"').Equals("true", StringComparison.OrdinalIgnoreCase) == true;
+        // El número puede venir como 1, 1.5 o "1" (según quién lo mande).
+        var minutes = double.TryParse(args?["in_minutes"]?.ToJsonString().Trim('"'), NumberStyles.Float, CultureInfo.InvariantCulture, out var m) ? m : 0;
         var at = args?["at_time"]?.GetValue<string>()?.Trim() ?? "";
         DateTime due;
         if (at.Length > 0)

@@ -351,6 +351,7 @@ sealed partial class LiveLucy : IDisposable
         TestMic = mic.Reader;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var session = Task.Run(() => SessionAsync(key, false, stop.Token), stop.Token);
+        StartReminders();
         var report = new List<string>();
         try
         {
@@ -437,6 +438,7 @@ sealed partial class LiveLucy : IDisposable
             stop.Cancel();
             mic.Writer.TryComplete();
             try { await session; } catch (Exception) { }
+            reminderTimer?.Dispose(); reminderTimer = null;
             TestMic = null;
         }
         return string.Join(" · ", report);
