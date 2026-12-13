@@ -48,8 +48,10 @@ sealed class AppSettings
     public string GoogleVoice { get; set; } = "Kore";
     /// <summary>Con auriculares Lucy escucha mientras habla; sin ellos, se hace la sorda mientras habla (no se oye a sí misma).</summary>
     public bool Headphones { get; set; }
-    /// <summary>Escucha continua (como Jarvis): el micrófono siempre abierto, sin decir «Lucy».</summary>
-    public bool AlwaysListen { get; set; }
+    /// <summary>Escucha continua (como Jarvis): el micrófono siempre abierto mientras el programa está abierto.</summary>
+    public bool Listen { get; set; } = true;
+    /// <summary>Sólo responde cuando la llaman «Lucy» / «ey Lucy» (después sigue la charla unos segundos sin repetirlo).</summary>
+    public bool OnlyWhenCalled { get; set; } = true;
     /// <summary>Micrófono de la escucha continua (vacío: el de Windows).</summary>
     public string LiveMicrophone { get; set; } = "";
     /// <summary>ID de la voz de ElevenLabs y su nombre (la clave va aparte, cifrada).</summary>

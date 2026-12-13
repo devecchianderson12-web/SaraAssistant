@@ -4,7 +4,9 @@ using System.Net.WebSockets;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using System.Globalization;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using LucyRemota.Core.Commands;
 using LucyRemota.Core.Protocol;
@@ -19,8 +21,44 @@ namespace LucyRemota;
 /// el teléfono (con los mismos permisos); apagar, reiniciar, suspender y la papelera piden que
 /// confirmes en la ventana. La clave de Google la pegás vos en Ajustes (queda cifrada en esta PC).
 /// </summary>
-sealed class LiveLucy : IDisposable
+sealed partial class LiveLucy : IDisposable
 {
+    /// <summary>Después de responder, sigue la charla sin repetir «Lucy» durante este tiempo de silencio.</summary>
+    const int FollowUpMs = 8000;
+    long awakeUntil;
+
+    /// <summary>¿La llamaron? «Lucy», «ey Lucy», «oye Luci»… (no «Lucía», que es otra persona).</summary>
+    public static bool Called(string text)
+    {
+        var plain = new string(text.Normalize(NormalizationForm.FormD).Where(ch => CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark).ToArray()).ToLowerInvariant();
+        return WakeWord().IsMatch(plain);
+    }
+
+    [GeneratedRegex(@"\bl+u+(c|s|ss|z)+(y|i|ie|ee)\b")]
+    private static partial Regex WakeWord();
+
+    /// <summary>En charla (la llamaron hace poco): responde sin que repitan el nombre.</summary>
+    public bool Awake => !AppSettings.Current.OnlyWhenCalled || Environment.TickCount64 < Interlocked.Read(ref awakeUntil);
+    public event Action<bool>? AwakeChanged;
+    bool lastAwake;
+
+    void KeepAwake()
+    {
+        Interlocked.Exchange(ref awakeUntil, Environment.TickCount64 + FollowUpMs);
+        CheckAwake();
+    }
+
+    void CheckAwake()
+    {
+        var now = Awake;
+        if (now == lastAwake) return;
+        lastAwake = now;
+        AwakeChanged?.Invoke(now);
+    }
+
+    /// <summary>La llama desde la ventana (botón): como si hubiera dicho «Lucy».</summary>
+    public void Wake() => KeepAwake();
+
     /// <summary>Las 8 voces de Google (las mismas de Jarvis), con su descripción.</summary>
     public static readonly (string Id, string Desc)[] Voices =
     [
@@ -137,6 +175,8 @@ sealed class LiveLucy : IDisposable
         SetState("offline");
     }
 
+    bool s0Allow;
+
     sealed class KeyRejected : Exception;
     sealed class MicrophoneError(string m, Exception inner) : Exception(m, inner);
     sealed class ModelMissing : Exception;
@@ -175,10 +215,14 @@ sealed class LiveLucy : IDisposable
         }
         Log.Write($"Escucha continua: conectada ({model}, voz {VoiceLabel})");
         if (reconnected)
+        {
+            s0Allow = true;
             await Send(new JsonObject { ["clientContent"] = new JsonObject { ["turns"] = new JsonArray(new JsonObject { ["role"] = "user", ["parts"] = new JsonArray(new JsonObject { ["text"] = "(Aviso del sistema: la conexión se cortó y volvió. Decí en una frase corta que tuviste un problema de conexión pero ya volviste.)" }) }), ["turnComplete"] = true } });
+        }
 
         using var session = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var s = new SessionState(this, AppSettings.Current);
+        var s = new SessionState(this, AppSettings.Current) { Allowed = s0Allow };
+        s0Allow = false;
         using var audio = new AudioIo(s);
         try { audio.Open(); }
         catch (Exception e) { throw new MicrophoneError("micrófono", e); }
@@ -201,6 +245,7 @@ sealed class LiveLucy : IDisposable
             {
                 await Task.Delay(50, session.Token);
                 var now = audio.Speaking;
+                if (now) KeepAwake(); else CheckAwake();
                 if (now != was) { was = now; SetState(now ? "speaking" : "listening"); if (!now) Level?.Invoke(0); }
                 else if (now) Level?.Invoke(audio.OutputLevel);
             }
@@ -250,16 +295,19 @@ sealed class LiveLucy : IDisposable
                 continue;
             }
             JsonObject Text(string t) => new() { ["clientContent"] = new JsonObject { ["turns"] = new JsonArray(new JsonObject { ["role"] = "user", ["parts"] = new JsonArray(new JsonObject { ["text"] = t }) }), ["turnComplete"] = true } };
-            await Send(Text("Decí solamente: hola, soy Lucy."));
+            await Send(Text("Lucy, decí solamente: hola, soy Lucy."));
             long bytes = 0;
             var said = new StringBuilder();
             string? tool = null;
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            limit.CancelAfter(TimeSpan.FromSeconds(40));
+            limit.CancelAfter(TimeSpan.FromSeconds(60));
             var turns = 0;
-            while (turns < 2)
+            long bytesBefore = 0;
+            while (turns < 3)
             {
-                var m = await ReceiveAsync(ws, limit.Token) ?? throw new WebSocketException("cerró: " + ws.CloseStatusDescription);
+                JsonObject m;
+                try { m = await ReceiveAsync(ws, limit.Token) ?? throw new WebSocketException("cerró: " + ws.CloseStatusDescription); }
+                catch (Exception) when (turns == 2 && limit.IsCancellationRequested && !ct.IsCancellationRequested) { break; } // calló del todo ante la charla ajena
                 if (m["toolCall"]?["functionCalls"] is JsonArray calls)
                 {
                     tool = string.Join(",", calls.Select(c => c?["name"]?.GetValue<string>()));
@@ -273,11 +321,13 @@ sealed class LiveLucy : IDisposable
                 if (c["turnComplete"]?.GetValue<bool>() == true)
                 {
                     turns++;
-                    if (turns == 1) await Send(Text("¿Qué hora es en la computadora? Usá la herramienta."));
+                    if (turns == 1) await Send(Text("Lucy, ¿qué hora es en la computadora? Usá la herramienta."));
+                    if (turns == 2) { bytesBefore = bytes; await Send(Text("Che Martín, ¿me pasás la sal?")); }
                 }
             }
             try { await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None); } catch (Exception) { }
-            return $"modelo {model}, {bytes / 48} ms de voz, herramienta: {tool ?? "ninguna"}, dijo: «{said.ToString().Trim()}»";
+            var ajena = (bytes - bytesBefore) / 48;
+            return $"modelo {model}, {bytesBefore / 48} ms de voz, herramienta: {tool ?? "ninguna"}, a una charla ajena {(ajena < 300 ? "no respondió" : $"respondió {ajena} ms (la ventana no lo deja sonar)")}, dijo: «{said.ToString().Trim()}»";
         }
         throw new WebSocketException("ningún modelo de Gemini Live anduvo con esta clave");
     }
@@ -361,10 +411,18 @@ sealed class LiveLucy : IDisposable
         var name = string.Join(' ', AppSettings.Current.UserName.Split(' ', StringSplitOptions.RemoveEmptyEntries));
         var owner = name.Length > 0 ? $"la asistente personal de {name}" : "tu asistente personal";
         var call = name.Length > 0 ? $"Llamalo/a por su nombre, {name}, de vez en cuando." : "";
+        var wake = AppSettings.Current.OnlyWhenCalled
+            ? """
+              MICRÓFONO SIEMPRE ABIERTO: oís todo lo que pasa en la habitación, también charlas con otras personas, la tele o llamadas.
+              Sólo te hablan a vos cuando dicen «Lucy» o «ey Lucy», o cuando siguen la charla que acaban de tener con vos.
+              Si lo que oís no es para vos, no digas absolutamente nada y no uses herramientas. Ante la duda, silencio.
+              """
+            : "";
         return $"""
             Sos Lucy, {owner}, y estás en su computadora con Windows.
             IDIOMA: español de Latinoamérica (rioplatense, con «vos»), siempre. Hablá natural, cálida y con un poco de humor.
             {call}
+            {wake}
             Respuestas CORTAS: una frase casi siempre, dos como mucho. Andá al grano.
 
             Tenés herramientas para hacer cosas en la computadora (volumen, música, programas, archivos, Word,
@@ -394,25 +452,43 @@ sealed class LiveLucy : IDisposable
         if (m["goAway"] != null) throw new WebSocketException("Google pidió reconectar");
         if (m["toolCall"]?["functionCalls"] is JsonArray calls)
         {
-            SetState("thinking");
-            _ = Task.Run(() => ToolsAsync(calls, send, ct), ct);
+            s.Begin();
+            if (s.Allowed || Called(s.User.ToString()))
+            {
+                s.Allow(audio);
+                SetState("thinking");
+                _ = Task.Run(() => ToolsAsync(calls, send, ct), ct);
+            }
+            else
+            {
+                // No era para Lucy (no la llamaron): no hace nada y se lo dice al modelo.
+                var ignored = new JsonArray();
+                foreach (var call in calls.OfType<JsonObject>())
+                    ignored.Add(new JsonObject { ["id"] = call["id"]?.GetValue<string>() ?? "", ["name"] = call["name"]?.GetValue<string>() ?? "", ["response"] = new JsonObject { ["result"] = "No lo hice: no te llamaron por tu nombre, así que no era para vos. Quedate en silencio." } });
+                _ = Task.Run(async () => { try { await send(new JsonObject { ["toolResponse"] = new JsonObject { ["functionResponses"] = ignored } }); } catch (Exception) { } }, ct);
+            }
         }
         if (m["serverContent"] is not JsonObject c) return;
         if (c["inputTranscription"]?["text"]?.GetValue<string>() is { Length: > 0 } heard)
         {
+            s.Begin();
             s.User.Append(heard);
             s.HeardAt = Stopwatch.GetTimestamp();
             s.Answered = false;
+            if (!s.Allowed && Called(s.User.ToString())) s.Allow(audio);
         }
         if (c["outputTranscription"]?["text"]?.GetValue<string>() is { Length: > 0 } said)
         {
+            s.Begin();
             s.Lucy.Append(said);
-            if (s.UseEleven) s.ElevenText(said);
+            if (s.UseEleven) { if (s.Allowed) s.ElevenText(said); else s.HeldText.Append(said); }
         }
         if (c["modelTurn"]?["parts"] is JsonArray parts)
             foreach (var part in parts)
                 if (part?["inlineData"]?["data"]?.GetValue<string>() is { } b64)
                 {
+                    s.Begin();
+                    if (!s.Allowed) { if (!s.UseEleven) s.Held.Add(Convert.FromBase64String(b64)); continue; }
                     if (!s.Answered && s.HeardAt != 0)
                     {
                         s.Answered = true;
@@ -424,14 +500,20 @@ sealed class LiveLucy : IDisposable
         {
             audio.Clear();
             s.ElevenClear();
+            s.Held.Clear();
+            s.HeldText.Clear();
         }
         if (c["turnComplete"]?.GetValue<bool>() == true)
         {
-            if (s.UseEleven) s.ElevenFlush();
-            Say("vos", s.User.ToString());
-            Say("lucy", s.Lucy.ToString());
-            s.User.Clear();
-            s.Lucy.Clear();
+            if (s.Allowed)
+            {
+                if (s.UseEleven) s.ElevenFlush();
+                Say("vos", s.User.ToString());
+                Say("lucy", s.Lucy.ToString());
+                KeepAwake();
+            }
+            else if (s.Lucy.Length > 0) Log.Write("Escucha continua: no la llamaron; no respondió");
+            s.EndTurn();
         }
         await Task.CompletedTask;
     }
@@ -556,6 +638,39 @@ sealed class LiveLucy : IDisposable
         public readonly StringBuilder User = new(), Lucy = new();
         public long HeardAt;
         public bool Answered;
+        /// <summary>Este turno es para Lucy (la llamaron o están en charla). Si no, su respuesta no suena.</summary>
+        public bool Allowed;
+        bool started;
+        public readonly List<byte[]> Held = [];
+        public readonly StringBuilder HeldText = new();
+
+        public void Begin()
+        {
+            if (started) return;
+            started = true;
+            if (owner.Awake) Allowed = true;
+        }
+
+        /// <summary>La llamaron a mitad del turno: suena lo que ya tenía preparado.</summary>
+        public void Allow(AudioIo audio)
+        {
+            if (Allowed) return;
+            Allowed = true;
+            owner.KeepAwake();
+            foreach (var pcm in Held) audio.Play(pcm);
+            Held.Clear();
+            if (HeldText.Length > 0) { ElevenText(HeldText.ToString()); HeldText.Clear(); }
+        }
+
+        public void EndTurn()
+        {
+            started = false;
+            Allowed = false;
+            Held.Clear();
+            HeldText.Clear();
+            User.Clear();
+            Lucy.Clear();
+        }
         public bool UseEleven = settings.VoiceSource == "elevenlabs" && settings.ElevenVoiceId.Length > 0 && Secrets.Get(Secrets.ElevenLabs).Length > 0;
         readonly StringBuilder pending = new();
         readonly Channel<string> sentences = Channel.CreateUnbounded<string>();

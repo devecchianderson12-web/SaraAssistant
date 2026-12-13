@@ -197,26 +197,33 @@ sealed class MainForm : LucyForm, IMessageFilter
             Interlocked.Exchange(ref lastLevelPush, now);
             Ui(() => panel?.Push(new { evento = "nivel", v }));
         };
+        live.AwakeChanged += _ => Ui(PushLive);
         live.Confirm = AskAsync;
-        if (AppSettings.Current.AlwaysListen) live.Start();
+        if (AppSettings.Current.Listen && Secrets.Get(Secrets.Google).Length > 0)
+        {
+            // La Lucy de antes también escucha «Lucy»: con las dos prendidas respondería dos veces.
+            if (AppSettings.Current.LocalLucy) _ = ToggleLocalAsync();
+            live.Start();
+        }
         PushLive();
     }
 
     object LiveEvent()
     {
-        var on = AppSettings.Current.AlwaysListen;
+        var on = AppSettings.Current.Listen;
         var text = !on ? "Apagada" : Secrets.Get(Secrets.Google).Length == 0 ? "Falta la clave de Google" : live?.State switch
         {
-            "listening" => "Escuchando", "thinking" => "Pensando", "speaking" => "Hablando", _ => "Conectando…",
+            "listening" => live.Awake ? (AppSettings.Current.OnlyWhenCalled ? "En charla con vos" : "Escuchando") : "Atenta: decile «Lucy»",
+            "thinking" => "Pensando", "speaking" => "Hablando", _ => "Conectando…",
         };
-        return new { evento = "vivo", activa = on, texto = text };
+        return new { evento = "vivo", activa = on, texto = text, despierta = live?.Awake ?? false, llamado = AppSettings.Current.OnlyWhenCalled };
     }
 
     void PushLive() => panel?.Push(LiveEvent());
 
     async Task RestartLiveAsync()
     {
-        if (live == null || !AppSettings.Current.AlwaysListen) return;
+        if (live == null || !AppSettings.Current.Listen) return;
         await live.StopAsync();
         live.Start();
         PushLive();
@@ -398,7 +405,7 @@ sealed class MainForm : LucyForm, IMessageFilter
             {
                 var on = a.TryGetProperty("on", out var o) && o.ValueKind == JsonValueKind.True;
                 if (on && Secrets.Get(Secrets.Google).Length == 0) throw new UserError("Primero pegá tu clave de Google en el engranaje › Clave de Google (es gratis).");
-                Change(x => x.AlwaysListen = on);
+                Change(x => x.Listen = on);
                 SetupLive();
                 if (on)
                 {
@@ -410,6 +417,11 @@ sealed class MainForm : LucyForm, IMessageFilter
                 PushLive();
                 return null;
             }
+            case "despertar":
+                if (live is not { Running: true }) throw new UserError("Prendé «Escuchar siempre» primero.");
+                live.Wake();
+                PushLive();
+                return null;
             case "microfonos-vivo":
             {
                 var list = new List<string> { "" };
@@ -522,6 +534,10 @@ sealed class MainForm : LucyForm, IMessageFilter
                 Change(x => x.VoiceSource = src);
                 _ = RestartLiveAsync();
                 break;
+            case "OnlyWhenCalled":
+                Change(x => x.OnlyWhenCalled = B());
+                _ = RestartLiveAsync();
+                break;
             case "Headphones":
                 Change(x => x.Headphones = B());
                 _ = RestartLiveAsync();
@@ -579,7 +595,7 @@ sealed class MainForm : LucyForm, IMessageFilter
             {
                 s.PcName, Autostart = autostart, s.StartMinimized, s.FilesLevel, s.AllowEmail, s.AllowWeb, s.MusicApp, s.HiddenMusic,
                 s.UseRelay, s.RelayUrl, s.SaveHistory, s.NotifyOrders, s.ShowNotifications, s.HideApp, s.CheckUpdates, s.AutoUpdate,
-                s.AllowApps, s.Estetica, s.UserName, s.VoiceSource, s.GoogleVoice, s.Headphones,
+                s.AllowApps, s.Estetica, s.UserName, s.VoiceSource, s.GoogleVoice, s.Headphones, s.OnlyWhenCalled,
             },
             voces = LiveLucy.Voices.Select(v => new { id = v.Id, desc = v.Desc }).ToList(),
             claveGoogle = Secrets.Hint(Secrets.Google),

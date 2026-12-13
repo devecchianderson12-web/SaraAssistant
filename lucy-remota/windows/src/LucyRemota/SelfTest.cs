@@ -162,6 +162,13 @@ static class SelfTest
         await OnStaAsync(() => WindowTest(link, store, history, apps, Shot));
 
         // Escucha continua (como Jarvis): conexión real con Gemini Live, saludo con voz y una herramienta.
+        {
+            string[] yes = ["Lucy, ¿qué hora es?", "ey lucy poné música", "Oye Luci", "hey, LUCY!", "lusi apagá la luz"];
+            string[] no = ["Lucía, ¿me pasás la sal?", "lúcido", "luz", "la lucha", "che Martín, ¿venís?", "lucyana"];
+            var bad = yes.Where(t => !LiveLucy.Called(t)).Concat(no.Where(LiveLucy.Called)).ToList();
+            if (bad.Count == 0) Ok("palabra «Lucy»", $"{yes.Length} llamadas reconocidas y {no.Length} frases ajenas ignoradas");
+            else Fail("palabra «Lucy»", "se equivocó con: " + string.Join(" | ", bad));
+        }
         var liveKey = Environment.GetEnvironmentVariable("LUCY_PRUEBA_GEMINI") ?? "";
         if (liveKey.Length == 0) Info("escucha continua", "sin clave en esta máquina: no se probó");
         else

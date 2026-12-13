@@ -457,10 +457,12 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     <section class="painel ancha">
       <h2>Escucha continua (como Jarvis)</h2>
       <p id="vivo-estado" class="grande-estado">—</p>
-      <p class="fraco chico">El micrófono queda abierto: hablás y Lucy responde al toque, sin decir «Lucy». Si hablás por encima, se calla. Usa tu clave de Google (gratis) y la voz que elijas en el engranaje.</p>
+      <p class="fraco chico">Con el programa abierto, Lucy escucha todo el tiempo. Decí «Lucy» o «ey Lucy» y te responde al toque; después seguí hablando sin repetir el nombre (si te quedás callado unos segundos, vuelve a esperar «Lucy»). Si hablás por encima, se calla. Usa tu clave de Google (gratis) y la voz que elijas en el engranaje.</p>
       <div class="opciones" style="margin-top:10px">
-        <label class="opcion"><span class="tit">Escuchar siempre</span><span class="desc">Prendida, Lucy está atenta todo el tiempo mientras la computadora esté prendida.</span><input id="sw-vivo" type="checkbox" role="switch"></label>
+        <label class="opcion"><span class="tit">Escuchar siempre</span><span class="desc">Prendida, Lucy está atenta mientras el programa esté abierto.</span><input id="sw-vivo" type="checkbox" role="switch"></label>
+        <label class="opcion"><span class="tit">Sólo cuando me llaman «Lucy»</span><span class="desc">Si charlás con otra persona, Lucy no se mete. Apagado, responde a todo lo que oye (como Jarvis).</span><input type="checkbox" role="switch" data-ajuste="OnlyWhenCalled"></label>
       </div>
+      <div class="botonera"><button id="btn-despertar" class="boton" type="button">Hablarle ahora (sin decir «Lucy»)</button></div>
       <div class="botonera"><select id="mic-vivo" style="flex:1"></select><button id="btn-mic-vivo" class="boton" type="button">Usar este micrófono</button></div>
       <p id="vivo-res" class="resultado" role="status"></p>
     </section>
@@ -793,7 +795,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     switch (cmd) {
       case "inicio": return { ok: true, data: {
         version: "1.7.1", visual: new URLSearchParams(location.search).get("visual") || POR_DEFECTO, pc: "MI-PC", carpeta: "C:\\Lucy\\LucyRemota-datos",
-        ajustes: { Estetica: new URLSearchParams(location.search).get("estetica") || "lucy", UserName: "Anderson", VoiceSource: "google", GoogleVoice: "Kore", Headphones: false, AllowApps: true, PcName: "", Autostart: true, StartMinimized: false, FilesLevel: 3, AllowEmail: true, AllowWeb: true, MusicApp: "", HiddenMusic: true, UseRelay: true, RelayUrl: "https://relay.ejemplo.dev", SaveHistory: true, NotifyOrders: false, ShowNotifications: true, HideApp: false, CheckUpdates: true, AutoUpdate: true },
+        ajustes: { Estetica: new URLSearchParams(location.search).get("estetica") || "lucy", UserName: "Anderson", VoiceSource: "google", GoogleVoice: "Kore", Headphones: false, OnlyWhenCalled: true, AllowApps: true, PcName: "", Autostart: true, StartMinimized: false, FilesLevel: 3, AllowEmail: true, AllowWeb: true, MusicApp: "", HiddenMusic: true, UseRelay: true, RelayUrl: "https://relay.ejemplo.dev", SaveHistory: true, NotifyOrders: false, ShowNotifications: true, HideApp: false, CheckUpdates: true, AutoUpdate: true },
         niveles: ["Nada", "Sólo leer", "Leer y escribir", "Leer, escribir y papelera"],
         estado: { nivel: "ok", texto: "Conectada con Moto g54", detalle: "Decile «Lucy» al teléfono para darle una orden.", conectados: 1, vinculados: 1, via: "Wi-Fi" },
         telefonos: [{ id: "a", nombre: "Moto g54", conectado: true, detalle: "Conectado en tu red · 192.168.0.12 · 24 ms" }],
@@ -805,7 +807,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
         actualizacion: null,
         voces: [["Kore", "Femenina, firme"], ["Aoede", "Femenina, suave"], ["Leda", "Femenina, joven"], ["Zephyr", "Femenina, clara"], ["Charon", "Masculina, grave y calma"], ["Puck", "Masculina, animada"], ["Fenrir", "Masculina, entusiasta"], ["Orus", "Masculina, firme"]].map(([id, desc]) => ({ id, desc })),
         claveGoogle: "…a1B2", claveEleven: "", elevenVoz: "",
-        vivo: { activa: true, texto: "Escuchando" } } };
+        vivo: { activa: true, texto: "Atenta: decile «Lucy»", llamado: true } } };
       case "programas": return { ok: true, data: [{ id: "notepad", nombre: "Bloc de notas", donde: "Menú Inicio" }, { id: "nodepad", nombre: "Node.js", donde: "Instalado · node" }] };
       case "microfonos": return { ok: true, data: { lista: ["El predeterminado de Windows", "Micrófono (Realtek)"], actual: "El predeterminado de Windows" } };
       case "apps-musica": return { ok: true, data: ["YouTube Music", "Spotify"] };
@@ -1154,6 +1156,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     vivo = !!v.activa;
     $("sw-vivo").checked = vivo;
     const e = $("vivo-estado"); e.textContent = v.texto || (vivo ? "Escuchando" : "Apagada");
+    $("btn-despertar").hidden = !vivo || !v.llamado;
     e.className = "grande-estado " + (vivo ? "ok" : "espera");
     if (vivo) { localTexto = "escuchando"; if (estado === "offline" || estado === "idle") { estadoBase = "listening"; ponerEstado("listening"); } }
     if (!vivo && !timerSecuencia.length) { estadoBase = sesion.conectados ? "idle" : "offline"; ponerEstado(estadoBase); }
@@ -1470,6 +1473,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     if (!r.ok) { sw.checked = !sw.checked; resultado("vivo-res", r); return; }
     setTexto($("vivo-res"), "");
   });
+  $("btn-despertar").addEventListener("click", async () => { const r = await llamar("despertar"); resultado("vivo-res", r, "Te escucho: hablá."); });
   let micsVivo = false;
   async function cargarMicsVivo() {
     if (micsVivo) return;
