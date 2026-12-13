@@ -302,9 +302,13 @@ fun SettingsScreen(
             ) { v -> actions.update { it.copy(bargeIn = v) } }
             OptionChips(
                 "Personalidad",
-                listOf("amiga" to "Amiga", "formal" to "Formal (JARVIS)", "humor" to "Con humor"),
+                listOf("formal" to "JARVIS («señor»)", "formal-senora" to "JARVIS («señora»)", "informal" to "Informal (la de toda la vida)", "humor" to "Con humor"),
                 settings.personality,
-                subtitle = "Cómo te habla. Siempre corto y al grano.",
+                subtitle = when {
+                    settings.personality.startsWith("formal") -> "Como JARVIS: «Listo, ${if (settings.personality == "formal-senora") "señora" else "señor"}», «¿Algo más?». Siempre corto y al grano."
+                    settings.personality == "humor" -> "Con picardía y algún chiste corto. Siempre al grano."
+                    else -> "La Lucy de toda la vida: cercana y con «vos». Siempre corto y al grano."
+                },
             ) { v -> actions.update { it.copy(personality = v) } }
             OptionChips(
                 "Cómo se ve Lucy",

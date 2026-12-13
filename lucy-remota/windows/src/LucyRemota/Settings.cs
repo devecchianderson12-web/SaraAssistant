@@ -52,6 +52,8 @@ sealed class AppSettings
     public bool Listen { get; set; } = true;
     /// <summary>Sólo responde cuando la llaman «Lucy» / «ey Lucy» (después sigue la charla unos segundos sin repetirlo).</summary>
     public bool OnlyWhenCalled { get; set; } = true;
+    /// <summary>Cómo habla: «formal» (JARVIS, «señor»; la de fábrica), «formal-senora» o «informal» (la Lucy de toda la vida, con «vos»).</summary>
+    public string Personality { get; set; } = "formal";
     /// <summary>Globito flotante de Lucy cuando la ventana está minimizada (reacciona a la voz, como Jarvis).</summary>
     public bool MiniWidget { get; set; } = true;
     /// <summary>Dónde dejaste el globito (-1: esquina de arriba a la derecha).</summary>

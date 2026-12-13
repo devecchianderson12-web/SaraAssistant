@@ -546,6 +546,12 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
           <label class="opcion"><span class="tit">Iniciar con Windows</span><span class="desc">Lucy se abre sola al prender la PC.</span><input type="checkbox" role="switch" data-ajuste="Autostart"></label>
           <label class="opcion"><span class="tit">Abrir minimizada en la bandeja</span><span class="desc">Arranca sin mostrar la ventana.</span><input type="checkbox" role="switch" data-ajuste="StartMinimized"></label>
         </div>
+        <h2>Cómo te habla</h2>
+        <div class="niveles">
+          <label class="nivel"><input type="radio" name="personalidad" value="formal" checked><span class="tit">Como Jarvis («señor»)</span><span class="desc">Educada y precisa: «Listo, señor», «¿Algo más, señor?».</span></label>
+          <label class="nivel"><input type="radio" name="personalidad" value="formal-senora"><span class="tit">Como Jarvis («señora»)</span><span class="desc">Igual, pero «Listo, señora».</span></label>
+          <label class="nivel"><input type="radio" name="personalidad" value="informal"><span class="tit">Informal (la Lucy de toda la vida)</span><span class="desc">Cercana, con «vos» y un poco de humor.</span></label>
+        </div>
         <h2>Estética</h2>
         <div class="niveles">
           <label class="nivel"><input type="radio" name="estetica" value="lucy" checked><span class="tit">Lucy - original</span><span class="desc">Fucsia, violeta y dorado.</span></label>
@@ -804,7 +810,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     switch (cmd) {
       case "inicio": return { ok: true, data: {
         version: "1.7.1", visual: new URLSearchParams(location.search).get("visual") || POR_DEFECTO, pc: "MI-PC", carpeta: "C:\\Lucy\\LucyRemota-datos",
-        ajustes: { Estetica: new URLSearchParams(location.search).get("estetica") || "lucy", UserName: "Anderson", VoiceSource: "google", GoogleVoice: "Kore", Headphones: false, OnlyWhenCalled: true, MiniWidget: true, AllowApps: true, PcName: "", Autostart: true, StartMinimized: false, FilesLevel: 3, AllowEmail: true, AllowWeb: true, MusicApp: "", HiddenMusic: true, UseRelay: true, RelayUrl: "https://relay.ejemplo.dev", SaveHistory: true, NotifyOrders: false, ShowNotifications: true, HideApp: false, CheckUpdates: true, AutoUpdate: true },
+        ajustes: { Estetica: new URLSearchParams(location.search).get("estetica") || "lucy", UserName: "Anderson", VoiceSource: "google", GoogleVoice: "Kore", Headphones: false, OnlyWhenCalled: true, MiniWidget: true, Personality: "formal", AllowApps: true, PcName: "", Autostart: true, StartMinimized: false, FilesLevel: 3, AllowEmail: true, AllowWeb: true, MusicApp: "", HiddenMusic: true, UseRelay: true, RelayUrl: "https://relay.ejemplo.dev", SaveHistory: true, NotifyOrders: false, ShowNotifications: true, HideApp: false, CheckUpdates: true, AutoUpdate: true },
         niveles: ["Nada", "Sólo leer", "Leer y escribir", "Leer, escribir y papelera"],
         estado: { nivel: "ok", texto: "Conectada con Moto g54", detalle: "Decile «Lucy» al teléfono para darle una orden.", conectados: 1, vinculados: 1, via: "Wi-Fi" },
         telefonos: [{ id: "a", nombre: "Moto g54", conectado: true, detalle: "Conectado en tu red · 192.168.0.12 · 24 ms" }],
@@ -1515,6 +1521,10 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     for (const r of document.querySelectorAll('input[name="estetica"]')) r.checked = r.value === estetica;
     if (defActual) aplicarVisual(defActual);
   }
+  for (const r of document.querySelectorAll('input[name="personalidad"]')) r.addEventListener("change", async () => {
+    if (!r.checked) return;
+    const x = await llamar("ajuste", { clave: "Personality", valor: r.value }); setTexto($("ajustes-estado"), x.ok ? "Guardado. Lucy ya habla así." : x.error);
+  });
   for (const r of document.querySelectorAll('input[name="estetica"]')) r.addEventListener("change", async () => {
     if (!r.checked) return;
     ponerEstetica(r.value);
@@ -1540,6 +1550,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     datos = r.data;
     window.LucyDatos = { pc: datos.pc };
     estetica = (datos.ajustes && datos.ajustes.Estetica) === "jarvis" ? "jarvis" : "lucy";
+    for (const r of document.querySelectorAll('input[name="personalidad"]')) r.checked = r.value === ((datos.ajustes && datos.ajustes.Personality) || "formal");
     for (const x of document.querySelectorAll('input[name="estetica"]')) x.checked = x.value === estetica;
     if (datos.visual && (!defActual || datos.visual !== defActual.id)) aplicarVisual(obtenerDef(datos.visual)); else if (defActual) aplicarVisual(defActual);
     const a = datos.ajustes || {};

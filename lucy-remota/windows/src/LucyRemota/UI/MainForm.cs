@@ -542,6 +542,12 @@ sealed class MainForm : LucyForm, IMessageFilter
                 var app = value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
                 Change(x => x.MusicApp = app);
                 break;
+            case "Personality":
+                var per = value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+                if (per is not ("formal" or "formal-senora" or "informal")) throw new UserError("Personalidad desconocida.");
+                Change(x => x.Personality = per);
+                _ = RestartLiveAsync();
+                break;
             case "Estetica":
                 var est = value.ValueKind == JsonValueKind.String && value.GetString() == "jarvis" ? "jarvis" : "lucy";
                 Change(x => x.Estetica = est);
@@ -624,7 +630,7 @@ sealed class MainForm : LucyForm, IMessageFilter
             {
                 s.PcName, Autostart = autostart, s.StartMinimized, s.FilesLevel, s.AllowEmail, s.AllowWeb, s.MusicApp, s.HiddenMusic,
                 s.UseRelay, s.RelayUrl, s.SaveHistory, s.NotifyOrders, s.ShowNotifications, s.HideApp, s.CheckUpdates, s.AutoUpdate,
-                s.AllowApps, s.Estetica, s.UserName, s.VoiceSource, s.GoogleVoice, s.Headphones, s.OnlyWhenCalled, s.MiniWidget,
+                s.AllowApps, s.Estetica, s.UserName, s.VoiceSource, s.GoogleVoice, s.Headphones, s.OnlyWhenCalled, s.MiniWidget, s.Personality,
             },
             voces = LiveLucy.Voices.Select(v => new { id = v.Id, desc = v.Desc }).ToList(),
             claveGoogle = Secrets.Hint(Secrets.Google),

@@ -100,7 +100,7 @@ class AssistantOrchestratorTest {
         advanceUntilIdle()
 
         assertEquals(listOf(MediaAction.PLAY to null), h.media.calls)
-        assertEquals(listOf("Decime.", "Okey, voy."), voice.spoken)
+        assertEquals(listOf("Decime.", com.sara.core.model.AssistantIdentity.acknowledgement), voice.spoken)
         assertEquals(
             listOf(StateKind.INACTIVE, StateKind.WAITING, StateKind.SPEAKING, StateKind.LISTENING, StateKind.PROCESSING, StateKind.EXECUTING, StateKind.SPEAKING, StateKind.WAITING),
             h.visited,
@@ -232,7 +232,7 @@ class AssistantOrchestratorTest {
 
         assertEquals(listOf(MediaAction.PLAY to null), h.media.calls)
         // Sin «Decime.»: sólo confirma.
-        assertEquals(listOf("Okey, voy."), voice.spoken)
+        assertEquals(listOf(com.sara.core.model.AssistantIdentity.acknowledgement), voice.spoken)
     }
 
     @Test
@@ -364,7 +364,7 @@ class AssistantOrchestratorTest {
         assertTrue(h.orchestrator.submitText("poné el volumen al 50%"))
         advanceUntilIdle()
         assertEquals(8, h.volume.lastSet)
-        assertEquals(listOf("Okey, voy."), voice.spoken)
+        assertEquals(listOf(com.sara.core.model.AssistantIdentity.acknowledgement), voice.spoken)
         assertEquals("poné el volumen al 50%", h.history.single().heard)
     }
 

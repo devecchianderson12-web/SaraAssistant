@@ -336,3 +336,10 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 - Charla seguida como Jarvis: después de «Lucy» sigue escuchando y respondiendo sin repetir el nombre hasta 30 s de silencio (cada vez que le hablás se renueva). La instrucción ya no le dice «ante la duda, silencio» (por eso callaba a la segunda frase).
 - Globito flotante al minimizar (o en la bandeja): esfera que reacciona a tu voz y a la de Lucy, estado y última frase; se arrastra, doble clic abre la ventana; se apaga en Lucy PC.
 - Autoprueba con voz: suma «Y ahora cerrá el bloc de notas» sin decir «Lucy» (tiene que hacerlo) y captura del globito.
+
+## Sara 1.7.4, Lucy Android 1.8.4 y Lucy PC 1.8.4 (13/12) — personalidad JARVIS de fábrica
+
+- Nueva personalidad de fábrica, como JARVIS: trata de usted y dice «señor» (o «señora», a elección): «Listo, señor», «Enseguida, señor», «¿Algo más, señor?». La frase al hacer una orden pasa a «Enseguida, señor.».
+- «Informal (la Lucy/Sara de toda la vida)»: con «vos», cercana (la de antes). En el celular también queda «Con humor».
+- Quien tenía la de fábrica anterior («amiga») pasa a JARVIS; se vuelve a la informal en Ajustes › Personalidad (celular) o Ajustes › General › Cómo te habla (PC).
+- Las instrucciones de la IA ya no fijan el voseo: el idioma y el trato salen de la personalidad.

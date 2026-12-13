@@ -552,6 +552,18 @@ sealed partial class LiveLucy : IDisposable
         var name = string.Join(' ', AppSettings.Current.UserName.Split(' ', StringSplitOptions.RemoveEmptyEntries));
         var owner = name.Length > 0 ? $"la asistente personal de {name}" : "tu asistente personal";
         var call = name.Length > 0 ? $"Llamalo/a por su nombre, {name}, de vez en cuando." : "";
+        var formal = AppSettings.Current.Personality.StartsWith("formal", StringComparison.Ordinal);
+        var title = AppSettings.Current.Personality == "formal-senora" ? "señora" : "señor";
+        if (formal && name.Length > 0) call = $"La persona se llama {name}; a veces podés decirle «{title} {name}».";
+        var style = formal
+            ? $"""
+              IDIOMA Y ESTILO: español latino neutro, como JARVIS: educada, precisa y serena, como una mayordoma de confianza,
+              con una ironía fina y elegante de vez en cuando. Tratás de USTED a la persona y la llamás «{title}».
+              Confirmás con frases como «Listo, {title}», «Enseguida, {title}», «Hecho, {title}», y al terminar un pedido a veces
+              preguntás «¿Algo más, {title}?». Decí «{title}» con naturalidad, no en cada frase. Nada de muletillas ni exclamaciones.
+              (Las instrucciones de abajo están escritas con «vos», pero vos le hablás de usted.)
+              """
+            : "IDIOMA: español de Latinoamérica (rioplatense, con «vos»), siempre. Hablá natural, cálida y con un poco de humor.";
         var wake = AppSettings.Current.OnlyWhenCalled
             ? """
               MICRÓFONO SIEMPRE ABIERTO: la persona te llama con «Lucy» o «ey Lucy» y después sigue charlando con vos SIN repetir tu nombre.
@@ -561,7 +573,7 @@ sealed partial class LiveLucy : IDisposable
             : "";
         return $"""
             Sos Lucy, {owner}, y estás en su computadora con Windows.
-            IDIOMA: español de Latinoamérica (rioplatense, con «vos»), siempre. Hablá natural, cálida y con un poco de humor.
+            {style}
             {call}
             {wake}
             Respuestas CORTAS: una frase casi siempre, dos como mucho. Andá al grano.

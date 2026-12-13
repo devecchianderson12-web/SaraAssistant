@@ -69,8 +69,8 @@ data class SaraSettings(
     val proactiveAlerts: Boolean = true,
     val morningBriefing: Boolean = true,
     val carMode: Boolean = true,
-    /** Personalidad: «amiga», «formal» (estilo JARVIS) o «humor». */
-    val personality: String = "amiga",
+    /** Personalidad: «formal» (JARVIS, «señor»; la de fábrica), «formal-senora», «informal» (la de toda la vida) o «humor». */
+    val personality: String = "formal",
     /** Activación con «Ey Sara» (true, menos falsas activaciones) o con «Sara» sola. */
     val heySara: Boolean = false,
     /** Mostrar la esfera a pantalla completa al llamarla fuera de la app (también bloqueado). */
@@ -207,7 +207,8 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
             proactiveAlerts = this[Keys.proactiveAlerts] ?: d.proactiveAlerts,
             morningBriefing = this[Keys.morningBriefing] ?: d.morningBriefing,
             carMode = this[Keys.carMode] ?: d.carMode,
-            personality = this[Keys.personality] ?: d.personality,
+            // «amiga» era la de fábrica de antes: ahora la de fábrica es JARVIS (la informal se elige en Ajustes).
+            personality = (this[Keys.personality] ?: d.personality).let { if (it == "amiga") "formal" else it },
             aiProvider = this[Keys.aiProvider].toEnum(d.aiProvider),
             continuousConversation = this[Keys.continuousConversation] ?: d.continuousConversation,
             heySara = this[Keys.heySara] ?: d.heySara,
