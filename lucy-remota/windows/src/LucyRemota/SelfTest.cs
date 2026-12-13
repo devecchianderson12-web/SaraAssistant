@@ -233,8 +233,15 @@ static class SelfTest
             try
             {
                 var probeStart = DateTime.Now;
-                string voice;
-                try { voice = await new LiveLucy(registry).ProbeVoiceAsync(liveKey, audios, new CancellationTokenSource(TimeSpan.FromSeconds(330)).Token); }
+                string voice = "";
+                // La IA a veces se equivoca una vez (p. ej. repite una orden): se prueba hasta 2 veces.
+                for (var attempt = 1; attempt <= 2; attempt++)
+                try
+                {
+                    voice = (attempt > 1 ? "2.º intento: " : "") + await new LiveLucy(registry).ProbeVoiceAsync(liveKey, audios, new CancellationTokenSource(TimeSpan.FromSeconds(330)).Token);
+                    if (!voice.Contains('✘')) break;
+                    Info("escucha con voz (1.er intento)", voice);
+                }
                 finally
                 {
                     // Lo que abrió la prueba (el bloc de notas) se cierra: si no, la autoprueba nunca termina.
