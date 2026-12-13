@@ -89,7 +89,7 @@ sealed class VisualView : Panel, IMeasure
     }
 
     /// <summary>Copia la página (que viene adentro del .exe) a la carpeta de datos.</summary>
-    static string? Extract()
+    internal static string? Extract()
     {
         var asm = Assembly.GetExecutingAssembly();
         var names = asm.GetManifestResourceNames().Where(n => n.StartsWith("visuales/", StringComparison.Ordinal)).ToList();

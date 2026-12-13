@@ -56,11 +56,11 @@ static class Theme
         return p;
     }
 
-    /// <summary>Fondo en degradado vertical (como la Lucy anterior).</summary>
+    /// <summary>Fondo liso (sin degradados).</summary>
     public static void PaintBackground(Graphics g, Rectangle r)
     {
         if (r.Width <= 0 || r.Height <= 0) return;
-        using var b = new LinearGradientBrush(r, BackTop, BackBottom, LinearGradientMode.Vertical);
+        using var b = new SolidBrush(BackBottom);
         g.FillRectangle(b, r);
     }
 
@@ -145,7 +145,7 @@ sealed class PillButton : Control
         using var path = Theme.Round(r, r.Height / 2);
         if (Primary)
         {
-            using var b = new LinearGradientBrush(r, hover ? ControlPaint.Light(Theme.Accent, 0.15f) : Theme.Accent, Theme.Sky, LinearGradientMode.Horizontal);
+            using var b = new SolidBrush(hover ? ControlPaint.Light(Theme.Accent, 0.15f) : Theme.Accent);
             g.FillPath(b, path);
         }
         else

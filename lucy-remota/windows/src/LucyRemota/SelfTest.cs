@@ -159,39 +159,7 @@ static class SelfTest
             using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(screen.Location, Point.Empty, screen.Size);
             bmp.Save(Path.Combine(dir, name));
         }
-        var form = new MainForm(link, store, history, apps, new LocalLucy(), startHidden: false);
-        form.Show();
-        Shot("receptor.png");
-        var dialog = new PairDialog(link.StartPairing(), store);
-        dialog.Show(form);
-        Shot("vincular.png");
-        dialog.Close();
-        string[] names = ["inicio", "telefonos", "historial", "lucy-en-esta-pc", "actualizaciones", "configuracion"];
-        for (var i = 0; i < form.PageCount; i++)
-        {
-            form.ShowPage(i);
-            Shot($"pagina-{(i < names.Length ? names[i] : i.ToString())}.png");
-        }
-        // Configuración es más alta que la ventana: tiene que haber barra y la rueda tiene que bajarla.
-        form.ShowPage(form.PageCount - 1);
-        Shot("pagina-configuracion.png");
-        var cfg = form.CurrentPage!;
-        var wheel = new Message { HWnd = cfg.Controls[cfg.Controls.Count - 1].Handle, Msg = 0x020A, WParam = (nint)((-120 * 30) << 16) };
-        ((IMessageFilter)form).PreFilterMessage(ref wheel);
-        for (var i = 0; i < 10; i++) { Application.DoEvents(); Thread.Sleep(30); }
-        var scrolled = -cfg.AutoScrollPosition.Y;
-        if (cfg.VerticalScroll.Visible && scrolled > 0) Ok("scroll de la página", $"barra visible, la rueda bajó {scrolled} px");
-        else Fail("scroll de la página", $"barra: {cfg.VerticalScroll.Visible}, bajó {scrolled} px (alto {cfg.AutoScrollMinSize.Height}, ventana {cfg.ClientSize.Height})");
-        Shot("pagina-configuracion-abajo.png");
-        form.ShowPage(0);
-        // Buscador de programas de la ventana: escribe «no» y muestra lo que encuentra.
-        await form.SearchProgramsForTestAsync("no");
-        form.CurrentPage!.ScrollBy(380);
-        for (var i = 0; i < 10; i++) { Application.DoEvents(); Thread.Sleep(30); }
-        Shot("buscador-programas.png");
-        form.CurrentPage!.ScrollBy(-2000);
-        Ok("ventanas", "capturas: receptor, vincular y cada página");
-        form.Hide();
+        await OnStaAsync(() => WindowTest(link, store, history, apps, Shot));
 
         // Actualizaciones: encuentra el .exe en el release (como lo haría el botón «Actualizar»).
         var latest = await Updater.LatestAsync();
@@ -199,6 +167,73 @@ static class SelfTest
         else Info("buscar actualizaciones", "no se pudo consultar GitHub desde acá");
 
         await WebAppTest(dir, Shot, phone, apps);
+    }
+
+    /// <summary>
+    /// La ventana necesita un hilo STA con su bucle de mensajes (WebView2 no anda en otro): se arma uno
+    /// aparte, se corre la prueba ahí y se cierra.
+    /// </summary>
+    static Task OnStaAsync(Func<Task> body)
+    {
+        var done = new TaskCompletionSource();
+        var thread = new Thread(() =>
+        {
+            var ctx = new WindowsFormsSynchronizationContext();
+            SynchronizationContext.SetSynchronizationContext(ctx);
+            ctx.Post(async _ =>
+            {
+                try { await body(); done.TrySetResult(); }
+                catch (Exception e) { done.TrySetException(e); }
+                finally { Application.ExitThread(); }
+            }, null);
+            Application.Run();
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return done.Task;
+    }
+
+    /// <summary>La ventana de Jarvis: cada pestaña, los ajustes, elegir visual y el buscador (con capturas).</summary>
+    static async Task WindowTest(PcLink link, IPcStore store, History history, AppsModule apps, Action<string> shot)
+    {
+        var form = new MainForm(link, store, history, apps, new LocalLucy(), startHidden: false);
+        form.Show();
+        async Task Js(string code, int wait = 500) { await form.WebAsync(code); await Task.Delay(wait); }
+        if (!await form.WaitWebAsync(30_000))
+        {
+            Fail("ventana de Jarvis", "no cargó (WebView2); quedó la ventana clásica");
+            shot("receptor.png");
+            form.DisposeForTest();
+            return;
+        }
+        await Task.Delay(2500); // que el mapa mental termine de armarse
+        shot("receptor.png");
+        foreach (var tab in new[] { "conexion", "lucypc", "programas", "historial" })
+        {
+            await Js($"lucy.pestana('{tab}')");
+            shot($"pagina-{tab}.png");
+        }
+        await Js("lucy.pestana('conexion'); document.getElementById('btn-vincular').click()", 1500);
+        var qr = await form.WebAsync("document.getElementById('qr-img').src.startsWith('data:image/png') && !document.getElementById('vinculo-qr').hidden");
+        if (qr == "true") Ok("vincular desde la ventana", "QR y código a la vista"); else Fail("vincular desde la ventana", "no apareció el QR");
+        shot("vincular.png");
+        await Js("document.getElementById('btn-cancelar-vinculo').click()");
+        foreach (var tab in new[] { "general", "permisos", "musica", "avisos", "actualizaciones", "avanzado", "acerca" })
+        {
+            await Js($"lucy.ajustes('{tab}')", 700);
+            shot($"ajustes-{tab}.png");
+        }
+        await Js("document.getElementById('ajustes').hidden = true; lucy.pestana('inicio'); lucy.elegir()", 1500);
+        shot("elegir-visual.png");
+        await Js("document.getElementById('btn-volver').click()");
+        await form.SearchProgramsForTestAsync("no");
+        var found = await form.WebAsync("document.querySelectorAll('#lista-programas .fila').length");
+        if (int.TryParse(found, out var n) && n > 0) Ok("buscador de programas", $"{n} resultados con «no»");
+        else Info("buscador de programas", $"sin resultados con «no» ({found})");
+        shot("buscador-programas.png");
+        await Js("lucy.pestana('inicio')");
+        Ok("ventanas", "capturas: inicio, cada pestaña, vincular, cada ajuste y elegir visual");
+        form.DisposeForTest();
     }
 
     /// <summary>

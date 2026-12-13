@@ -501,7 +501,7 @@ sealed class ToggleSwitch : Control
         using var track = Theme.Round(r, r.Height / 2);
         if (on)
         {
-            using var b = new LinearGradientBrush(r, hover ? ControlPaint.Light(Theme.Accent, 0.15f) : Theme.Accent, Theme.Sky, LinearGradientMode.Horizontal);
+            using var b = new SolidBrush(hover ? ControlPaint.Light(Theme.Accent, 0.15f) : Theme.Accent);
             g.FillPath(b, track);
         }
         else

@@ -1,13 +1,17 @@
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using LucyRemota.Core.Commands;
 using LucyRemota.Core.Link;
+using LucyRemota.Core.Security;
+using QRCoder;
 
 namespace LucyRemota.UI;
 
 /// <summary>
-/// Ventana de Lucy Remota con el diseño de DualScreen: barra lateral (Inicio, Teléfonos, Historial,
-/// Lucy en esta PC, Actualizaciones, Configuración) y páginas con tarjetas, en los colores de Lucy y con
-/// su anillo. Al cerrarla queda en la bandeja; «Salir» la cierra del todo. Se puede ocultar del todo
+/// Ventana de Lucy Remota. Con WebView2 (Windows 10/11) es la de Jarvis con los colores de Lucy
+/// (visuales/panel.html, ver <see cref="PanelView"/>): pestañas arriba (Inicio, Conexión, Lucy PC,
+/// Programas, Historial) y el engranaje de ajustes. Sin WebView2 queda la ventana clásica con barra
+/// lateral. Al cerrarla queda en la bandeja; «Salir» la cierra del todo. Se puede ocultar del todo
 /// (sin ícono ni barra de tareas): vuelve a verse abriendo el .exe otra vez o con Ctrl+Alt+Shift+L.
 /// </summary>
 sealed class MainForm : LucyForm, IMessageFilter
@@ -24,6 +28,9 @@ sealed class MainForm : LucyForm, IMessageFilter
     PairDialog? pairDialog;
     Updater.Release? pendingUpdate;
     bool installing;
+    PanelView? panel;
+    bool classicBuilt;
+    readonly System.Windows.Forms.Timer statusTimer = new() { Interval = 10_000 };
 
     // Navegación
     readonly List<(NavButton nav, Page page, Action? onShow)> pages = [];
@@ -102,6 +109,335 @@ sealed class MainForm : LucyForm, IMessageFilter
         Size = new Size(1000, 700);
         StartPosition = FormStartPosition.CenterScreen;
 
+        if (PanelView.Available()) StartWeb(); else BuildClassic();
+        Application.AddMessageFilter(this);
+
+        // ---- Bandeja
+        tray = new NotifyIcon { Icon = Icon, Text = "Lucy Remota", Visible = !AppSettings.Current.HideApp };
+        var menu = Menus.Dark();
+        menu.Items.Add("Abrir", null, (_, _) => ShowFromTray());
+        menu.Items.Add("Vincular teléfono", null, (_, _) => { ShowFromTray(); OpenPairing(); });
+        menu.Items.Add("Ajustes", null, (_, _) => { ShowFromTray(); if (panel != null) panel.Push(new { evento = "ajustes" }); else ShowPage(5); });
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Lucy en esta PC: abrir", null, async (_, _) => { if (local.IsRunning) local.Show(); else await local.StartAsync(showWindow: true); });
+        menu.Items.Add("Lucy en esta PC: hablar", null, (_, _) => local.Talk());
+        menu.Items.Add("Ver registro", null, (_, _) => Modules.M.ShellOpen(Paths.File("registro.txt")));
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Salir", null, (_, _) => ExitApp());
+        tray.ContextMenuStrip = menu;
+        tray.DoubleClick += (_, _) => ShowFromTray();
+
+        link.ConnectionsChanged += () => Ui(() => { RefreshStatus(); PushPhones(); if (On(1)) RefreshDevices(); });
+        link.DevicesChanged += () => Ui(() => { RefreshStatus(); PushPhones(); if (On(1)) RefreshDevices(); });
+        link.Paired += d => Ui(() =>
+        {
+            pairDialog?.Close();
+            panel?.Push(new { evento = "vinculado", nombre = d.Name });
+            sphere.Pulse();
+            Notify("Lucy Remota", $"Vinculada con {d.Name}.");
+            RefreshStatus();
+        });
+        // Avisos del teléfono («Te llama Mamá»): pasan por el mismo interruptor estricto.
+        Modules.PcNotices.Shown += (title, text) => Ui(() => Notify(title, text, 6000));
+        history.Added += r => Ui(() =>
+        {
+            visual?.Order(r.Intent, r.Status == Status.Success);
+            panel?.Push(new { evento = "orden", orden = Item(r) });
+            historyDirty = true;
+            RefreshStatus();
+            if (On(2)) RefreshHistory();
+            if (AppSettings.Current.NotifyOrders)
+                Notify($"Lucy Remota · {Friendly.GetValueOrDefault(r.Intent, r.Intent)}", r.Message, 2500, r.Status == Status.Success ? ToolTipIcon.Info : ToolTipIcon.Warning);
+        });
+        local.Changed += () => Ui(() => { RefreshLocal(); if (local.Current == LocalLucy.State.Running && On(3)) _ = LoadMicrophonesAsync(); });
+        RefreshStatus();
+        RefreshLocal();
+        statusTimer.Tick += (_, _) => RefreshStatus();
+        statusTimer.Start();
+
+        // Versiones nuevas: al rato de abrir y después cada media hora (si está activado).
+        var updates = new System.Windows.Forms.Timer { Interval = 15_000 };
+        updates.Tick += async (_, _) =>
+        {
+            updates.Interval = (int)TimeSpan.FromMinutes(30).TotalMilliseconds;
+            if (AppSettings.Current.CheckUpdates) await local.UpdateIfNeededAsync();
+            if (AppSettings.Current.CheckUpdates) await CheckUpdatesAsync();
+        };
+        updates.Start();
+        // Recién actualizada sola: un aviso (si las notificaciones están prendidas).
+        var announce = new System.Windows.Forms.Timer { Interval = 3000 };
+        announce.Tick += (_, _) => { announce.Stop(); AnnounceUpdate(); };
+        announce.Start();
+    }
+
+    // ------------------------------------------------------------------ Ventana de Jarvis (WebView2)
+
+    bool On(int page) => pages.Count > page && current == pages[page].page;
+
+    void StartWeb()
+    {
+        var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1366, 768);
+        Size = new Size(Math.Min(1320, area.Width - 40), Math.Min(820, area.Height - 40));
+        MinimumSize = new Size(960, 600);
+        BackColor = Color.FromArgb(7, 4, 14);
+        panel = new PanelView(HandleAsync);
+        Controls.Add(panel);
+        statusTimer.Interval = 3000; // la latencia del teléfono se dibuja en vivo
+        panel.Failed += () => Ui(() =>
+        {
+            if (panel == null) return;
+            Controls.Remove(panel);
+            panel.Dispose();
+            panel = null;
+            statusTimer.Interval = 10_000;
+            BuildClassic();
+            RefreshStatus();
+            RefreshLocal();
+        });
+        _ = panel.StartAsync(AppSettings.Current.Visual);
+    }
+
+    static string Str(JsonElement a, string key) => a.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+
+    static readonly Dictionary<string, Action<AppSettings, bool>> Switches = new()
+    {
+        ["StartMinimized"] = (s, v) => s.StartMinimized = v, ["AllowEmail"] = (s, v) => s.AllowEmail = v, ["AllowWeb"] = (s, v) => s.AllowWeb = v,
+        ["HiddenMusic"] = (s, v) => s.HiddenMusic = v, ["UseRelay"] = (s, v) => s.UseRelay = v, ["SaveHistory"] = (s, v) => s.SaveHistory = v,
+        ["NotifyOrders"] = (s, v) => s.NotifyOrders = v, ["ShowNotifications"] = (s, v) => s.ShowNotifications = v,
+        ["CheckUpdates"] = (s, v) => s.CheckUpdates = v, ["AutoUpdate"] = (s, v) => s.AutoUpdate = v,
+    };
+
+    /// <summary>Lo que pide la página (botones, interruptores, buscador…).</summary>
+    async Task<object?> HandleAsync(string cmd, JsonElement a)
+    {
+        switch (cmd)
+        {
+            case "inicio": return Snapshot();
+            case "visual":
+                var id = new string(Str(a, "id").Where(char.IsLetterOrDigit).ToArray());
+                if (id.Length > 0) Change(x => x.Visual = id);
+                return null;
+            case "vincular":
+            {
+                var w = link.StartPairing();
+                using var gen = new QRCodeGenerator();
+                var data = gen.CreateQrCode(w.QrPayload(store.PcId, store.PcName, store.Key.PublicSpki), QRCodeGenerator.ECCLevel.M);
+                var png = new PngByteQRCode(data).GetGraphic(8, [0x0E, 0x0A, 0x1E], [0xFF, 0xFF, 0xFF], true);
+                return new { qr = "data:image/png;base64," + Convert.ToBase64String(png), codigo = PairingCodes.Pretty(w.ManualCode), segundos = Math.Max(1, (int)(w.ExpiresAt - DateTimeOffset.UtcNow).TotalSeconds) };
+            }
+            case "cancelar-vinculo":
+                if (link.Pairing != null) link.CancelPairing();
+                return null;
+            case "desvincular":
+                await link.UnpairAsync(Str(a, "id"));
+                PushPhones();
+                RefreshStatus();
+                return null;
+            case "relay":
+            {
+                var url = Str(a, "url").Trim();
+                if (url.Length == 0) url = RelayClient.DefaultUrl;
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme is not ("https" or "http")) throw new UserError("La dirección del relé tiene que empezar con https://");
+                if (url != AppSettings.Current.RelayUrl) Change(x => x.RelayUrl = url);
+                return url;
+            }
+            case "ajuste": SetFromPage(Str(a, "clave"), a.TryGetProperty("valor", out var v) ? v : default); return null;
+            case "local":
+                switch (Str(a, "accion"))
+                {
+                    case "alternar": await ToggleLocalAsync(); break;
+                    case "abrir": if (local.IsRunning) local.Show(); else await local.StartAsync(showWindow: true); break;
+                    case "ajustes": if (!local.IsRunning) await local.StartAsync(); local.OpenSettings(); break;
+                    case "hablar": local.Talk(); break;
+                }
+                return null;
+            case "microfonos":
+            {
+                var list = new List<string> { DefaultMic };
+                if (LocalLucy.Installed() != null) list.AddRange(await local.MicrophonesAsync());
+                var mic = LocalLucy.Installed() != null ? LocalLucy.CurrentMicrophone() : "";
+                return new { lista = list, actual = mic.Length > 0 && list.Contains(mic) ? mic : DefaultMic };
+            }
+            case "microfono":
+            {
+                var name = Str(a, "nombre");
+                if (LocalLucy.Installed() == null) throw new UserError("Primero activá Lucy en esta PC.");
+                await local.SetMicrophoneAsync(name == DefaultMic ? "" : name);
+                RefreshLocal();
+                return null;
+            }
+            case "programas":
+            {
+                var q = Str(a, "q").Trim();
+                if (q.Length == 0) return Array.Empty<object>();
+                var hits = await apps.SearchAsync(q, 6);
+                return hits.Select(h => new { id = h.Id, nombre = h.Name, donde = Where(h) }).ToList();
+            }
+            case "abrir-programa":
+            {
+                var name = Str(a, "nombre");
+                if (!await apps.OpenAsync(Str(a, "id"))) throw new UserError($"No pude abrir {name}.");
+                Log.Write($"Programas: abrí «{name}» desde el buscador");
+                return null;
+            }
+            case "borrar-historial": history.Clear(); historyDirty = true; return null;
+            case "apps-musica": return (await apps.MusicAppsAsync()).Select(x => x.Name).ToList();
+            case "buscar-actualizacion": return await CheckNowAsync();
+            case "instalar-actualizacion":
+                if (pendingUpdate == null) throw new UserError("No hay una versión nueva.");
+                _ = InstallUpdateAsync(pendingUpdate);
+                return null;
+            case "permisos-usb":
+                try { return await Task.Run(() => PhoneSetup.GrantAllAsync(m => Log.Write("Permisos: " + m))); }
+                catch (Exception e) { Log.Write("Permisos: " + e); throw new UserError("No pude terminar: " + e.Message); }
+            case "abrir-registro": Modules.M.ShellOpen(Paths.File("registro.txt")); return null;
+            case "abrir-carpeta": Modules.M.ShellOpen(Paths.Data); return null;
+            case "salir": BeginInvoke(new Action(ExitApp)); return null;
+            default: throw new UserError("Pedido desconocido.");
+        }
+    }
+
+    void SetFromPage(string key, JsonElement value)
+    {
+        bool B() => value.ValueKind == JsonValueKind.True;
+        switch (key)
+        {
+            case "PcName":
+                var name = (value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "").Trim();
+                if (name.Length > 40 || name.Any(char.IsControl)) throw new UserError("Ese nombre no sirve (máximo 40 letras).");
+                Change(x => x.PcName = name);
+                break;
+            case "Autostart":
+                try { if (Autostart.Enabled != B()) Autostart.Enabled = B(); }
+                catch (Exception e) { Log.Write("Inicio automático: " + e.Message); throw new UserError("No pude cambiar el inicio con Windows."); }
+                break;
+            case "FilesLevel":
+                if (value.ValueKind != JsonValueKind.Number) throw new UserError("Nivel inválido.");
+                var level = Math.Clamp(value.GetInt32(), 0, 3);
+                Change(x => x.FilesLevel = level);
+                break;
+            case "MusicApp":
+                var app = value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
+                Change(x => x.MusicApp = app);
+                break;
+            case "HideApp":
+                Change(x => x.HideApp = B());
+                tray.Visible = !B();
+                if (B()) BeginInvoke(new Action(Hide));
+                break;
+            default:
+                if (!Switches.TryGetValue(key, out var set)) throw new UserError("Ajuste desconocido.");
+                Change(x => set(x, B()));
+                break;
+        }
+    }
+
+    static string Where(ProgramHit h) => h.Kind switch { "portable" => "Portable · " + h.Id, "registro" or "instalado" => "Instalado · " + h.Id, _ => "Menú Inicio" };
+
+    static object Item(CommandRecord r)
+    {
+        var (text, color) = StatusText.GetValueOrDefault(r.Status, (text: r.Status, color: Theme.Muted));
+        return new { hora = r.At.ToString("o"), orden = Friendly.GetValueOrDefault(r.Intent, r.Intent), intent = r.Intent, mensaje = r.Message, estado = text, ok = r.Status == Status.Success, espera = color == Theme.Warn };
+    }
+
+    object Snapshot()
+    {
+        var s = AppSettings.Current;
+        bool autostart;
+        try { autostart = Autostart.Enabled; } catch (Exception) { autostart = false; }
+        return new
+        {
+            version = Updater.CurrentName,
+            visual = s.Visual,
+            pc = Environment.MachineName,
+            carpeta = Paths.Data,
+            ajustes = new
+            {
+                s.PcName, Autostart = autostart, s.StartMinimized, s.FilesLevel, s.AllowEmail, s.AllowWeb, s.MusicApp, s.HiddenMusic,
+                s.UseRelay, s.RelayUrl, s.SaveHistory, s.NotifyOrders, s.ShowNotifications, s.HideApp, s.CheckUpdates, s.AutoUpdate,
+            },
+            niveles = Modules.FilePermissions.Levels,
+            estado = StatusEvent(),
+            telefonos = Phones(),
+            local = LocalEvent(),
+            historial = history.Items.Reverse().Take(100).Select(Item).ToList(),
+            actualizacion = pendingUpdate is { } u ? new { label = u.Label } : null,
+        };
+    }
+
+    string DeviceCaption(PairedDevice d, ConnectedPhone? c) => c != null
+        ? (c.ViaRelay ? "Conectado por Internet" : $"Conectado en tu red · {c.Address}") + (c.LatencyMs > 0 ? $" · {c.LatencyMs} ms" : "")
+        : $"Desconectado · visto {(d.LastSeen is { } s ? Ago(s) : "nunca")}";
+
+    List<object> Phones()
+    {
+        var connected = link.Connected.ToDictionary(c => c.Id);
+        return store.Devices.OrderBy(d => d.Name).Select(d =>
+        {
+            var c = connected.GetValueOrDefault(d.Id);
+            return (object)new { id = d.Id, nombre = d.Name, conectado = c != null, detalle = DeviceCaption(d, c) };
+        }).ToList();
+    }
+
+    void PushPhones() => panel?.Push(new { evento = "telefonos", lista = Phones() });
+
+    object StatusEvent()
+    {
+        var connected = link.Connected;
+        var count = store.Devices.Count;
+        var first = connected.FirstOrDefault();
+        return new
+        {
+            evento = "estado",
+            conectados = connected.Count,
+            vinculados = count,
+            telefono = first?.Name ?? "",
+            via = first == null ? "sin conexión" : first.ViaRelay ? "por Internet" : "Wi-Fi · " + first.Address,
+            ping = first?.LatencyMs ?? 0,
+            texto = count == 0 ? "Ningún teléfono vinculado" : connected.Count > 0 ? "Conectada con " + string.Join(", ", connected.Select(x => x.ViaRelay ? x.Name + " (por Internet)" : x.Name)) : "Esperando al teléfono…",
+            detalle = count == 0
+                ? "Tocá «Vincular teléfono» y escaneá el código con Lucy Remota en el teléfono."
+                : connected.Count > 0 ? "Decile «Lucy» al teléfono para darle una orden." : "Abrí Lucy Remota en el teléfono (en la misma red Wi-Fi o por Internet).",
+            nivel = count == 0 ? "sin" : connected.Count > 0 ? "ok" : "espera",
+        };
+    }
+
+    object LocalEvent()
+    {
+        var (text, _, more) = LocalTexts();
+        var on = AppSettings.Current.LocalLucy;
+        var level = local.Current switch { LocalLucy.State.Running => "ok", LocalLucy.State.Failed => "mal", _ => "espera" };
+        return new { evento = "local", activa = on, texto = text, detalle = more, nivel = level };
+    }
+
+    /// <summary>Para la autoprueba: ¿se ve la ventana de Jarvis? Espera a que cargue.</summary>
+    internal async Task<bool> WaitWebAsync(int ms)
+    {
+        var until = Environment.TickCount64 + ms;
+        while (panel != null && !panel.IsReady && Environment.TickCount64 < until) await Task.Delay(100);
+        return panel is { IsReady: true };
+    }
+
+    /// <summary>Para la autoprueba: corre algo en la página.</summary>
+    internal Task<string> WebAsync(string js) => panel?.RunAsync(js) ?? Task.FromResult("null");
+
+    /// <summary>Para la autoprueba: cierra la ventana sin cerrar el programa.</summary>
+    internal void DisposeForTest()
+    {
+        tray.Visible = false;
+        statusTimer.Stop();
+        Application.RemoveMessageFilter(this);
+        Dispose();
+    }
+
+    // ------------------------------------------------------------------ Páginas
+
+    /// <summary>La ventana clásica (barra lateral y páginas): sólo si no hay WebView2.</summary>
+    void BuildClassic()
+    {
+        if (classicBuilt) return;
+        classicBuilt = true;
+        SuspendLayout();
         // ---- Barra lateral
         var side = new Panel { Dock = DockStyle.Left, Width = 236, BackColor = Color.Transparent, Padding = new Padding(10, 6, 10, 12) };
         var nav = new VBox { Dock = DockStyle.Fill };
@@ -139,66 +475,9 @@ sealed class MainForm : LucyForm, IMessageFilter
         AddPage(Glyphs.Update, "Actualizaciones", BuildUpdates());
         AddPage(Glyphs.Settings, "Configuración", BuildSettings());
         ShowPage(0);
-        Application.AddMessageFilter(this);
-
-        // ---- Bandeja
-        tray = new NotifyIcon { Icon = Icon, Text = "Lucy Remota", Visible = !AppSettings.Current.HideApp };
-        var menu = Menus.Dark();
-        menu.Items.Add("Abrir", null, (_, _) => ShowFromTray());
-        menu.Items.Add("Vincular teléfono", null, (_, _) => { ShowFromTray(); OpenPairing(); });
-        menu.Items.Add("Configuración", null, (_, _) => { ShowFromTray(); ShowPage(5); });
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Lucy en esta PC: abrir", null, async (_, _) => { if (local.IsRunning) local.Show(); else await local.StartAsync(showWindow: true); });
-        menu.Items.Add("Lucy en esta PC: hablar", null, (_, _) => local.Talk());
-        menu.Items.Add("Ver registro", null, (_, _) => Modules.M.ShellOpen(Paths.File("registro.txt")));
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Salir", null, (_, _) => ExitApp());
-        tray.ContextMenuStrip = menu;
-        tray.DoubleClick += (_, _) => ShowFromTray();
-
-        link.ConnectionsChanged += () => Ui(() => { RefreshStatus(); if (current == pages[1].page) RefreshDevices(); });
-        link.DevicesChanged += () => Ui(() => { RefreshStatus(); if (current == pages[1].page) RefreshDevices(); });
-        link.Paired += d => Ui(() =>
-        {
-            pairDialog?.Close();
-            sphere.Pulse();
-            Notify("Lucy Remota", $"Vinculada con {d.Name}.");
-            RefreshStatus();
-        });
-        // Avisos del teléfono («Te llama Mamá»): pasan por el mismo interruptor estricto.
-        Modules.PcNotices.Shown += (title, text) => Ui(() => Notify(title, text, 6000));
-        history.Added += r => Ui(() =>
-        {
-            visual?.Order(r.Intent, r.Status == Status.Success);
-            historyDirty = true;
-            RefreshStatus();
-            if (current == pages[2].page) RefreshHistory();
-            if (AppSettings.Current.NotifyOrders)
-                Notify($"Lucy Remota · {Friendly.GetValueOrDefault(r.Intent, r.Intent)}", r.Message, 2500, r.Status == Status.Success ? ToolTipIcon.Info : ToolTipIcon.Warning);
-        });
-        local.Changed += () => Ui(() => { RefreshLocal(); if (local.Current == LocalLucy.State.Running && current == pages[3].page) _ = LoadMicrophonesAsync(); });
-        RefreshStatus();
-        RefreshLocal();
-        var timer = new System.Windows.Forms.Timer { Interval = 10_000 };
-        timer.Tick += (_, _) => RefreshStatus();
-        timer.Start();
-
-        // Versiones nuevas: al rato de abrir y después cada media hora (si está activado).
-        var updates = new System.Windows.Forms.Timer { Interval = 15_000 };
-        updates.Tick += async (_, _) =>
-        {
-            updates.Interval = (int)TimeSpan.FromMinutes(30).TotalMilliseconds;
-            if (AppSettings.Current.CheckUpdates) await local.UpdateIfNeededAsync();
-            if (AppSettings.Current.CheckUpdates) await CheckUpdatesAsync();
-        };
-        updates.Start();
-        // Recién actualizada sola: un aviso (si las notificaciones están prendidas).
-        var announce = new System.Windows.Forms.Timer { Interval = 3000 };
-        announce.Tick += (_, _) => { announce.Stop(); AnnounceUpdate(); };
-        announce.Start();
+        ResumeLayout();
     }
 
-    // ------------------------------------------------------------------ Páginas
 
     Page BuildHome()
     {
@@ -286,6 +565,7 @@ sealed class MainForm : LucyForm, IMessageFilter
     /// <summary>Para la autoprueba: escribe en el buscador y espera los resultados.</summary>
     internal async Task SearchProgramsForTestAsync(string text)
     {
+        if (panel != null) { await WebAsync($"lucy.buscar({JsonSerializer.Serialize(text)})"); await Task.Delay(1500); return; }
         programQuery.Text = text;
         programTimer.Stop();
         await RefreshProgramsAsync();
@@ -316,10 +596,7 @@ sealed class MainForm : LucyForm, IMessageFilter
         var connected = link.Connected.ToDictionary(c => c.Id);
         foreach (var d in store.Devices.OrderBy(d => d.Name))
         {
-            var on = connected.TryGetValue(d.Id, out var c);
-            var caption = on
-                ? (c!.ViaRelay ? "Conectado por Internet" : $"Conectado en tu red · {c.Address}") + (c.LatencyMs > 0 ? $" · {c.LatencyMs} ms" : "")
-                : $"Desconectado · visto {(d.LastSeen is { } s ? Ago(s) : "nunca")}";
+            var caption = DeviceCaption(d, connected.GetValueOrDefault(d.Id));
             var unpair = new PillButton("Desvincular");
             var device = d;
             unpair.Click += async (_, _) =>
@@ -656,6 +933,18 @@ sealed class MainForm : LucyForm, IMessageFilter
             t.Primary = !on;
             t.Invalidate();
         }
+        var (text, color, more) = LocalTexts();
+        panel?.Push(LocalEvent());
+        localStatus.Text = localStatus2.Text = text;
+        localStatus.ForeColor = localStatus2.ForeColor = color;
+        localDetail.Text = localDetail2.Text = more;
+        Flow.Relayout(localStatus);
+        Flow.Relayout(localStatus2);
+    }
+
+    (string text, Color color, string more) LocalTexts()
+    {
+        var on = AppSettings.Current.LocalLucy;
         var (text, color) = local.Current switch
         {
             LocalLucy.State.Running => ("Lucy está escuchando en esta PC", Theme.Ok),
@@ -666,11 +955,7 @@ sealed class MainForm : LucyForm, IMessageFilter
         var more = local.Detail.Length > 0 && local.Current != LocalLucy.State.Off
             ? local.Detail
             : on ? "Decí «Lucy» cerca de la PC." : "Activala para usar a Lucy sin el teléfono: escucha «Lucy» y hace todo en esta PC.";
-        localStatus.Text = localStatus2.Text = text;
-        localStatus.ForeColor = localStatus2.ForeColor = color;
-        localDetail.Text = localDetail2.Text = more;
-        Flow.Relayout(localStatus);
-        Flow.Relayout(localStatus2);
+        return (text, color, more);
     }
 
     async Task LoadMicrophonesAsync()
@@ -688,15 +973,16 @@ sealed class MainForm : LucyForm, IMessageFilter
 
     // ------------------------------------------------------------------ Actualizaciones
 
-    async Task CheckNowAsync()
+    async Task<string> CheckNowAsync()
     {
         updateStatus.Text = "Buscando…";
         var latest = await Updater.LatestAsync();
-        if (IsDisposed) return;
+        if (IsDisposed) return "";
         if (latest == null) updateStatus.Text = "No pude buscar actualizaciones. Revisá la conexión a Internet.";
         else if (latest.Version <= Updater.CurrentVersion) updateStatus.Text = $"Está al día (la última es la V{latest.Label}).";
         else Offer(latest);
         Flow.Relayout(updateStatus);
+        return updateStatus.Text;
     }
 
     async Task CheckUpdatesAsync()
@@ -735,6 +1021,7 @@ sealed class MainForm : LucyForm, IMessageFilter
         Flow.SetShown(updateNow, true);
         updateStatus.Text = $"Hay una versión nueva: V{release.Label}.";
         if (updatesNav != null) { updatesNav.Badge = true; updatesNav.Invalidate(); }
+        panel?.Push(new { evento = "actualizacion", label = release.Label });
         sideUpdate.Invalidate();
         Flow.Relayout(updateNow);
     }
@@ -743,13 +1030,13 @@ sealed class MainForm : LucyForm, IMessageFilter
     internal async Task<bool> InstallUpdateAsync(Updater.Release release, bool ask = true)
     {
         if (installing) return false;
-        if (ask && MessageBox.Show(this, $"¿Actualizo Lucy Remota a la V{release.Label}? Se cierra un momento y se vuelve a abrir sola; los teléfonos vinculados se mantienen.",
+        if (ask && panel == null && MessageBox.Show(this, $"¿Actualizo Lucy Remota a la V{release.Label}? Se cierra un momento y se vuelve a abrir sola; los teléfonos vinculados se mantienen.",
                 "Lucy Remota", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
         installing = true;
         // Sola y en segundo plano: no se muestra nada; la nueva arranca también en segundo plano.
         var background = !ask && !Visible;
         if (ask) ShowFromTray();
-        void Say(string t) { status.Text = updateStatus.Text = t; Flow.Relayout(status); Flow.Relayout(updateStatus); }
+        void Say(string t) { status.Text = updateStatus.Text = t; Flow.Relayout(status); Flow.Relayout(updateStatus); panel?.Push(new { evento = "progreso", texto = t }); }
         status.ForeColor = Theme.Text;
         Say("Bajando la actualización…");
         // Sólo cuando cambia el porcentaje (antes se redibujaba la ventana en cada pedacito y quedaba «No responde»).
@@ -765,7 +1052,8 @@ sealed class MainForm : LucyForm, IMessageFilter
         RefreshStatus();
         updateStatus.Text = error;
         // Sola: no se molesta con ventanas; queda el botón «Actualizar» y se reintenta en la próxima búsqueda.
-        if (ask) MessageBox.Show(this, error, "Lucy Remota", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        if (ask && panel != null) panel.Push(new { evento = "progreso", texto = error });
+        else if (ask) MessageBox.Show(this, error, "Lucy Remota", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         else pendingUpdate = null;
         return false;
     }
@@ -845,6 +1133,7 @@ sealed class MainForm : LucyForm, IMessageFilter
     {
         if (pairDialog is { IsDisposed: false }) { pairDialog.Activate(); return; }
         ShowFromTray();
+        if (panel != null) { panel.Push(new { evento = "pestana", id = "conexion" }); panel.Push(new { evento = "vincular" }); return; }
         var window = link.StartPairing();
         pairDialog = new PairDialog(window, store);
         pairDialog.FormClosed += (_, _) => { if (link.Pairing == window) link.CancelPairing(); };
@@ -892,6 +1181,7 @@ sealed class MainForm : LucyForm, IMessageFilter
             lastOrderDetail.Text = last.Message;
         }
         tray.Text = connected.Count > 0 ? "Lucy Remota · conectada" : "Lucy Remota · esperando al teléfono";
+        panel?.Push(StatusEvent());
         Flow.Relayout(status);
         Flow.Relayout(lastOrder);
     }

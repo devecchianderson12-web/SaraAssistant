@@ -288,3 +288,12 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 - **Voces de Jarvis en español** (Sara y Lucy): Kore, Aoede, Leda, Zephyr, Charon, Puck, Fenrir y Orus (Gemini, con la clave de fábrica) + la voz de Lucy/Sara (Daniela). Cupo gratis chico: las frases se guardan y, si se acaba el cupo o no hay red, habla Daniela sola.
 - **Logo de Lucy PC**: cerebro visto desde arriba hecho con letras (`lucy-remota/windows/tools/icono_cerebro.py`).
 - Pruebas: autoprueba de Windows con archivos (crear, leer Word/texto, mover, copiar, papelera con confirmación, y que rechace .exe, C:\Windows, red, .env, `javascript:`); página de visuales probada en Chromium (10 visuales sin errores).
+
+## Lucy PC 1.7.1 (13/12) — la ventana de Jarvis
+- La ventana entera es la de Jarvis con los colores de Lucy (`lucy-remota/visuales/panel.html`, con WebView2): arriba «L U C Y», el visual, pestañas con bordes redondeados (Inicio, Conexión, Lucy PC, Programas, Historial), el estado, el engranaje y «Cambiar visual».
+- Inicio = el HUD de Jarvis: Conversación, Teléfono (conexión y latencia en vivo), Latencia, Sesión, Capas, Órdenes, Tiempo en cada estado, Actividad, leyenda grande, línea de tiempo de 2 minutos y espectro.
+- Ajustes (engranaje): General, Permisos, Música, Avisos y privacidad, Actualizaciones, Avanzado y Acerca de. Las actualizaciones pasaron ahí (y un botón «Actualizar» arriba cuando hay una).
+- Sin degradados: ni en la página ni en la ventana clásica (fondo y botones lisos).
+- Vincular, desvincular, confirmar y avisos se hacen dentro de la misma ventana (sin ventanas de Windows).
+- Sin WebView2 queda la ventana clásica de antes.
+- Autoprueba: la ventana corre en su propio hilo STA (lo pide WebView2) y saca captura de cada pestaña y cada ajuste.
