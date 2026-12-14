@@ -363,7 +363,7 @@ sealed class MainForm : LucyForm, IMessageFilter
         ["StartMinimized"] = (s, v) => s.StartMinimized = v, ["AllowEmail"] = (s, v) => s.AllowEmail = v, ["AllowWeb"] = (s, v) => s.AllowWeb = v,
         ["HiddenMusic"] = (s, v) => s.HiddenMusic = v, ["UseRelay"] = (s, v) => s.UseRelay = v, ["SaveHistory"] = (s, v) => s.SaveHistory = v,
         ["NotifyOrders"] = (s, v) => s.NotifyOrders = v, ["ShowNotifications"] = (s, v) => s.ShowNotifications = v,
-        ["MiniWidget"] = (s, v) => s.MiniWidget = v, ["CheckUpdates"] = (s, v) => s.CheckUpdates = v, ["AutoUpdate"] = (s, v) => s.AutoUpdate = v, ["AllowApps"] = (s, v) => s.AllowApps = v,
+        ["MiniWidget"] = (s, v) => s.MiniWidget = v, ["AllowControl"] = (s, v) => s.AllowControl = v, ["CheckUpdates"] = (s, v) => s.CheckUpdates = v, ["AutoUpdate"] = (s, v) => s.AutoUpdate = v, ["AllowApps"] = (s, v) => s.AllowApps = v,
     };
 
     /// <summary>Lo que pide la página (botones, interruptores, buscador…).</summary>
@@ -665,7 +665,7 @@ sealed class MainForm : LucyForm, IMessageFilter
             {
                 s.PcName, Autostart = autostart, s.StartMinimized, s.FilesLevel, s.AllowEmail, s.AllowWeb, s.MusicApp, s.HiddenMusic,
                 s.UseRelay, s.RelayUrl, s.SaveHistory, s.NotifyOrders, s.ShowNotifications, s.HideApp, s.CheckUpdates, s.AutoUpdate,
-                s.AllowApps, s.Estetica, s.UserName, s.VoiceSource, s.GoogleVoice, s.Headphones, s.OnlyWhenCalled, s.MiniWidget, s.MiniOpacity, s.Personality,
+                s.AllowApps, s.Estetica, s.UserName, s.VoiceSource, s.GoogleVoice, s.Headphones, s.OnlyWhenCalled, s.MiniWidget, s.MiniOpacity, s.AllowControl, s.Personality,
             },
             voces = LiveLucy.Voices.Select(v => new { id = v.Id, desc = v.Desc }).ToList(),
             claveGoogle = Secrets.Hint(Secrets.Google),

@@ -141,6 +141,8 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
         var name = NameMatcherNormalize(music?.Name ?? "");
         foreach (var (id, info) in ServiceInfo)
             if (info.appNames.Any(n => name.Contains(n))) return id;
+        // Otra app web de música instalada (elegida en Ajustes): se busca adentro de ella.
+        if (music is { IsWebApp: true } && AppSettings.Current.MusicApp == music.Name) return "webapp";
         return "youtube_music";
     }
 
@@ -230,6 +232,26 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                 }
                 return Outcome.Ok(said, done);
             }
+            case "webapp" when apps.MusicApp(null) is { IsWebApp: true } web:
+            {
+                // Una app web de música cualquiera: se abre (si no estaba), se busca adentro y se toca el resultado.
+                var done = new JsonObject { ["query"] = query, ["app"] = web.Name };
+                var open = WebMusic.FindWindow(web);
+                if (open == 0)
+                {
+                    var known = Native.WinUi.TopLevel().ToHashSet();
+                    apps.Launch(web);
+                    open = await NewChromeWindowAsync(known, TimeSpan.FromSeconds(15), ct);
+                    if (open == 0) open = await WebMusic.WaitWindow(() => WebMusic.FindWindow(web), TimeSpan.FromSeconds(5), ct);
+                    if (open == 0) return Outcome.Fail($"No pude abrir {web.Name}.");
+                    await WebMusic.WaitReadyAsync(open, TimeSpan.FromSeconds(15), ct);
+                }
+                WebMusic.Remember(web, open);
+                Log.Write($"Música: {web.Name} «{Native.WinUi.Title(open)}», busco «{query}» adentro");
+                if (await WebMusic.SearchAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(12), ct, query) is { })
+                    return Outcome.Ok(radio ? $"Listo, te pongo música de {query} en {web.Name}." : $"Listo, pongo «{query}» en {web.Name}.", done);
+                return Outcome.Fail($"Abrí {web.Name}, pero no pude poner la canción.");
+            }
             case "youtube":
             {
                 var id = await FirstVideo(query, ct);
@@ -279,7 +301,15 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                 var id = await FirstVideo(query, ct);
                 var url = id != null ? "https://music.youtube.com/watch?v=" + id + (radio ? "&list=RDAMVM" + id : "") : ServiceInfo["youtube_music"].searchUrl(query);
                 ok = await WebMusic.NavigateAsync(h, url, ct);
-                await Task.Delay(800, ct);
+                await Task.Delay(1500, ct);
+                // ¿Llegó? (si Windows no dejó escribirle a la ventana, la dirección no cambia).
+                if (ok && id != null && !(await Task.Run(() => WebMusic.Url(h), ct)).Contains(id, StringComparison.Ordinal)) ok = false;
+                if (!ok)
+                {
+                    Log.Write("Música en pestaña: no pude escribir en la ventana; abro la canción en otra pestaña y cierro la vieja");
+                    ok = await WebMusic.ReplaceTabAsync(tab, url, ct) != null;
+                    switched = true; // se vuelve a la pestaña que estabas viendo
+                }
             }
         }
         finally

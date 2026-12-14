@@ -206,6 +206,43 @@ static class SelfTest
             else Fail("memoria y recordatorios", $"memoria {saved}/{gone} · «{r1}» · «{r2}» · «{bad}» · vencidos {due.Count}");
         }
         catch (Exception e) { Fail("memoria y recordatorios", e.GetType().Name + ": " + e.Message); }
+        // Lucy maneja la PC: clic en un botón y escribir en un campo, con posiciones 0–1000 sobre la captura.
+        try
+        {
+            var result = "";
+            await OnStaAsync(async () =>
+            {
+                using var f = new Form { Text = "Prueba de mouse de Lucy", StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(Screen.PrimaryScreen!.Bounds.Left + 200, Screen.PrimaryScreen.Bounds.Top + 150, 600, 400), TopMost = true };
+                var clicked = 0;
+                var btn = new Button { Text = "Tocame", Bounds = new Rectangle(40, 40, 200, 60) };
+                btn.Click += (_, _) => clicked++;
+                var box = new TextBox { Bounds = new Rectangle(40, 160, 400, 30) };
+                f.Controls.Add(btn); f.Controls.Add(box);
+                f.Show(); f.Activate();
+                await Task.Delay(800);
+                Cursor.Position = new Point(Screen.PrimaryScreen.Bounds.Left + 10, Screen.PrimaryScreen.Bounds.Top + 10);
+                ScreenEye.Capture();
+                var sb = ScreenEye.LastBounds!.Value;
+                (double, double) N(Control c) { var r = c.RectangleToScreen(c.ClientRectangle); return ((r.Left + r.Width / 2.0 - sb.Left) * 1000 / sb.Width, (r.Top + r.Height / 2.0 - sb.Top) * 1000 / sb.Height); }
+                var (bx, by) = N(btn);
+                await PcControl.ClickAsync(PcControl.ToScreen(bx, by));
+                await Task.Delay(400);
+                var (tx, ty) = N(box);
+                await PcControl.ClickAsync(PcControl.ToScreen(tx, ty));
+                await Task.Delay(300);
+                PcControl.TypeText("hola señor 123");
+                await Task.Delay(300);
+                PcControl.PressKeys("ctrl+a");
+                await Task.Delay(100);
+                PcControl.TypeText("listo, señor");
+                await Task.Delay(400);
+                var bad = PcControl.PressKeys("tecla+inventada") == null;
+                result = $"clics {clicked}, texto «{box.Text}», tecla inventada rechazada {bad}";
+                if (clicked != 1 || box.Text != "listo, señor" || !bad) throw new InvalidOperationException(result);
+            });
+            Ok("manejar la PC", result);
+        }
+        catch (Exception e) { Fail("manejar la PC", e.Message); }
         try
         {
             var jpg = await Task.Run(() => ScreenEye.Capture());
@@ -462,7 +499,7 @@ static class SelfTest
             {
                 ("queen bohemian", "queen bohemian #1", "poné Queen (app cerrada)"),
                 ("abba", "abba #2", "poné ABBA (app abierta)"),
-                (null, "abba #3", "poné música, sin decir qué (app abierta)"),
+                (null, "", "poné música, sin decir qué (app abierta)"), // elige según tus gustos: cualquier canción vale
             };
             foreach (var (query, expect, name) in steps)
             {

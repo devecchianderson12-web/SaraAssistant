@@ -194,9 +194,13 @@ static class Reminders
 /// <summary>Lo que hay en la pantalla, para que Lucy lo vea (JPEG achicado).</summary>
 static class ScreenEye
 {
+    /// <summary>La pantalla de la última captura (las posiciones que manda la IA son sobre ésta).</summary>
+    public static Rectangle? LastBounds { get; private set; }
+
     public static byte[] Capture(int maxWidth = 1600)
     {
         var screen = Screen.FromPoint(Cursor.Position).Bounds;
+        LastBounds = screen;
         using var full = new Bitmap(screen.Width, screen.Height);
         using (var g = Graphics.FromImage(full)) g.CopyFromScreen(screen.Location, Point.Empty, screen.Size);
         var scale = Math.Min(1.0, (double)maxWidth / screen.Width);

@@ -146,6 +146,75 @@ static partial class WebMusic
         return null;
     }
 
+    /// <summary>
+    /// Sin teclado (cuando Windows no deja traer la ventana al frente): abre [url] en una pestaña nueva
+    /// del mismo navegador y cierra la pestaña vieja de YouTube Music con su botón «Cerrar» (así no
+    /// suenan dos). Devuelve la pestaña nueva, o null.
+    /// </summary>
+    public static async Task<BrowserTab?> ReplaceTabAsync(BrowserTab old, string url, CancellationToken ct)
+    {
+        string? exe = null;
+        try
+        {
+            var pid = WinUi.ProcessId(old.Window);
+            if (pid != 0) { using var p = System.Diagnostics.Process.GetProcessById((int)pid); exe = p.MainModule?.FileName; }
+        }
+        catch (Exception) { }
+        if (exe == null || !File.Exists(exe)) return null;
+        var oldName = TabName(old.Tab);
+        using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = false, ArgumentList = { url } })) { }
+        // Espera la pestaña nueva (otra pestaña de YouTube Music distinta de la vieja).
+        BrowserTab? fresh = null;
+        for (var i = 0; i < 40 && fresh == null; i++)
+        {
+            await Task.Delay(250, ct);
+            fresh = await Task.Run(() => AllTabs().FirstOrDefault(t => !SameElement(t.Tab, old.Tab)), ct);
+        }
+        if (fresh == null) return null;
+        // Cierra la vieja con su botón (accesibilidad: no hace falta que la ventana esté al frente).
+        await Task.Run(() => CloseTab(old.Tab), ct);
+        Log.Write($"Música en pestaña: abrí la canción en otra pestaña y cerré «{oldName}»");
+        return fresh;
+    }
+
+    static bool SameElement(AutomationElement a, AutomationElement b)
+    {
+        try { return Automation.Compare(a, b); }
+        catch (Exception) { return false; }
+    }
+
+    /// <summary>Todas las pestañas de YouTube Music de Chrome/Edge.</summary>
+    static List<BrowserTab> AllTabs()
+    {
+        var list = new List<BrowserTab>();
+        foreach (var h in WinUi.TopLevel())
+        {
+            if (WinUi.ClassName(h) != "Chrome_WidgetWin_1" || WinUi.Title(h).Length == 0) continue;
+            try
+            {
+                foreach (AutomationElement t in AutomationElement.FromHandle(h).FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem)))
+                    if (Core.Commands.NameMatcher.Normalize(t.Current.Name ?? "").Contains("youtube music") || Core.Commands.NameMatcher.Normalize(t.Current.Name ?? "").Contains("music youtube"))
+                        list.Add(new BrowserTab(h, t));
+            }
+            catch (Exception e) when (e is ElementNotAvailableException or InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+        }
+        return list;
+    }
+
+    static bool CloseTab(AutomationElement tab)
+    {
+        try
+        {
+            foreach (AutomationElement b in tab.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)))
+            {
+                var n = Core.Commands.NameMatcher.Normalize(b.Current.Name ?? "");
+                if ((n.Contains("close") || n.Contains("cerrar")) && b.TryGetCurrentPattern(InvokePattern.Pattern, out var i)) { ((InvokePattern)i).Invoke(); return true; }
+            }
+        }
+        catch (Exception e) when (e is ElementNotAvailableException or InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+        return false;
+    }
+
     /// <summary>Pasa a esa pestaña (como hacer clic en ella).</summary>
     public static bool SelectTab(AutomationElement tab)
     {

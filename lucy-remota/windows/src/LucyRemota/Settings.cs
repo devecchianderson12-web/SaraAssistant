@@ -51,6 +51,8 @@ sealed class AppSettings
     /// <summary>Escucha continua (como Jarvis): el micrófono siempre abierto mientras el programa está abierto.</summary>
     /// <summary>«Lucy local»: Lucy escucha en la PC sola y NO acepta órdenes del teléfono. Apagado (de fábrica) = como siempre, las órdenes vienen de Lucy de Android.</summary>
     public bool LocalMode { get; set; }
+    /// <summary>En «Lucy local», Lucy puede manejar el mouse y el teclado (con la pantalla a la vista).</summary>
+    public bool AllowControl { get; set; } = true;
     /// <summary>Sólo responde cuando la llaman «Lucy» / «ey Lucy» (después sigue la charla unos segundos sin repetirlo).</summary>
     public bool OnlyWhenCalled { get; set; } = true;
     /// <summary>Cómo habla: «formal» (JARVIS, «señor»; la de fábrica), «formal-senora» o «informal» (la Lucy de toda la vida, con «vos»).</summary>

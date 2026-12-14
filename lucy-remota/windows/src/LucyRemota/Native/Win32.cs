@@ -56,8 +56,36 @@ static partial class Win32
         if (IsIconic(hWnd)) ShowWindow(hWnd, SW_RESTORE);
         keybd_event(VK_MENU, 0, 0, 0);
         keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0);
-        SetForegroundWindow(hWnd);
+        if (SetForegroundWindow(hWnd) && GetForegroundWindow() == hWnd) return;
+        // Windows a veces no deja: se «engancha» al hilo de la ventana del frente y se reintenta.
+        var fg = GetForegroundWindow();
+        var fgThread = fg == 0 ? 0u : GetWindowThreadProcessId(fg, out _);
+        var me = GetCurrentThreadId();
+        var attached = fgThread != 0 && fgThread != me && AttachThreadInput(me, fgThread, true);
+        try
+        {
+            BringWindowToTop(hWnd);
+            SetForegroundWindow(hWnd);
+        }
+        finally { if (attached) AttachThreadInput(me, fgThread, false); }
     }
+
+    [LibraryImport("user32.dll")]
+    public static partial nint GetForegroundWindow();
+
+    [LibraryImport("user32.dll")]
+    public static partial uint GetWindowThreadProcessId(nint hWnd, out uint pid);
+
+    [LibraryImport("kernel32.dll")]
+    public static partial uint GetCurrentThreadId();
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool AttachThreadInput(uint idAttach, uint idAttachTo, [MarshalAs(UnmanagedType.Bool)] bool attach);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool BringWindowToTop(nint hWnd);
 }
 
 // ---------------------------------------------------------------------- Volumen (Core Audio)
