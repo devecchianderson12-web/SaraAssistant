@@ -226,7 +226,10 @@ static class WinUi
 
     static Input Key(ushort vk, ushort scan, uint flags) => new() { Type = INPUT_KEYBOARD, U = new InputUnion { Ki = new KeybdInput { Vk = vk, Scan = scan, Flags = flags } } };
 
-    static void Send(params Input[] inputs) => SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>());
+    /// <summary>Cuántos eventos aceptó Windows en el último envío (0 = bloqueado).</summary>
+    public static uint LastSent { get; private set; }
+
+    static void Send(params Input[] inputs) => LastSent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>());
 
     public static void Press(ushort vk) => Send(Key(vk, 0, 0), Key(vk, 0, KEYEVENTF_KEYUP));
 

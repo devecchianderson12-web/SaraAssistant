@@ -219,7 +219,10 @@ static class SelfTest
                 var box = new TextBox { Bounds = new Rectangle(40, 160, 400, 30) };
                 f.Controls.Add(btn); f.Controls.Add(box);
                 f.Show(); f.Activate();
-                await Task.Delay(800);
+                await Task.Delay(500);
+                Native.Win32.BringToFront(f.Handle);
+                await Task.Delay(500);
+                var frontTitle = Native.WinUi.Title(Native.WinUi.Foreground());
                 Cursor.Position = new Point(Screen.PrimaryScreen.Bounds.Left + 10, Screen.PrimaryScreen.Bounds.Top + 10);
                 ScreenEye.Capture();
                 var sb = ScreenEye.LastBounds!.Value;
@@ -237,7 +240,13 @@ static class SelfTest
                 PcControl.TypeText("listo, señor");
                 await Task.Delay(400);
                 var bad = PcControl.PressKeys("tecla+inventada") == null;
-                result = $"clics {clicked}, texto «{box.Text}», tecla inventada rechazada {bad}";
+                var target = PcControl.ToScreen(bx, by);
+                result = $"clics {clicked}, texto «{box.Text}», tecla inventada rechazada {bad} · al frente «{frontTitle}» · mouse en {Cursor.Position} (botón en {target}) · Windows aceptó mouse {PcControl.LastSent}, teclado {Native.WinUi.LastSent}";
+                using (var bmp = new Bitmap(sb.Width, sb.Height))
+                {
+                    using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(sb.Location, Point.Empty, sb.Size);
+                    bmp.Save(Path.Combine(dir, "control.png"));
+                }
                 if (clicked != 1 || box.Text != "listo, señor" || !bad) throw new InvalidOperationException(result);
             });
             Ok("manejar la PC", result);

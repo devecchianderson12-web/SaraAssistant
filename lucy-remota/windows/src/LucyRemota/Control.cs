@@ -13,8 +13,20 @@ static partial class PcControl
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetCursorPos(int x, int y);
 
-    [LibraryImport("user32.dll")]
-    private static partial void mouse_event(uint flags, int dx, int dy, int data, nuint extra);
+    [StructLayout(LayoutKind.Sequential)]
+    struct MouseInput { public int Dx, Dy; public int Data; public uint Flags, Time; public nint Extra; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MouseEvent { public uint Type; public MouseInput Mi; }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern uint SendInput(uint count, MouseEvent[] inputs, int size);
+
+    /// <summary>Cuántos eventos del mouse aceptó Windows la última vez (0 = bloqueado).</summary>
+    public static uint LastSent { get; private set; }
+
+    static void mouse_event(uint flags, int dx, int dy, int data, nuint extra) =>
+        LastSent = SendInput(1, [new MouseEvent { Type = 0 /* INPUT_MOUSE */, Mi = new MouseInput { Dx = dx, Dy = dy, Data = data, Flags = flags } }], Marshal.SizeOf<MouseEvent>());
 
     [LibraryImport("user32.dll")]
     private static partial void keybd_event(byte vk, byte scan, uint flags, nuint extra);

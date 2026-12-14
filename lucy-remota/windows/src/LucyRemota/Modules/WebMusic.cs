@@ -303,7 +303,47 @@ static partial class WebMusic
     /// </summary>
     public static async Task<bool> SearchAsync(nint h, string query, CancellationToken ct)
     {
-        if (!await FocusAsync(h, ct)) return false;
+        if (await TypeSearchAsync(h, query, ct)) return true;
+        return await SearchWithoutKeyboardAsync(h, query, ct);
+    }
+
+    /// <summary>
+    /// Sin teclado (Windows no dejó escribirle): pone el texto en el buscador con la accesibilidad y manda
+    /// Enter como mensaje a la página. No hace falta que la ventana esté al frente.
+    /// </summary>
+    static async Task<bool> SearchWithoutKeyboardAsync(nint h, string query, CancellationToken ct)
+    {
+        var box = await Task.Run(() => FindSearchBox(h), ct);
+        if (box == null) { Log.Write("Música: no encontré el buscador para escribir sin teclado"); return false; }
+        try
+        {
+            if (!box.TryGetCurrentPattern(ValuePattern.Pattern, out var vp)) return false;
+            try { box.SetFocus(); } catch (Exception) { }
+            ((ValuePattern)vp).SetValue(query);
+            await Task.Delay(150, ct);
+            var page = WinUi.Child(h, "Chrome_RenderWidgetHostHWND");
+            if (page == 0) page = h;
+            WinUi.PostKey(page, WinUi.VK_RETURN, '\r');
+            Log.Write("Música: escribí la búsqueda sin teclado (accesibilidad + Enter por mensaje)");
+            return true;
+        }
+        catch (Exception e) when (e is ElementNotAvailableException or InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            Log.Write("Música: no pude escribir sin teclado: " + e.Message);
+            return false;
+        }
+    }
+
+    static string BoxValue(AutomationElement? box)
+    {
+        try { return box != null && box.TryGetCurrentPattern(ValuePattern.Pattern, out var v) ? ((ValuePattern)v).Current.Value ?? "" : ""; }
+        catch (Exception) { return ""; }
+    }
+
+    /// <summary>Con el teclado, como una persona. false si el texto no llegó al buscador.</summary>
+    static async Task<bool> TypeSearchAsync(nint h, string query, CancellationToken ct)
+    {
+        if (!await FocusAsync(h, ct)) { Log.Write("Música: Windows no dejó traer la ventana al frente para escribir"); return false; }
         var box = await Task.Run(() => FindSearchBox(h), ct);
         var focused = false;
         if (box != null)
@@ -322,6 +362,14 @@ static partial class WebMusic
         WinUi.Chord(WinUi.VK_CONTROL, WinUi.VK_A);
         WinUi.Type(query);
         await Task.Delay(150, ct);
+        // ¿Llegó lo tecleado? (si el buscador no se puede leer, se confía en el teclado)
+        var readable = false;
+        try { readable = box != null && box.TryGetCurrentPattern(ValuePattern.Pattern, out _); } catch (Exception) { }
+        if (readable && !BoxValue(box).Contains(query, StringComparison.OrdinalIgnoreCase))
+        {
+            Log.Write($"Música: lo tecleado no llegó al buscador (enviados {WinUi.LastSent}, frente «{WinUi.Title(WinUi.Foreground())}»)");
+            return false;
+        }
         WinUi.Press(WinUi.VK_RETURN);
         return true;
     }
