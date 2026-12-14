@@ -19,7 +19,17 @@ if (!sherpaAar.isFile) {
 /** «1.5.2» del archivo VERSION de Sara. */
 val saraVersion: List<Int> = file("VERSION").readText().trim().split('.').map { it.toInt() }
 
+// Visuales (mapa mental, anillo, galaxia…): la misma página que Lucy, en lucy-remota/visuales.
+// Se copian a assets/visuales al compilar para no tener dos copias en el repositorio.
+val saraVisualesDir = layout.buildDirectory.dir("generated/saraVisuales")
+val copySaraVisuales by tasks.registering(Sync::class) {
+    from(rootProject.file("lucy-remota/visuales")) { include("*.html", "*.js", "*.txt") }
+    into(saraVisualesDir.map { it.dir("visuales") })
+}
+tasks.named("preBuild") { dependsOn(copySaraVisuales) }
+
 android {
+    sourceSets["main"].assets.srcDir(saraVisualesDir)
     namespace = "com.sara.assistant"
     compileSdk = 35
 

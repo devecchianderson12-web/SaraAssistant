@@ -83,7 +83,7 @@
       ctx.shadowColor = color(t, 0.8);
       ctx.shadowBlur = r * 0.08;
       ctx.fillStyle = color(t + 1.5, (170 + 85 * energia) / 255);
-      ctx.fillText("L U C Y", cx, cy + r * 1.12);
+      ctx.fillText((window.LucyNombre || "Lucy").toUpperCase().split("").join(" "), cx, cy + r * 1.12);
       ctx.shadowBlur = 0;
     }
 

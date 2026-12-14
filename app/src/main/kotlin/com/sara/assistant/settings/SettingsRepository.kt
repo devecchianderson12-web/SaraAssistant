@@ -71,6 +71,8 @@ data class SaraSettings(
     val carMode: Boolean = true,
     /** Personalidad: «formal» (JARVIS, «señor»; la de fábrica), «formal-senora», «informal» (la de toda la vida) o «humor». */
     val personality: String = "formal",
+    /** Cómo se ve Sara: mapa mental (de fábrica), anillo, galaxia… (los mismos visuales que Lucy). */
+    val visual: String = "mapa",
     /** Activación con «Ey Sara» (true, menos falsas activaciones) o con «Sara» sola. */
     val heySara: Boolean = false,
     /** Mostrar la esfera a pantalla completa al llamarla fuera de la app (también bloqueado). */
@@ -157,6 +159,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         val morningBriefing = booleanPreferencesKey("morning_briefing")
         val carMode = booleanPreferencesKey("car_mode")
         val personality = stringPreferencesKey("personality")
+        val visual = stringPreferencesKey("visual")
         val heySara = booleanPreferencesKey("hey_sara_v2")
         val sphereOverlay = booleanPreferencesKey("sphere_overlay")
         val micChoice = stringPreferencesKey("mic_choice")
@@ -209,6 +212,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
             carMode = this[Keys.carMode] ?: d.carMode,
             // «amiga» era la de fábrica de antes: ahora la de fábrica es JARVIS (la informal se elige en Ajustes).
             personality = (this[Keys.personality] ?: d.personality).let { if (it == "amiga") "formal" else it },
+            visual = this[Keys.visual] ?: d.visual,
             aiProvider = this[Keys.aiProvider].toEnum(d.aiProvider),
             continuousConversation = this[Keys.continuousConversation] ?: d.continuousConversation,
             heySara = this[Keys.heySara] ?: d.heySara,
@@ -259,6 +263,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         this[Keys.morningBriefing] = s.morningBriefing
         this[Keys.carMode] = s.carMode
         this[Keys.personality] = s.personality
+        this[Keys.visual] = s.visual
         this[Keys.aiProvider] = s.aiProvider.name
         this[Keys.continuousConversation] = s.continuousConversation
         this[Keys.heySara] = s.heySara

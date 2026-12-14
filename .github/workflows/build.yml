@@ -126,6 +126,8 @@ jobs:
             test "$(adb logcat -d | grep -c 'Resultado \[hecho')" -ge 2 || (echo "::error::Las órdenes de prueba no terminaron bien en el emulador"; exit 1)
             adb shell input tap 160 601 || true
             sleep 3
+            # Pantalla de inicio con el visual (mapa mental) dibujado.
+            adb exec-out screencap -p > ajustes0.png || true
             # Pestaña Ajustes (abajo a la derecha) y recorrido. Cada línea corre aparte: coordenadas fijas
             # de esta pantalla de emulador (320x640).
             adb shell input tap 272 601 || true

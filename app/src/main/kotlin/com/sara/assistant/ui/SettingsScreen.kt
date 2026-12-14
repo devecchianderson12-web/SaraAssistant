@@ -310,6 +310,17 @@ fun SettingsScreen(
                     else -> "La Sara de toda la vida: cercana y con «vos». Siempre corto y al grano."
                 },
             ) { v -> actions.update { it.copy(personality = v) } }
+            OptionChips(
+                "Cómo se ve Sara (los mismos 10 visuales de Lucy, con sus animaciones)",
+                SaraVisualView.OPTIONS,
+                settings.visual,
+                subtitle = "El mapa mental enciende la rama de lo que Sara está haciendo.",
+            ) { v -> actions.update { it.copy(visual = v) } }
+            var picker by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+            androidx.compose.material3.OutlinedButton(onClick = { picker = true }) {
+                androidx.compose.material3.Text("▶  Verlos animados y elegir")
+            }
+            if (picker) VisualPicker(settings.visual, onPick = { v -> actions.update { it.copy(visual = v) }; picker = false }, onDismiss = { picker = false })
             SwitchRow(
                 "Esfera al llamarla",
                 if (system.canOpenAppsFromBackground) "Aparece en el centro sobre cualquier pantalla, también bloqueada"

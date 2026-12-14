@@ -14,7 +14,7 @@
   // nome, chave de cor, folhas
   // nombre, clave de color, hojas (las hojas «$pc» y «$voz» se cambian por los datos reales)
   var RAMOS = (window.LucyRamos && window.LucyRamos.length === 7) ? window.LucyRamos : [
-    ["Voz", "ouvindo", ["micrófono", "escucha «Lucy»", "$voz"]],
+    ["Voz", "ouvindo", ["micrófono", "escucha «" + (window.LucyNombre || "Lucy") + "»", "$voz"]],
     ["Cerebro", "pensando", ["Gemini", "personalidad", "memoria"]],
     ["Computadora", "falando", ["$pc", "programas", "pantalla en vivo"]],
     ["Archivos", "falando", ["buscar", "leer PDF y Word", "papelera"]],
@@ -80,7 +80,7 @@
         var ca = Math.cos(la);
         var alinh = ca > 0.2 ? "left" : ca < -0.2 ? "right" : "center";
         folhas.push({
-          nome: lista[li] === "$pc" ? ((window.LucyDatos && window.LucyDatos.pc) || "tu PC") : lista[li] === "$voz" ? ((window.LucyDatos && window.LucyDatos.voz) || "voz de Lucy") : lista[li],
+          nome: lista[li] === "$pc" ? ((window.LucyDatos && window.LucyDatos.pc) || "tu PC") : lista[li] === "$voz" ? ((window.LucyDatos && window.LucyDatos.voz) || "voz de " + (window.LucyNombre || "Lucy")) : lista[li],
           c: curva(px, py, lx, ly, -0.12),
           x: lx, y: ly,
           alinh: alinh,
@@ -451,7 +451,7 @@
         }
         ctx.globalAlpha = 1;
         ctx.font = "800 17px " + FONTE;
-        ctx.fillText("L U C Y", 0, 6);
+        ctx.fillText((window.LucyNombre || "Lucy").toUpperCase().split("").join(" "), 0, 6);
       }
       ctx.restore();
     }

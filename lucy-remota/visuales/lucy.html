@@ -43,6 +43,18 @@
 <script>
 "use strict";
 // Registro de visuales (cada archivo llama LucyVisuales.registrar({...})).
+// Nombre de la asistente (?nombre=Sara en Sara; Lucy por defecto).
+window.LucyNombre = (new URLSearchParams(location.search).get("nombre") || "Lucy").replace(/[^A-Za-zÁÉÍÓÚáéíóúÑñ ]/g, "").slice(0, 12) || "Lucy";
+// Sin PC (Sara): la rama «Computadora» del mapa mental pasa a ser «Apps» del teléfono.
+if (new URLSearchParams(location.search).get("sinpc") === "1") window.LucyRamos = [
+  ["Voz", "ouvindo", ["micrófono", "escucha «" + window.LucyNombre + "»", "$voz"]],
+  ["Cerebro", "pensando", ["Gemini", "personalidad", "memoria"]],
+  ["Apps", "falando", ["abrir apps", "Bluetooth", "linterna"]],
+  ["Avisos", "falando", ["notificaciones", "agenda", "batería"]],
+  ["Música", "ouvindo", ["volumen", "Spotify", "YouTube"]],
+  ["Teléfono", "pensando", ["WhatsApp", "llamadas", "alarmas"]],
+  ["Seguridad", "erro", ["confirmación", "permisos", "nunca pisa nada"]],
+];
 window.LucyVisuales = { lista: [], registrar(def) {
   if (!def || typeof def.id !== "string" || typeof def.criar !== "function") return false;
   const i = this.lista.findIndex((d) => d.id === def.id);
@@ -176,14 +188,17 @@ window.LucyVisuales = { lista: [], registrar(def) {
       b.type = "button";
       const cv = document.createElement("canvas");
       const tx = document.createElement("div");
-      const nb = document.createElement("b"); nb.textContent = d.nome || d.id;
-      const sp = document.createElement("span"); sp.textContent = d.descricao || "";
+      const nb = document.createElement("b"); nb.textContent = nombrar(d.nome || d.id);
+      const sp = document.createElement("span"); sp.textContent = nombrar(d.descricao || "");
       tx.append(nb, sp); b.append(cv, tx); g.append(b);
       b.addEventListener("click", () => { usar(d.id); cerrarElegir(); avisar({ tipo: "visual", id: d.id }); });
       return { d, cv, inst: crear(d) };
     });
     $("elegir").classList.add("ver");
+    // Algunos teléfonos abren la ventana con alto 0 al principio: se usa el alto de la pantalla.
+    $("elegir").style.minHeight = (window.innerHeight < 300 ? (screen.height || 640) : window.innerHeight) + "px";
   }
+  function nombrar(t) { return String(t).replace(/Lucy/g, window.LucyNombre); }
   function cerrarElegir() { $("elegir").classList.remove("ver"); tarjetas = []; }
   $("volver").addEventListener("click", () => { cerrarElegir(); avisar({ tipo: "cerrar" }); });
   const ESTADOS_DEMO = ["listening", "thinking", "speaking"];
@@ -244,6 +259,8 @@ window.LucyVisuales = { lista: [], registrar(def) {
 
   // Parámetros de la dirección: ?visual=mapa&pie=0&transparente=1
   const p = new URLSearchParams(location.search);
+  document.title = window.LucyNombre;
+  document.querySelector("#elegir h1 b").textContent = window.LucyNombre;
   usar(p.get("visual") || "mapa");
   if (p.get("pie") === "0") window.lucy.pie(false);
   if (p.get("transparente") === "1") window.lucy.transparente(true);

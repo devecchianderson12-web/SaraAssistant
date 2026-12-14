@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import com.lucyremota.nucleo.model.AssistantState
@@ -59,7 +62,7 @@ class LucyVisualView private constructor(context: Context) : WebView(context) {
             }
         }
         val id = visual.filter { it.isLetterOrDigit() }.ifBlank { "mapa" }
-        loadUrl("file:///android_asset/visuales/lucy.html?visual=$id&transparente=1&pie=${if (footer) 1 else 0}")
+        loadUrl("file:///android_asset/visuales/lucy.html?visual=$id&transparente=1&pie=${if (footer) 1 else 0}$PAGE_EXTRA")
     }
 
     /** Sólo se mira: los toques pasan a la app (tocar = hablar con Lucy o cerrar la capa). */
@@ -127,6 +130,9 @@ class LucyVisualView private constructor(context: Context) : WebView(context) {
     }
 }
 
+/** Parámetros propios de la app para la página de los visuales (en Sara: nombre y sin PC). */
+private const val PAGE_EXTRA = ""
+
 /**
  * Visual de Lucy para Compose. Tocar en cualquier parte la activa (como el círculo de antes).
  * [fallback] se muestra si el teléfono no puede abrir el WebView.
@@ -178,10 +184,18 @@ fun VisualPicker(current: String, onPick: (String) -> Unit, onDismiss: () -> Uni
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
     ) {
         val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+        // Alto y ancho fijos de la pantalla: dentro de un diálogo el WebView quedaba con alto 0 y la
+        // grilla se veía vacía (sólo el título y «Volver»).
+        val cfg = androidx.compose.ui.platform.LocalConfiguration.current
         AndroidView(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .width(cfg.screenWidthDp.dp)
+                .height(cfg.screenHeightDp.dp),
             factory = { ctx ->
                 WebView(ctx).apply {
+                    layoutParams = android.view.ViewGroup.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
                     setBackgroundColor(Color.BLACK)
                     settings.javaScriptEnabled = true
                     settings.allowFileAccess = false
@@ -203,7 +217,7 @@ fun VisualPicker(current: String, onPick: (String) -> Unit, onDismiss: () -> Uni
                         override fun onPageFinished(view: WebView, url: String) { view.evaluateJavascript("lucy.elegir()", null) }
                     }
                     val id = current.filter { it.isLetterOrDigit() }.ifBlank { "mapa" }
-                    loadUrl("file:///android_asset/visuales/lucy.html?visual=$id&pie=0")
+                    loadUrl("file:///android_asset/visuales/lucy.html?visual=$id&pie=0$PAGE_EXTRA")
                 }
             },
             onRelease = { runCatching { it.destroy() } },
