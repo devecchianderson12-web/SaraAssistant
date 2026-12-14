@@ -10,6 +10,7 @@ import android.webkit.WebViewClient
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -164,3 +165,49 @@ fun LucyVisual(
         )
     }
 }
+
+/**
+ * Elegir el visual viéndolos: la misma grilla de la PC, con cada visual animado (escuchando,
+ * pensando, hablando). Tocar uno lo elige; «Volver» cierra sin cambiar.
+ */
+@SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
+@Composable
+fun VisualPicker(current: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    setBackgroundColor(Color.BLACK)
+                    settings.javaScriptEnabled = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    addJavascriptInterface(object {
+                        @android.webkit.JavascriptInterface
+                        fun mensaje(json: String) {
+                            val o = runCatching { JSONObject(json) }.getOrNull() ?: return
+                            main.post {
+                                when (o.optString("tipo")) {
+                                    "visual" -> o.optString("id").takeIf { id -> LucyVisualView.OPTIONS.any { it.first == id } }?.let(onPick)
+                                    "cerrar" -> onDismiss()
+                                }
+                            }
+                        }
+                    }, "LucyHost")
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest) = true
+                        override fun onPageFinished(view: WebView, url: String) { view.evaluateJavascript("lucy.elegir()", null) }
+                    }
+                    val id = current.filter { it.isLetterOrDigit() }.ifBlank { "mapa" }
+                    loadUrl("file:///android_asset/visuales/lucy.html?visual=$id&pie=0")
+                }
+            },
+            onRelease = { runCatching { it.destroy() } },
+        )
+    }
+}
+

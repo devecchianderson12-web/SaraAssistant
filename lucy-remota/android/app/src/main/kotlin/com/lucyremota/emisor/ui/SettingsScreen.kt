@@ -311,11 +311,16 @@ fun SettingsScreen(
                 },
             ) { v -> actions.update { it.copy(personality = v) } }
             OptionChips(
-                "Cómo se ve Lucy",
+                "Cómo se ve Lucy (los mismos 10 visuales de Lucy PC, con sus animaciones)",
                 LucyVisualView.OPTIONS,
                 settings.visual,
                 subtitle = "El mapa mental enciende la rama de lo que Lucy está haciendo.",
             ) { v -> actions.update { it.copy(visual = v) } }
+            var picker by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+            androidx.compose.material3.OutlinedButton(onClick = { picker = true }) {
+                androidx.compose.material3.Text("▶  Verlos animados y elegir")
+            }
+            if (picker) VisualPicker(settings.visual, onPick = { v -> actions.update { it.copy(visual = v) }; picker = false }, onDismiss = { picker = false })
             SwitchRow(
                 "Esfera al llamarla",
                 if (system.canOpenAppsFromBackground) "Aparece en el centro sobre cualquier pantalla, también bloqueada"
@@ -425,51 +430,20 @@ fun SettingsScreen(
                 else -> PHONE
             }
             OptionChips(
-                "Voces gratis y sin Internet (se bajan una vez)",
-                com.lucyremota.nucleo.voice.PiperVoice.entries.map { "piper:" + it.name to (if (it == com.lucyremota.nucleo.voice.PiperVoice.DANIELA) "Lucy (Daniela) · Argentina" else "${it.label} · ${it.country}") },
-                current,
-                subtitle = if (settings.usePiper) "Mujer, de ${settings.piperVoice.country}. Pesa ${settings.piperVoice.megabytes} MB y se baja sola por Wi-Fi. No hay voces gratis de Chile, Uruguay ni Colombia."
-                else "Daniela (Argentina), Claude (México) y Sharvard (España): todas las voces femeninas en español que hay gratis.",
-            ) { id ->
-                val voice = com.lucyremota.nucleo.voice.PiperVoice.valueOf(id.removePrefix("piper:"))
-                actions.update { it.copy(usePiper = true, piperVoice = voice, geminiVoice = "") }
-                actions.downloadPiper(false)
-            }
-            OptionChips(
                 "Voces de Jarvis en español latino (Gemini, con Internet) · tocá una para escucharla",
                 com.lucyremota.emisor.voice.GeminiVoice.entries.map { "jarvis:" + it.name to it.label },
                 current,
                 subtitle = com.lucyremota.emisor.voice.GeminiVoice.entries.firstOrNull { "jarvis:" + it.name == current }
-                    ?.let { "${it.label}: ${it.description}. Gratis con cupo diario chico: si se acaba o no hay Internet, habla la voz de Lucy." }
-                    ?: "Las 8 voces de Jarvis hablando en español. Si se acaba el cupo gratis o no hay Internet, habla la voz de Lucy.",
+                    ?.let { "${it.label}: ${it.description}. Gratis, con Internet (sin Internet habla la voz del teléfono)." }
+                    ?: "Las 8 voces de Jarvis hablando en español.",
             ) { id ->
-                // La voz de Lucy (Daniela) queda de respaldo.
                 val voice = com.lucyremota.emisor.voice.GeminiVoice.valueOf(id.removePrefix("jarvis:"))
-                actions.update { it.copy(geminiVoice = voice.name, usePiper = true) }
-                actions.downloadPiper(false)
+                actions.update { it.copy(geminiVoice = voice.name, usePiper = false) }
                 com.lucyremota.emisor.voice.GeminiVoiceSample.play(context, voice) // la escuchás al elegirla
             }
             com.lucyremota.emisor.voice.GeminiVoice.entries.firstOrNull { "jarvis:" + it.name == current }?.let { voice ->
                 androidx.compose.material3.OutlinedButton(onClick = { com.lucyremota.emisor.voice.GeminiVoiceSample.play(context, voice) }) {
                     androidx.compose.material3.Text("▶  Escuchar a ${voice.label}")
-                }
-            }
-            OptionChips(
-                "Otras",
-                listOf(PHONE to "Voz del teléfono") + NATURAL_VOICES,
-                current,
-                subtitle = when {
-                    current == PHONE -> "La voz que trae tu teléfono (más robótica)."
-                    !settings.usePiper -> if (system.azureConfigured) "Voz natural de Microsoft (necesita Internet)." else "Esta voz necesita una clave de Azure Speech."
-                    else -> "Las de Microsoft necesitan una clave de Azure Speech."
-                },
-            ) { id ->
-                when (id) {
-                    PHONE -> actions.update { it.copy(usePiper = false, geminiVoice = "", voiceMode = EngineMode.OFFLINE) }
-                    else -> {
-                        actions.update { it.copy(usePiper = false, geminiVoice = "", onlineVoice = OnlineVoiceType.AZURE, onlineVoiceId = id, voiceMode = EngineMode.AUTOMATIC) }
-                        if (!system.azureConfigured) azureDialog = true
-                    }
                 }
             }
             if (settings.usePiper) {

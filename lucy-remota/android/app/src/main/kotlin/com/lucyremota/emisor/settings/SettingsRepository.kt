@@ -99,11 +99,11 @@ data class SaraSettings(
     /** «Repetir tu orden cuando la menciones»: apagado = un tono cuando la hizo (no la dicta). */
     val repeatCommands: Boolean = false,
     /** Voz «Daniela» (Piper, Argentina, sin Internet). */
-    val usePiper: Boolean = true,
+    val usePiper: Boolean = false,
     /** Cuál de las voces de Piper. */
     val piperVoice: com.lucyremota.nucleo.voice.PiperVoice = com.lucyremota.nucleo.voice.PiperVoice.DANIELA,
     /** Voz de Jarvis (Gemini) en español: «KORE», «CHARON»…; vacío = la voz de Lucy. */
-    val geminiVoice: String = "",
+    val geminiVoice: String = "KORE",
 )
 
 private val Context.dataStore by preferencesDataStore(name = "lucy_settings")
@@ -227,9 +227,10 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
             quickResponse = this[Keys.quickResponse] ?: d.quickResponse,
             chatFollowUp = this[Keys.chatFollowUp] ?: d.chatFollowUp,
             repeatCommands = this[Keys.repeatCommands] ?: d.repeatCommands,
-            usePiper = this[Keys.usePiper] ?: d.usePiper,
+            // Sólo las 8 voces de Jarvis: las de Piper (Daniela, Claude, Sharvard) ya no se usan.
+            usePiper = false,
             piperVoice = this[Keys.piperVoice].toEnum(d.piperVoice),
-            geminiVoice = this[Keys.geminiVoice] ?: d.geminiVoice,
+            geminiVoice = (this[Keys.geminiVoice] ?: d.geminiVoice).ifBlank { "KORE" },
         )
     }
 

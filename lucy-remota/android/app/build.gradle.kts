@@ -140,6 +140,7 @@ dependencies {
     implementation(libs.commons.compress)
     // IA conversacional (Claude) con el SDK oficial de Anthropic.
     implementation(libs.anthropic.java)
+    implementation(libs.okhttp) // voz de Jarvis por Gemini Live
     implementation(libs.kotlin.reflect)
 
     testImplementation(libs.junit)

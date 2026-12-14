@@ -75,8 +75,10 @@ class GeminiVoiceEngine(
     override val displayName = "Voces de Jarvis (Gemini)"
     override val isOnline = false // se encarga ella misma de volver a la voz de Sara sin Internet
 
-    /** Hasta cuándo no se le pide a Gemini (se acabó el cupo o falló). */
+    /** Hasta cuándo no se le pide a Gemini (falló todo). */
     @Volatile private var pausedUntil = 0L
+    /** Hasta cuándo no se usa la voz de Gemini común (se acabó su cupo chico): mientras, habla por Gemini Live. */
+    @Volatile private var ttsPausedUntil = 0L
 
     override suspend fun availability(): Availability = Availability.Available
 
@@ -107,9 +109,23 @@ class GeminiVoiceEngine(
         }
     }
 
-    /** Pide el audio a Gemini (PCM 16 bits mono). null si no se pudo. */
-    private suspend fun synthesize(v: GeminiVoice, text: String): PcmClip? = withContext(Dispatchers.IO) {
-        val k = key()?.takeIf { it.isNotBlank() } ?: return@withContext null
+    /**
+     * La frase con la voz elegida: primero la voz de Gemini común; si se acabó su cupo (pasa enseguida)
+     * o falla, la MISMA voz por Gemini Live. null sólo si fallan las dos (sin Internet).
+     */
+    private suspend fun synthesize(v: GeminiVoice, text: String): PcmClip? {
+        val k = key()?.takeIf { it.isNotBlank() } ?: return null
+        if (System.currentTimeMillis() >= ttsPausedUntil) tts(k, v, text)?.let { return it }
+        val live = withContext(Dispatchers.IO) { GeminiLiveSpeech.speak(k, v.apiName, text, STYLE, LIVE_TIMEOUT_MS) }
+        if (live == null) {
+            pausedUntil = System.currentTimeMillis() + 60_000L
+            logger.w(TAG, "Voces de Jarvis: tampoco anduvo Gemini Live; un minuto con la voz del teléfono")
+        }
+        return live
+    }
+
+    /** La voz de Gemini común (PCM 16 bits mono). null si no se pudo. */
+    private suspend fun tts(k: String, v: GeminiVoice, text: String): PcmClip? = withContext(Dispatchers.IO) {
         for (model in MODELS) {
             val body = JSONObject()
                 .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", "$STYLE\n$text")))))
@@ -141,19 +157,19 @@ class GeminiVoiceEngine(
                     }
                     404 -> continue // ese modelo ya no está: se prueba el siguiente
                     429 -> {
-                        // Se acabó el cupo gratis: un rato con la voz de Sara.
-                        pausedUntil = System.currentTimeMillis() + 30 * 60_000L
-                        logger.w(TAG, "Voces de Jarvis: se acabó el cupo gratis de Gemini; habla la voz de Sara por 30 minutos")
+                        // Se acabó el cupo gratis de la voz común: sigue la misma voz por Gemini Live.
+                        ttsPausedUntil = System.currentTimeMillis() + 60 * 60_000L
+                        logger.w(TAG, "Voces de Jarvis: se acabó el cupo de la voz común; sigo con la misma voz por Gemini Live")
                         return@withContext null
                     }
                     else -> {
-                        pausedUntil = System.currentTimeMillis() + 2 * 60_000L
+                        ttsPausedUntil = System.currentTimeMillis() + 5 * 60_000L
                         logger.w(TAG, "Voces de Jarvis: Gemini respondió $code")
                         return@withContext null
                     }
                 }
             } catch (e: Exception) {
-                pausedUntil = System.currentTimeMillis() + 60_000L
+                ttsPausedUntil = System.currentTimeMillis() + 60_000L
                 logger.w(TAG, "Voces de Jarvis: sin respuesta (${e.javaClass.simpleName})")
                 return@withContext null
             } finally {
@@ -165,7 +181,8 @@ class GeminiVoiceEngine(
 
     private companion object {
         const val TAG = "VozJarvis"
-        const val TIMEOUT_MS = 7_000L
+        const val TIMEOUT_MS = 12_000L
+        const val LIVE_TIMEOUT_MS = 9_000L
         const val MAX_CACHED = 140
         val MODELS = listOf("gemini-2.5-flash-preview-tts", "gemini-2.5-flash-tts", "gemini-2.5-pro-preview-tts")
         // El mismo acento que las muestras de «Escuchar» (y que Lucy en la PC).

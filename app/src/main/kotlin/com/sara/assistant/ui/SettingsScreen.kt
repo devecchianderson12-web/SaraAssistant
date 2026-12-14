@@ -419,51 +419,20 @@ fun SettingsScreen(
                 else -> PHONE
             }
             OptionChips(
-                "Voces gratis y sin Internet (se bajan una vez)",
-                com.sara.core.voice.PiperVoice.entries.map { "piper:" + it.name to "${it.label} · ${it.country}" },
-                current,
-                subtitle = if (settings.usePiper) "Mujer, de ${settings.piperVoice.country}. Pesa ${settings.piperVoice.megabytes} MB y se baja sola por Wi-Fi. No hay voces gratis de Chile, Uruguay ni Colombia."
-                else "Daniela (Argentina), Claude (México) y Sharvard (España): todas las voces femeninas en español que hay gratis.",
-            ) { id ->
-                val voice = com.sara.core.voice.PiperVoice.valueOf(id.removePrefix("piper:"))
-                actions.update { it.copy(usePiper = true, piperVoice = voice, geminiVoice = "") }
-                actions.downloadPiper(false)
-            }
-            OptionChips(
                 "Voces de Jarvis en español latino (Gemini, con Internet) · tocá una para escucharla",
                 com.sara.assistant.voice.GeminiVoice.entries.map { "jarvis:" + it.name to it.label },
                 current,
                 subtitle = com.sara.assistant.voice.GeminiVoice.entries.firstOrNull { "jarvis:" + it.name == current }
-                    ?.let { "${it.label}: ${it.description}. Gratis con cupo diario chico: si se acaba o no hay Internet, habla la voz de Sara." }
-                    ?: "Las 8 voces de Jarvis hablando en español. Si se acaba el cupo gratis o no hay Internet, habla la voz de Sara.",
+                    ?.let { "${it.label}: ${it.description}. Gratis, con Internet (sin Internet habla la voz del teléfono)." }
+                    ?: "Las 8 voces de Jarvis hablando en español.",
             ) { id ->
-                // La voz de Sara (Daniela) queda de respaldo.
                 val voice = com.sara.assistant.voice.GeminiVoice.valueOf(id.removePrefix("jarvis:"))
-                actions.update { it.copy(geminiVoice = voice.name, usePiper = true) }
-                actions.downloadPiper(false)
+                actions.update { it.copy(geminiVoice = voice.name, usePiper = false) }
                 com.sara.assistant.voice.GeminiVoiceSample.play(context, voice) // la escuchás al elegirla
             }
             com.sara.assistant.voice.GeminiVoice.entries.firstOrNull { "jarvis:" + it.name == current }?.let { voice ->
                 androidx.compose.material3.OutlinedButton(onClick = { com.sara.assistant.voice.GeminiVoiceSample.play(context, voice) }) {
                     androidx.compose.material3.Text("▶  Escuchar a ${voice.label}")
-                }
-            }
-            OptionChips(
-                "Otras",
-                listOf(PHONE to "Voz del teléfono") + NATURAL_VOICES,
-                current,
-                subtitle = when {
-                    current == PHONE -> "La voz que trae tu teléfono (más robótica)."
-                    !settings.usePiper -> if (system.azureConfigured) "Voz natural de Microsoft (necesita Internet)." else "Esta voz necesita una clave de Azure Speech."
-                    else -> "Las de Microsoft necesitan una clave de Azure Speech."
-                },
-            ) { id ->
-                when (id) {
-                    PHONE -> actions.update { it.copy(usePiper = false, geminiVoice = "", voiceMode = EngineMode.OFFLINE) }
-                    else -> {
-                        actions.update { it.copy(usePiper = false, geminiVoice = "", onlineVoice = OnlineVoiceType.AZURE, onlineVoiceId = id, voiceMode = EngineMode.AUTOMATIC) }
-                        if (!system.azureConfigured) azureDialog = true
-                    }
                 }
             }
             if (settings.usePiper) {
