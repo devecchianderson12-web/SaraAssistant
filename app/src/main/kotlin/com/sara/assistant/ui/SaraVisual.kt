@@ -162,7 +162,8 @@ fun SaraVisual(
     fallback: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val view = remember { SaraVisualView.create(context, visual, transparent = false) }
+    // Transparente: el visual flota sobre el fondo de la app, sin recuadro.
+    val view = remember { SaraVisualView.create(context, visual, transparent = true) }
     if (view == null) {
         fallback()
         return
