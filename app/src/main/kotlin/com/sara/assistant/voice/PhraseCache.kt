@@ -112,3 +112,45 @@ object PcmPlayer {
         null
     }.getOrNull()
 }
+
+/** Reproduce audio a medida que llega (la voz en vivo): suena con el primer pedazo. */
+class PcmStream(private val sampleRate: Int, volume: Float) : AutoCloseable {
+    private val track = AudioTrack.Builder()
+        .setAudioAttributes(com.sara.assistant.audio.SpeechRoute.attributes())
+        .setAudioFormat(
+            AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(sampleRate)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .build(),
+        )
+        .setBufferSizeInBytes(maxOf(AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT), sampleRate))
+        .setTransferMode(AudioTrack.MODE_STREAM)
+        .build()
+        .apply { setVolume(volume.coerceIn(0f, 1f)) }
+    private var frames = 0L
+    private var started = false
+
+    /** Escribe un pedazo (bloquea si el búfer está lleno, al ritmo de lo que suena). */
+    fun write(pcm: ByteArray) {
+        if (!started) { track.play(); started = true }
+        var off = 0
+        while (off < pcm.size) {
+            val n = track.write(pcm, off, pcm.size - off)
+            if (n <= 0) break
+            off += n
+        }
+        frames += pcm.size / 2
+    }
+
+    /** Espera a que termine de sonar lo escrito. */
+    suspend fun drain() {
+        if (!started) return
+        while (track.playbackHeadPosition.toLong() and 0xFFFFFFFFL < frames && track.playState == AudioTrack.PLAYSTATE_PLAYING) delay(15)
+    }
+
+    override fun close() {
+        runCatching { track.stop() }
+        track.release()
+    }
+}

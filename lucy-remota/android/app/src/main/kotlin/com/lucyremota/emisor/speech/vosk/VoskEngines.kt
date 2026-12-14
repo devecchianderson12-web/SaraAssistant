@@ -152,9 +152,10 @@ class VoskWakeWordEngine(
             quick.acceptWaveForm(audio, audio.size)
             JSONObject(quick.finalResult).optString("text")
         }.getOrDefault("")
-        if (requirePrefix) {
-            if (WakeWordTuning.verifiedWithPrefix(fast)) return true to fast
-        } else if (fast.split(' ').any { it in WakeWordTuning.KEYWORD_ALIASES }) {
+        // El verificador rápido sólo deja ganar al nombre frente a palabras parecidas («luz», «lucas»,
+        // «para», «cara»…): si lo oyó, es un llamado. En el modo «Ey …» ya no se exige además el «ey»
+        // (casi nunca lo oía: en el registro no había ni un llamado aceptado y había que gritar).
+        if (WakeWordTuning.verifiedWithPrefix(fast) || fast.split(' ').any { it in WakeWordTuning.KEYWORD_ALIASES }) {
             return true to fast
         }
         if (sensitivity < 0.3f) return false to fast

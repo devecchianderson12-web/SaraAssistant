@@ -76,8 +76,6 @@ class GeminiVoiceEngine(
     override val displayName = "Voces de Jarvis (Gemini)"
     override val isOnline = false // se encarga ella misma de volver a la voz de Lucy sin Internet
 
-    /** Hasta cuándo no se le pide a Gemini (falló todo). */
-    @Volatile private var pausedUntil = 0L
     /** Hasta cuándo no se usa la voz de Gemini común (se acabó su cupo chico): mientras, habla por Gemini Live. */
     @Volatile private var ttsPausedUntil = 0L
 
@@ -91,30 +89,75 @@ class GeminiVoiceEngine(
 
     override suspend fun prepare(text: String, params: VoiceParams) {
         val v = selected() ?: return fallback().prepare(text, params)
-        if (cache.get(cacheKey(v, text)) == null && System.currentTimeMillis() >= pausedUntil)
-            abandonAfter(TIMEOUT_MS) { synthesize(v, text) }?.let { cache.put(cacheKey(v, text), it) }
+        if (cache.get(cacheKey(v, text)) == null)
+            abandonAfter(TTS_TIMEOUT_MS) { synthesize(v, text) }?.let { cache.put(cacheKey(v, text), it) }
         fallback().prepare(text, params)
     }
 
     override suspend fun speak(text: String, params: VoiceParams): SpeakResult {
         val v = selected() ?: return fallback().speak(text, params)
-        val clip = cache.get(cacheKey(v, text))
-            ?: if (System.currentTimeMillis() < pausedUntil) null
-            else abandonAfter(TIMEOUT_MS) { synthesize(v, text) }.also {
-                // Sin respuesta a tiempo (señal floja, en el auto): la voz del teléfono un rato, así no
-                // se queda esperando en cada frase.
-                if (it == null && System.currentTimeMillis() >= pausedUntil) {
-                    pausedUntil = System.currentTimeMillis() + PAUSE_MS
-                    logger.w(TAG, "Voces de Jarvis: no llegó a tiempo; 5 minutos con la voz del teléfono")
-                }
-            }?.also { if (text.length <= MAX_CACHED) cache.put(cacheKey(v, text), it) }
-        if (clip == null) return fallback().speak(text, params)
+        cache.get(cacheKey(v, text))?.let { return playClip(it, params) }
+        val k = key()?.takeIf { it.isNotBlank() } ?: return fallback().speak(text, params)
+        // 1) En vivo: empieza a sonar con el primer pedazo (~1 s), aunque la frase sea larga.
+        if (speakLive(k, v, text, params.volume)) return SpeakResult.Completed(id)
+        // 2) La voz común, la frase entera (la misma voz).
+        if (System.currentTimeMillis() >= ttsPausedUntil) {
+            abandonAfter(TTS_TIMEOUT_MS) { tts(k, v, text) }?.let { clip ->
+                if (text.length <= MAX_CACHED) cache.put(cacheKey(v, text), clip)
+                return playClip(clip, params)
+            }
+        }
+        // Sólo sin Internet (o Gemini caído): esta frase con la voz del teléfono; la próxima se reintenta.
+        logger.w(TAG, "Voces de Jarvis: no hubo forma de usar ${v.label} (¿sin Internet?); esta frase con la voz del teléfono")
+        return fallback().speak(text, params)
+    }
+
+    private suspend fun playClip(clip: PcmClip, params: VoiceParams): SpeakResult {
         val token = focus.requestSpeech()
         return try {
             PcmPlayer.play(clip, params.volume)
             SpeakResult.Completed(id)
         } finally {
             focus.abandon(token)
+        }
+    }
+
+    /** La frase por Gemini Live, sonando mientras llega. false si no llegó audio a tiempo. */
+    private suspend fun speakLive(k: String, v: GeminiVoice, text: String, volume: Float): Boolean {
+        val live = GeminiLiveSpeech.open(k, v.apiName, text, STYLE)
+        try {
+            val t0 = System.currentTimeMillis()
+            val first = withTimeoutOrNull(FIRST_AUDIO_MS) { live.chunks.receiveCatching().getOrNull() }
+            if (first == null) {
+                logger.w(TAG, "Voces de Jarvis: en vivo no llegó audio en ${System.currentTimeMillis() - t0} ms")
+                return false
+            }
+            logger.d(TAG, "Voz en vivo: primer audio en ${System.currentTimeMillis() - t0} ms")
+            val all = java.io.ByteArrayOutputStream()
+            val token = focus.requestSpeech()
+            try {
+                com.lucyremota.emisor.audio.SpeechRoute.awaitReady()
+                withContext(Dispatchers.IO) {
+                    PcmStream(24_000, volume).use { player ->
+                        player.write(first)
+                        all.write(first)
+                        withTimeoutOrNull(STREAM_MAX_MS) {
+                            for (c in live.chunks) {
+                                kotlinx.coroutines.currentCoroutineContext().let { ctx -> if (ctx[kotlinx.coroutines.Job]?.isActive == false) throw kotlinx.coroutines.CancellationException() }
+                                player.write(c)
+                                all.write(c)
+                            }
+                        }
+                        player.drain()
+                    }
+                }
+            } finally {
+                focus.abandon(token)
+            }
+            if (text.length <= MAX_CACHED && all.size() >= 4_800) cache.put(cacheKey(v, text), PcmClip(all.toByteArray(), 24_000))
+            return true
+        } finally {
+            live.cancel()
         }
     }
 
@@ -134,12 +177,7 @@ class GeminiVoiceEngine(
     private suspend fun synthesize(v: GeminiVoice, text: String): PcmClip? {
         val k = key()?.takeIf { it.isNotBlank() } ?: return null
         if (System.currentTimeMillis() >= ttsPausedUntil) tts(k, v, text)?.let { return it }
-        val live = withContext(Dispatchers.IO) { GeminiLiveSpeech.speak(k, v.apiName, text, STYLE, LIVE_TIMEOUT_MS) }
-        if (live == null) {
-            pausedUntil = System.currentTimeMillis() + PAUSE_MS
-            logger.w(TAG, "Voces de Jarvis: tampoco anduvo Gemini Live; 5 minutos con la voz del teléfono")
-        }
-        return live
+        return withContext(Dispatchers.IO) { GeminiLiveSpeech.speak(k, v.apiName, text, STYLE, LIVE_TIMEOUT_MS) }
     }
 
     /** La voz de Gemini común (PCM 16 bits mono). null si no se pudo. */
@@ -157,7 +195,7 @@ class GeminiVoiceEngine(
                 requestMethod = "POST"
                 doOutput = true
                 connectTimeout = 4_000
-                readTimeout = 6_000
+                readTimeout = 15_000
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("x-goog-api-key", k)
             }
@@ -199,10 +237,13 @@ class GeminiVoiceEngine(
 
     private companion object {
         const val TAG = "VozJarvis"
-        /** Lo máximo que se espera la voz de Gemini antes de hablar con la del teléfono. */
-        const val TIMEOUT_MS = 6_000L
-        const val LIVE_TIMEOUT_MS = 5_000L
-        const val PAUSE_MS = 5 * 60_000L
+        /** Lo máximo que se espera el primer audio en vivo (con buena señal llega en ~1 s). */
+        const val FIRST_AUDIO_MS = 8_000L
+        /** Lo máximo que puede durar una frase en vivo. */
+        const val STREAM_MAX_MS = 60_000L
+        /** La voz común (frase entera), si en vivo no anduvo. */
+        const val TTS_TIMEOUT_MS = 15_000L
+        const val LIVE_TIMEOUT_MS = 15_000L
         const val MAX_CACHED = 140
         val MODELS = listOf("gemini-2.5-flash-preview-tts", "gemini-2.5-flash-tts", "gemini-2.5-pro-preview-tts")
         // El mismo acento que las muestras de «Escuchar» (y que Lucy en la PC).
