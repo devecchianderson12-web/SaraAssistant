@@ -33,7 +33,7 @@
   #elegir h1 b { background: linear-gradient(90deg, var(--fucsia), var(--violeta), var(--dorado)); -webkit-background-clip: text; background-clip: text; color: transparent; }
   #grilla { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; align-content: start; }
   .tarjeta { background: var(--superficie); border: 1px solid var(--linea); border-radius: 14px; overflow: hidden; cursor: pointer; text-align: left; color: inherit; font: inherit; padding: 0; }
-  .tarjeta.actual { border-color: var(--fucsia); box-shadow: 0 0 0 1px var(--fucsia), 0 0 18px rgba(255, 46, 166, .35); }
+  .tarjeta.actual { border-color: var(--fucsia); box-shadow: 0 0 0 1px var(--fucsia), 0 0 18px var(--fucsia); }
   .tarjeta canvas { width: 100%; aspect-ratio: 4 / 3; background: var(--fondo); }
   .tarjeta div { padding: 8px 10px 10px; }
   .tarjeta b { display: block; font-size: 13px; }
@@ -74,13 +74,34 @@ window.LucyVisuales = { lista: [], registrar(def) {
 (function () {
   // Paleta de Lucy con todas las claves que usan los visuales de Jarvis:
   // escuchando = fucsia, pensando = violeta, hablando = dorado.
-  const C = {
+  const LUCY = {
     fundo: "#0B0716", superficie: "#170F2B", linha: "#2E2050", texto: "#F3EAFF", texto2: "#A99BC9",
     primaria: "#FF2EA6", escura: "#965FFF", destaque: "#FFB42E", erro: "#FF4D6D",
     ouvindo: "#FF2EA6", pensando: "#965FFF", falando: "#FFB42E",
     clara: "#FF8FD1", gelo: "#FFE3F4", nucleo: "#FFB42E", ouro: "#FFD27A",
     ciano: "#FF2EA6", violeta: "#965FFF", ambar: "#FFB42E",
   };
+  // Colores de Jarvis (los de fábrica): cada visual con su paleta, como en la PC. «?estetica=lucy» = los de Lucy.
+  const JARVIS = {
+    petroleo: { fundo: "#030605", superficie: "#0A1413", linha: "#16302D", texto: "#9FB3AF", texto2: "#7FA09A",
+      primaria: "#2FB5A8", escura: "#0E5E5A", destaque: "#C6F000", erro: "#E2483B", ouvindo: "#2FB5A8", pensando: "#2FB5A8", falando: "#C6F000" },
+    aurora: { fundo: "#05070F", superficie: "#0B1124", linha: "#1A2444", texto: "#E6F1FF", texto2: "#8FA3BF",
+      ouvindo: "#38E1FF", pensando: "#8B7CFF", falando: "#FFB23F", erro: "#FF5C7A", primaria: "#38E1FF", destaque: "#FFB23F", escura: "#8B7CFF" },
+    aura: { fundo: "#02040B", superficie: "#07102A", linha: "#1B3A7A", texto: "#D6ECFF", texto2: "#7DB8FF",
+      primaria: "#2F7BFF", clara: "#7DB8FF", gelo: "#D6ECFF", nucleo: "#FF7A1A", ouro: "#FFD25A", erro: "#FF5C7A", destaque: "#FFD25A", escura: "#1B3A7A",
+      ouvindo: "#7DB8FF", pensando: "#2F7BFF", falando: "#FFD25A" },
+    nuvem: { fundo: "#041012", superficie: "#08201F", linha: "#12403D", texto: "#F0EEE9", texto2: "#8FB8B2",
+      primaria: "#2BA79B", escura: "#1E7F7A", clara: "#9FE3DA", destaque: "#F0EEE9", erro: "#FF6B6B", ouvindo: "#5FC8BE", pensando: "#9FE3DA", falando: "#F0EEE9" },
+  };
+  const PALETA_JARVIS = { aura: "aura", cerebro: "aurora", cortex: "petroleo", esfera: "aurora", galaxia: "nuvem", globo: "petroleo", holograma: "petroleo", reator: "petroleo", mapa: "aurora", anillo: "petroleo" };
+  const conJarvis = new URLSearchParams(location.search).get("estetica") !== "lucy";
+  // Las claves que una paleta de Jarvis no trae se completan con colores de la misma paleta.
+  const paleta = (id) => {
+    if (!conJarvis) return LUCY;
+    const p = JARVIS[PALETA_JARVIS[id] || "petroleo"];
+    return Object.assign({}, LUCY, { clara: p.primaria, gelo: p.texto, nucleo: p.destaque, ouro: p.destaque, ciano: p.ouvindo, violeta: p.pensando, ambar: p.falando }, p);
+  };
+  let C = paleta("mapa");
   const TEXTOS = { idle: "en espera", listening: "escuchando", thinking: "pensando", speaking: "hablando", offline: "sin conexión" };
   const AGIT = { idle: [0, 0.15], listening: [0, 0.3], thinking: [0.55, 1], speaking: [1, 0.6], offline: [0, 0.05] };
   const ORDEN = ["mapa", "anillo", "galaxia", "cerebro", "cortex", "reator", "holograma", "esfera", "aura", "globo"];
@@ -109,6 +130,8 @@ window.LucyVisuales = { lista: [], registrar(def) {
     const i = d && crear(d);
     if (!i) return false;
     def = d; inst = i;
+    C = paleta(d.id);
+    if (typeof aplicarColores === "function") aplicarColores();
     return true;
   }
   function medir() {
@@ -173,15 +196,24 @@ window.LucyVisuales = { lista: [], registrar(def) {
       if (k.cv.width !== w || k.cv.height !== h) { k.cv.width = w; k.cv.height = h; }
       const c = k.cv.getContext("2d");
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
-      c.fillStyle = C.fundo; c.fillRect(0, 0, k.cv.clientWidth, k.cv.clientHeight);
+      const P = k.d ? paleta(k.d.id) : C;
+      c.fillStyle = P.fundo; c.fillRect(0, 0, k.cv.clientWidth, k.cv.clientHeight);
       try {
         c.save();
         k.inst.desenhar(c, { t, dt: 1 / 60, x: 0, y: 0, w: k.cv.clientWidth, h: k.cv.clientHeight, estado: est, nivel: est === "speaking" ? 0.4 + 0.3 * Math.sin(t * 7) : 0.2,
-          mistura: AGIT[est][0], agitacao: AGIT[est][1], previa: true, cores: C });
+          mistura: AGIT[est][0], agitacao: AGIT[est][1], previa: true, cores: P });
         c.restore();
       } catch (e) { c.restore(); k.inst = null; }
     }
   }
+
+  // Los colores de la página (estado, bordes, título) siguen a la paleta del visual.
+  function aplicarColores() {
+    const st = document.documentElement.style;
+    st.setProperty("--fucsia", C.primaria); st.setProperty("--violeta", C.pensando || C.escura); st.setProperty("--dorado", C.falando || C.destaque);
+    st.setProperty("--fondo", C.fundo); st.setProperty("--linea", C.linha); st.setProperty("--texto", C.texto); st.setProperty("--texto2", C.texto2);
+  }
+  aplicarColores();
 
   // ---- Lo que maneja la app
   window.lucy = {

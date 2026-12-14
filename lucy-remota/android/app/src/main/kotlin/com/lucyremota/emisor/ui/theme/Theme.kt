@@ -14,20 +14,20 @@ import androidx.compose.ui.unit.sp
 import com.lucyremota.nucleo.model.AssistantState
 
 object SaraColors {
-    val Background = Color(0xFF0A0B10)
-    val Surface = Color(0xFF14161F)
-    val SurfaceHigh = Color(0xFF1C1F2B)
-    val Outline = Color(0xFF2A2E3D)
-    // Lucy: fucsia y dorado (Sara es violeta y celeste).
-    val Violet = Color(0xFFFF4FB0)
-    val Cyan = Color(0xFFFFB42E)
-    val Pink = Color(0xFFB57BFF)
-    val Amber = Color(0xFFFFC56B)
+    // Colores de Jarvis (los de fábrica, como en Lucy PC): verde petróleo, celeste, violeta y ámbar.
+    val Background = Color(0xFF05070F)
+    val Surface = Color(0xFF0B1124)
+    val SurfaceHigh = Color(0xFF121A33)
+    val Outline = Color(0xFF1A2444)
+    val Violet = Color(0xFF2FB5A8)
+    val Cyan = Color(0xFF38E1FF)
+    val Pink = Color(0xFF8B7CFF)
+    val Amber = Color(0xFFFFB23F)
     val Green = Color(0xFF4ADE9B)
     val Red = Color(0xFFFF5C7A)
-    val Text = Color(0xFFEDEEF5)
-    val Muted = Color(0xFF9097AE)
-    val Idle = Color(0xFF4A5068)
+    val Text = Color(0xFFE6F1FF)
+    val Muted = Color(0xFF8FA3BF)
+    val Idle = Color(0xFF3A4A5E)
 }
 
 fun AssistantState.color(): Color = when (this) {

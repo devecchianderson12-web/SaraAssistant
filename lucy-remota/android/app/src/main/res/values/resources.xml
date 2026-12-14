@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Lucy</string>
 
-    <color name="sara_background">#FF0A0B10</color>
+    <color name="sara_background">#FF05070F</color>
 
     <!-- Capa de la esfera: transparente, sin animaciones de ventana, a pantalla completa. -->
     <style name="Theme.Sara.Sphere" parent="android:Theme.Translucent.NoTitleBar.Fullscreen">

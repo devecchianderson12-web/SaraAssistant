@@ -585,7 +585,7 @@ sealed class MainForm : LucyForm, IMessageFilter
                 break;
             case "Estetica":
                 var est = value.ValueKind == JsonValueKind.String && value.GetString() == "jarvis" ? "jarvis" : "lucy";
-                Change(x => x.Estetica = est);
+                Change(x => { x.Estetica = est; x.EsteticaV = 1; });
                 break;
             case "UserName":
                 var user = (value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "").Trim();

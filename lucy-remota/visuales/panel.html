@@ -556,8 +556,8 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
         </div>
         <h2>Estética</h2>
         <div class="niveles">
-          <label class="nivel"><input type="radio" name="estetica" value="lucy" checked><span class="tit">Lucy - original</span><span class="desc">Fucsia, violeta y dorado.</span></label>
-          <label class="nivel"><input type="radio" name="estetica" value="jarvis"><span class="tit">Jarvis - moderno</span><span class="desc">Los colores de Jarvis: verde petróleo, celeste y azul, según el visual.</span></label>
+          <label class="nivel"><input type="radio" name="estetica" value="lucy"><span class="tit">Lucy - original</span><span class="desc">Fucsia, violeta y dorado.</span></label>
+          <label class="nivel"><input type="radio" name="estetica" value="jarvis" checked><span class="tit">Jarvis - moderno</span><span class="desc">Los colores de Jarvis: verde petróleo, celeste y azul, según el visual (los de fábrica).</span></label>
         </div>
         <h2>Cómo se ve Lucy</h2>
         <div class="botonera"><span id="ajustes-visual" class="dato">—</span><button id="ajustes-elegir" class="boton" type="button">Elegir visual</button></div>
@@ -722,7 +722,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
   };
   // Con «Jarvis - moderno», cada visual usa la paleta que tiene en Jarvis.
   const PALETA_JARVIS = { aura: "aura", cerebro: "aurora", cortex: "petroleo", esfera: "aurora", galaxia: "nuvem", globo: "petroleo", holograma: "petroleo", reator: "petroleo", mapa: "aurora", anillo: "petroleo" };
-  let estetica = "lucy";
+  let estetica = "jarvis";
   const paletaDe = (def) => (estetica === "jarvis" ? PALETA_JARVIS[def && def.id] || "petroleo" : "lucy");
   let C = PALETAS.lucy;
   const corEstado = (e) => ({ listening: C.ouvindo, thinking: C.pensando, speaking: C.falando, offline: C.erro }[e] || C.texto2);
@@ -812,7 +812,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     switch (cmd) {
       case "inicio": return { ok: true, data: {
         version: "1.7.1", visual: new URLSearchParams(location.search).get("visual") || POR_DEFECTO, pc: "MI-PC", carpeta: "C:\\Lucy\\LucyRemota-datos",
-        ajustes: { Estetica: new URLSearchParams(location.search).get("estetica") || "lucy", UserName: "Anderson", VoiceSource: "google", GoogleVoice: "Kore", Headphones: false, OnlyWhenCalled: true, MiniWidget: true, MiniOpacity: 92, AllowControl: true, Personality: "formal", AllowApps: true, PcName: "", Autostart: true, StartMinimized: false, FilesLevel: 3, AllowEmail: true, AllowWeb: true, MusicApp: "", HiddenMusic: true, UseRelay: true, RelayUrl: "https://relay.ejemplo.dev", SaveHistory: true, NotifyOrders: false, ShowNotifications: true, HideApp: false, CheckUpdates: true, AutoUpdate: true },
+        ajustes: { Estetica: new URLSearchParams(location.search).get("estetica") || "jarvis", UserName: "Anderson", VoiceSource: "google", GoogleVoice: "Kore", Headphones: false, OnlyWhenCalled: true, MiniWidget: true, MiniOpacity: 92, AllowControl: true, Personality: "formal", AllowApps: true, PcName: "", Autostart: true, StartMinimized: false, FilesLevel: 3, AllowEmail: true, AllowWeb: true, MusicApp: "", HiddenMusic: true, UseRelay: true, RelayUrl: "https://relay.ejemplo.dev", SaveHistory: true, NotifyOrders: false, ShowNotifications: true, HideApp: false, CheckUpdates: true, AutoUpdate: true },
         niveles: ["Nada", "Sólo leer", "Leer y escribir", "Leer, escribir y papelera"],
         estado: { nivel: "ok", texto: "Conectada con Moto g54", detalle: "Decile «Lucy» al teléfono para darle una orden.", conectados: 1, vinculados: 1, via: "Wi-Fi" },
         telefonos: [{ id: "a", nombre: "Moto g54", conectado: true, detalle: "Conectado en tu red · 192.168.0.12 · 24 ms" }],
@@ -1519,7 +1519,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
   document.addEventListener("contextmenu", (e) => { if (!e.target.closest("input")) e.preventDefault(); });
 
   function ponerEstetica(e) {
-    estetica = e === "jarvis" ? "jarvis" : "lucy";
+    estetica = e === "lucy" ? "lucy" : "jarvis";
     for (const r of document.querySelectorAll('input[name="estetica"]')) r.checked = r.value === estetica;
     if (defActual) aplicarVisual(defActual);
   }
@@ -1555,7 +1555,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     if (!r.ok || !r.data) return;
     datos = r.data;
     window.LucyDatos = { pc: datos.pc };
-    estetica = (datos.ajustes && datos.ajustes.Estetica) === "jarvis" ? "jarvis" : "lucy";
+    estetica = (datos.ajustes && datos.ajustes.Estetica) === "lucy" ? "lucy" : "jarvis";
     for (const r of document.querySelectorAll('input[name="personalidad"]')) r.checked = r.value === ((datos.ajustes && datos.ajustes.Personality) || "formal");
     for (const x of document.querySelectorAll('input[name="estetica"]')) x.checked = x.value === estetica;
     if (datos.visual && (!defActual || datos.visual !== defActual.id)) aplicarVisual(obtenerDef(datos.visual)); else if (defActual) aplicarVisual(defActual);

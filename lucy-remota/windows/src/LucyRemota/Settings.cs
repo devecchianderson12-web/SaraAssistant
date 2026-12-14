@@ -39,7 +39,9 @@ sealed class AppSettings
     /// <summary>Abrir, cerrar y listar programas.</summary>
     public bool AllowApps { get; set; } = true;
     /// <summary>Estética de la ventana: «lucy» (Lucy - original) o «jarvis» (Jarvis - moderno).</summary>
-    public string Estetica { get; set; } = "lucy";
+    public string Estetica { get; set; } = "jarvis";
+    /// <summary>1 = ya se pasó a los colores de Jarvis de fábrica (1.8.6); después se respeta lo que elijas.</summary>
+    public int EsteticaV { get; set; }
     /// <summary>Cómo te llama Lucy (opcional).</summary>
     public string UserName { get; set; } = "";
     /// <summary>Voz de la escucha continua: «google» (las 8 voces) o «elevenlabs» (voz personalizada).</summary>
@@ -81,13 +83,19 @@ sealed class AppSettings
     {
         try
         {
-            if (File.Exists(FilePath)) return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new();
+            if (File.Exists(FilePath))
+            {
+                var loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new();
+                // Desde la 1.8.6 los colores de Jarvis son los de fábrica: se pasan una vez (después vale lo que elijas).
+                if (loaded.EsteticaV < 1) { loaded.Estetica = "jarvis"; loaded.EsteticaV = 1; }
+                return loaded;
+            }
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
         {
             Log.Write("Ajustes ilegibles, uso los de fábrica: " + e.Message);
         }
-        var s = new AppSettings();
+        var s = new AppSettings { EsteticaV = 1 };
         // Antes la dirección del relé iba en «relay.txt»: se respeta.
         try
         {
