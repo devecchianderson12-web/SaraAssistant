@@ -143,7 +143,7 @@ class WakeWordAndAudioTest {
 
     @Test
     fun `ganancia para voz baja`() {
-        assertEquals(8f, WakeWordTuning.gainFor(500), 0.001f)
+        assertEquals(12f, WakeWordTuning.gainFor(500), 0.001f)
         assertEquals(1f, WakeWordTuning.gainFor(20_000), 0.001f)
         // 1000 y -1000 en PCM 16 bits little-endian.
         val pcm = byteArrayOf(0xE8.toByte(), 0x03, 0x18, 0xFC.toByte())

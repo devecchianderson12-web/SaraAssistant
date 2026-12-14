@@ -362,7 +362,7 @@ fun SettingsScreen(
                 "Potenciador del micrófono",
                 listOf(1 to "×1", 2 to "×2", 4 to "×4", 8 to "×8", 12 to "×12", 16 to "×16"),
                 settings.micBoost,
-                subtitle = "Automático: sube tu voz cuando hablás bajo o lejos, hasta este máximo, y no la toca si ya hablás fuerte (no se deforma). Para que te escuche a varios metros: ×8 o más. Si se activa sola con ruidos, bajalo.",
+                subtitle = "Automático: sube tu voz cuando hablás bajo o lejos, hasta este máximo, y no la toca si ya hablás fuerte (no se deforma). De fábrica ×16, para que te escuche lo más lejos posible. Si se activa sola con ruidos, bajalo.",
             ) { v -> actions.update { it.copy(micBoost = v) } }
             SwitchRow(
                 "Subir el volumen de tu voz",

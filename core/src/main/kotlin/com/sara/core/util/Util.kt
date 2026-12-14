@@ -213,7 +213,7 @@ object WakeWordTuning {
      * Ganancia digital para voz baja o lejana: lleva el pico de la ventana a ~[target] sin pasar
      * de [maxGain] (para no inflar el ruido de una habitación en silencio).
      */
-    fun gainFor(peak: Int, target: Int = 12_000, maxGain: Float = 8f): Float =
+    fun gainFor(peak: Int, target: Int = 12_000, maxGain: Float = 12f): Float =
         if (peak <= 0) 1f else (target.toFloat() / peak).coerceIn(1f, maxGain)
 
     /** Aplica [gain] a PCM de 16 bits little-endian, recortando sin desbordar. */
