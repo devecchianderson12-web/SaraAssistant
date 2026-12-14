@@ -189,6 +189,11 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                             && await WebMusic.NowPlayingAsync(open, before, TimeSpan.FromSeconds(4), ct); // ¿cambió de verdad la canción?
                         await PutBackAsync(open, front, wasMinimized, ct);
                     }
+                    // Segunda mirada, ya acomodada la ventana: si la página volvió a la búsqueda o sigue la
+                    // canción de antes, no se dice «listo»: se abre directo en la canción.
+                    var after = await Task.Run(() => WebMusic.Url(open), ct);
+                    Log.Write($"Música a escondidas: antes «{before}», después «{after}», ok: {ok}");
+                    ok = ok && after.Contains("/watch", StringComparison.Ordinal) && after != before;
                     if (ok) return Outcome.Ok(said, done);
                     Log.Write("Música a escondidas: no se pudo tocar la canción adentro; se abre en la canción");
                 }
