@@ -83,7 +83,7 @@ data class SaraSettings(
     /** Amplificar la voz baja al reconocer la orden. */
     val voiceBoost: Boolean = true,
     /** Potenciador del micrófono (×1, ×2, ×3…): sube la señal para que «Lucy» se oiga aunque hables bajo o lejos. */
-    val micBoost: Int = 2,
+    val micBoost: Int = 8,
     /** Música mientras Sara escucha: bajarla, o pausarla (con Bluetooth o siempre). */
     val musicWhileListening: com.lucyremota.emisor.audio.MusicWhileListening = com.lucyremota.emisor.audio.MusicWhileListening.PAUSE_BLUETOOTH,
     /** En el auto sin música sonando, la voz sale por el canal de llamada (se escucha aunque esté la radio). */
@@ -164,7 +164,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
         val visual = stringPreferencesKey("visual")
         val micChoice = stringPreferencesKey("mic_choice")
         val voiceBoost = booleanPreferencesKey("voice_boost")
-        val micBoost = intPreferencesKey("mic_boost")
+        val micBoost = intPreferencesKey("mic_boost_lejos")
         val musicWhileListening = stringPreferencesKey("music_while_listening")
         val voiceOverCall = booleanPreferencesKey("voice_over_call")
         val songChoices = booleanPreferencesKey("song_choices")
@@ -219,7 +219,7 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
             visual = this[Keys.visual] ?: d.visual,
             micChoice = this[Keys.micChoice].toEnum(d.micChoice),
             voiceBoost = this[Keys.voiceBoost] ?: d.voiceBoost,
-            micBoost = (this[Keys.micBoost] ?: d.micBoost).coerceIn(1, 8),
+            micBoost = (this[Keys.micBoost] ?: d.micBoost).coerceIn(1, 16),
             musicWhileListening = this[Keys.musicWhileListening].toEnum(d.musicWhileListening),
             voiceOverCall = this[Keys.voiceOverCall] ?: d.voiceOverCall,
             songChoices = this[Keys.songChoices] ?: d.songChoices,
