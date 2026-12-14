@@ -355,21 +355,7 @@ fun SettingsScreen(
         // ---------------------------------------------------------------- Micrófono y Bluetooth
         SectionCard("Micrófono y auto", Modifier.anchor("Micrófono"), "Para que te escuche bien con el auto o auriculares Bluetooth", SaraColors.Cyan) {
             StatusLine("Ahora usa", system.micCurrent.ifBlank { "Del teléfono" }, true)
-            SubHeader("Micrófono para las órdenes")
-            OptionChips(
-                "Con un Bluetooth conectado",
-                listOf(MicChoice.AUTO to "Automático", MicChoice.PHONE to "Del teléfono", MicChoice.BLUETOOTH to "Del Bluetooth"),
-                settings.micChoice,
-                subtitle = when (settings.micChoice) {
-                    MicChoice.AUTO -> "Empieza con el del teléfono y, si te escucha mal, prueba el del Bluetooth y se queda con el que mejor te escucha."
-                    MicChoice.PHONE -> "Siempre el del teléfono (suele grabar mejor que el del auto, si el celular está cerca tuyo)."
-                    MicChoice.BLUETOOTH -> "Siempre el del auto o los auriculares. Mientras te escucha, el auto pasa un momento a «modo llamada»."
-                },
-            ) { v -> actions.update { it.copy(micChoice = v) } }
-            Hint("«Sara» siempre se detecta con el micrófono del teléfono: usar el del Bluetooth todo el tiempo dejaría el auto en modo llamada.")
-            StatusLine("Cómo te escucha cada uno", system.micQuality.ifBlank { "Todavía sin medir" }, true)
-            ActionButton("Comparar micrófonos ahora", enabled = system.bluetoothMic, onClick = actions.compareMicrophones)
-            if (!system.bluetoothMic) Hint("Conectá el auto o los auriculares para comparar.")
+            Hint("Siempre uso el micrófono del teléfono. El sonido sale por el auto o el parlante Bluetooth, sin pasar a «modo llamada».")
 
             SubHeader("Tu voz")
             OptionChips(
@@ -398,12 +384,6 @@ fun SettingsScreen(
                 settings.musicWhileListening,
                 subtitle = "Pausada se reanuda sola cuando termino (salvo que me pidas pararla). «En el auto» = con audio Bluetooth conectado.",
             ) { v -> actions.update { it.copy(musicWhileListening = v) } }
-
-            SwitchRow(
-                "Hablar por el manos libres del auto",
-                "Si no suena música por el Bluetooth (el auto puede estar en la radio), te contesto por el canal de llamada para que siempre me escuches",
-                settings.voiceOverCall,
-            ) { v -> actions.update { it.copy(voiceOverCall = v) } }
 
             SwitchRow(
                 "Elegir entre 3 canciones",

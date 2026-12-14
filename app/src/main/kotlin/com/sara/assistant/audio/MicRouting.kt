@@ -55,7 +55,8 @@ class MicRouter(
 
     /** Si la próxima orden se graba con el micrófono del Bluetooth. */
     fun commandUsesBluetooth(): Boolean {
-        if (bluetoothMic() == null) return false
+        // Siempre el micrófono del teléfono: el del Bluetooth pone el auto en «modo llamada».
+        if (ALWAYS_PHONE_MIC || bluetoothMic() == null) return false
         return when (choice()) {
             MicChoice.PHONE -> false
             MicChoice.BLUETOOTH -> true
@@ -69,6 +70,12 @@ class MicRouter(
     fun beginInteraction(force: Boolean = false, musicWasPlaying: Boolean = audio.isMusicActive) {
         // Si no suena música por el Bluetooth, el auto puede estar en la radio y no se escucharía a
         // Sara por el canal multimedia: habla por el de llamada (el auto lo pasa siempre).
+        // Nunca se abre el canal de llamada (SCO): la voz sale por el multimedia (auto o parlante) y el
+        // micrófono es siempre el del teléfono.
+        if (ALWAYS_PHONE_MIC) {
+            micFromBluetooth = false
+            return
+        }
         val speakOverCall = !force && voiceOverCall() && !musicWasPlaying && bluetoothAudioConnected() && bluetoothMic() != null
         micFromBluetooth = (force && bluetoothMic() != null) || commandUsesBluetooth()
         if (!speakOverCall && !micFromBluetooth) return
@@ -184,6 +191,8 @@ class MicRouter(
 
     private companion object {
         const val TAG = "MicRouter"
+        /** Pedido del usuario: micrófono del teléfono siempre, nunca el «modo llamada» del Bluetooth. */
+        const val ALWAYS_PHONE_MIC = true
         /** Por debajo de esto el teléfono te escucha mal: se prueba el del Bluetooth. */
         const val POOR = 0.22f
         const val MARGIN = 0.03f

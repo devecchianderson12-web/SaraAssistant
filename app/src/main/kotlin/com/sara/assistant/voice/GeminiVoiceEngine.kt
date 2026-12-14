@@ -10,6 +10,7 @@ import com.sara.core.engine.VoiceParams
 import com.sara.core.util.SaraLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -90,7 +91,8 @@ class GeminiVoiceEngine(
 
     override suspend fun prepare(text: String, params: VoiceParams) {
         val v = selected() ?: return fallback().prepare(text, params)
-        if (cache.get(cacheKey(v, text)) == null) synthesize(v, text)?.let { cache.put(cacheKey(v, text), it) }
+        if (cache.get(cacheKey(v, text)) == null && System.currentTimeMillis() >= pausedUntil)
+            abandonAfter(TIMEOUT_MS) { synthesize(v, text) }?.let { cache.put(cacheKey(v, text), it) }
         fallback().prepare(text, params)
     }
 
@@ -98,7 +100,14 @@ class GeminiVoiceEngine(
         val v = selected() ?: return fallback().speak(text, params)
         val clip = cache.get(cacheKey(v, text))
             ?: if (System.currentTimeMillis() < pausedUntil) null
-            else withTimeoutOrNull(TIMEOUT_MS) { synthesize(v, text) }?.also { if (text.length <= MAX_CACHED) cache.put(cacheKey(v, text), it) }
+            else abandonAfter(TIMEOUT_MS) { synthesize(v, text) }.also {
+                // Sin respuesta a tiempo (señal floja, en el auto): la voz del teléfono un rato, así no
+                // se queda esperando en cada frase.
+                if (it == null && System.currentTimeMillis() >= pausedUntil) {
+                    pausedUntil = System.currentTimeMillis() + PAUSE_MS
+                    logger.w(TAG, "Voces de Jarvis: no llegó a tiempo; 5 minutos con la voz del teléfono")
+                }
+            }?.also { if (text.length <= MAX_CACHED) cache.put(cacheKey(v, text), it) }
         if (clip == null) return fallback().speak(text, params)
         val token = focus.requestSpeech()
         return try {
@@ -110,6 +119,15 @@ class GeminiVoiceEngine(
     }
 
     /**
+     * Corre [block] aparte y deja de esperarlo a los [ms]: la conexión de la voz común es bloqueante y
+     * un tiempo límite normal la esperaba igual hasta 15 s por frase.
+     */
+    private suspend fun <T> abandonAfter(ms: Long, block: suspend () -> T?): T? {
+        val job = kotlinx.coroutines.CoroutineScope(Dispatchers.IO + kotlinx.coroutines.SupervisorJob()).async { runCatching { block() }.getOrNull() }
+        return withTimeoutOrNull(ms) { job.await() } ?: run { job.cancel(); null }
+    }
+
+    /**
      * La frase con la voz elegida: primero la voz de Gemini común; si se acabó su cupo (pasa enseguida)
      * o falla, la MISMA voz por Gemini Live. null sólo si fallan las dos (sin Internet).
      */
@@ -118,8 +136,8 @@ class GeminiVoiceEngine(
         if (System.currentTimeMillis() >= ttsPausedUntil) tts(k, v, text)?.let { return it }
         val live = withContext(Dispatchers.IO) { GeminiLiveSpeech.speak(k, v.apiName, text, STYLE, LIVE_TIMEOUT_MS) }
         if (live == null) {
-            pausedUntil = System.currentTimeMillis() + 60_000L
-            logger.w(TAG, "Voces de Jarvis: tampoco anduvo Gemini Live; un minuto con la voz del teléfono")
+            pausedUntil = System.currentTimeMillis() + PAUSE_MS
+            logger.w(TAG, "Voces de Jarvis: tampoco anduvo Gemini Live; 5 minutos con la voz del teléfono")
         }
         return live
     }
@@ -138,8 +156,8 @@ class GeminiVoiceEngine(
             val c = (URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 doOutput = true
-                connectTimeout = 5_000
-                readTimeout = 15_000
+                connectTimeout = 4_000
+                readTimeout = 6_000
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("x-goog-api-key", k)
             }
@@ -181,8 +199,10 @@ class GeminiVoiceEngine(
 
     private companion object {
         const val TAG = "VozJarvis"
-        const val TIMEOUT_MS = 12_000L
-        const val LIVE_TIMEOUT_MS = 9_000L
+        /** Lo máximo que se espera la voz de Gemini antes de hablar con la del teléfono. */
+        const val TIMEOUT_MS = 6_000L
+        const val LIVE_TIMEOUT_MS = 5_000L
+        const val PAUSE_MS = 5 * 60_000L
         const val MAX_CACHED = 140
         val MODELS = listOf("gemini-2.5-flash-preview-tts", "gemini-2.5-flash-tts", "gemini-2.5-pro-preview-tts")
         // El mismo acento que las muestras de «Escuchar» (y que Lucy en la PC).

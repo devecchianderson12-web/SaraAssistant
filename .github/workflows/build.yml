@@ -118,6 +118,11 @@ jobs:
             sleep 8
             for i in $(seq 1 8); do adb shell am broadcast -a com.sara.assistant.DEBUG_COMMAND -p com.sara.assistant --es text "'leeme las notificaciones'" | grep -q OCUPADA || break; sleep 4; done
             sleep 5
+            for i in $(seq 1 8); do adb shell am broadcast -a com.sara.assistant.DEBUG_COMMAND -p com.sara.assistant --es text "'qué clima hace en Córdoba'" | grep -q OCUPADA || break; sleep 4; done
+            sleep 10
+            for i in $(seq 1 8); do adb shell am broadcast -a com.sara.assistant.DEBUG_COMMAND -p com.sara.assistant --es text "'cómo está el clima'" | grep -q OCUPADA || break; sleep 4; done
+            sleep 10
+            adb logcat -d | grep -iE "clima|Sara/Orchestrator|Sara/Clima|VozJarvis" | tail -20 || true
             adb logcat -d | grep -iE "fotos|Wikipedia|notificaci" | tail -8 || true
             # Comprobación real: las órdenes tienen que terminar «hecho» (no sólo no cerrarse) y ninguna puede quedar colgada.
             adb logcat -d | grep "Resultado \[" | tail -10 || true
