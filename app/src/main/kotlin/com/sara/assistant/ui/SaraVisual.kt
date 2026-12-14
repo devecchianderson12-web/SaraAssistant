@@ -43,6 +43,9 @@ class SaraVisualView private constructor(context: Context) : WebView(context) {
         // En la pantalla de inicio va con fondo propio (#05070F, el de la app): transparente dentro de
         // Compose el WebView no se veía.
         setBackgroundColor(if (transparent) Color.TRANSPARENT else Color.rgb(5, 7, 15))
+        // Dentro de la pantalla de inicio (Compose) el WebView dibujaba pero no llegaba a la pantalla
+        // (adjunto, visible, 60 cuadros por segundo y en blanco): dibujado como imagen sí se ve.
+        if (!transparent) setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         // Sin capa propia: con LAYER_TYPE_HARDWARE el WebView quedaba en blanco dentro de la pantalla de
         // inicio (Compose); el WebView ya se dibuja con la GPU.
         isVerticalScrollBarEnabled = false
