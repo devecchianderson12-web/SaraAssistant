@@ -259,6 +259,11 @@ jobs:
             adb shell am broadcast -a com.lucyremota.emisor.DEBUG -p com.lucyremota.emisor --es text "'subí el volumen'"
             sleep 10
             adb exec-out screencap -p > emisor3.png || true
+            # Pantalla de inicio sin el cartel de permisos («Más tarde»): se tiene que ver el visual.
+            adb shell input tap 154 454 || true
+            sleep 4
+            adb exec-out screencap -p > emisor4.png || true
+            adb logcat -d | grep -iE "chromium|Console|WebView|visual" | tail -25 || true
             adb logcat -d | grep "Resultado \[" | tail -10 || true
             if adb logcat -d | grep -q "Resultado \[expiró"; then echo "::error::Una orden quedó colgada en el emulador"; exit 1; fi
             test "$(adb logcat -d | grep -c 'Resultado \[hecho')" -ge 2 || (echo "::error::Las órdenes a la PC simulada no terminaron bien"; exit 1)
