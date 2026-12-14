@@ -41,7 +41,8 @@ class LucyVisualView private constructor(context: Context) : WebView(context) {
     @SuppressLint("SetJavaScriptEnabled")
     private fun setup(visual: String, footer: Boolean) {
         setBackgroundColor(Color.TRANSPARENT)
-        setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        // Sin capa propia: con LAYER_TYPE_HARDWARE el WebView quedaba en blanco dentro de la pantalla de
+        // inicio (Compose); el WebView ya se dibuja con la GPU.
         isVerticalScrollBarEnabled = false
         isHorizontalScrollBarEnabled = false
         overScrollMode = OVER_SCROLL_NEVER
@@ -51,6 +52,12 @@ class LucyVisualView private constructor(context: Context) : WebView(context) {
         settings.domStorageEnabled = false
         settings.setSupportZoom(false)
         settings.mediaPlaybackRequiresUserGesture = true
+        webChromeClient = object : android.webkit.WebChromeClient() {
+            override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
+                android.util.Log.d("Lucy/Visual", "${m.messageLevel()} ${m.message()} (${m.sourceId()}:${m.lineNumber()})")
+                return true
+            }
+        }
         webViewClient = object : WebViewClient() {
             // Sólo la página local: nunca navega a otra dirección.
             override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest) = true

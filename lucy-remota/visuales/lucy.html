@@ -267,6 +267,8 @@ window.LucyVisuales = { lista: [], registrar(def) {
   medir();
   requestAnimationFrame(cuadro);
   avisar({ tipo: "listo" });
+  console.log("visual " + (def && def.id) + " " + innerWidth + "x" + innerHeight);
+  setTimeout(() => console.log("visual " + (def && def.id) + " " + innerWidth + "x" + innerHeight + " a los 2 s"), 2000);
 })();
 </script>
 </body>
