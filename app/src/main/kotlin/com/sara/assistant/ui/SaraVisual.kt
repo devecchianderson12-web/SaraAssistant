@@ -39,8 +39,10 @@ class SaraVisualView private constructor(context: Context) : WebView(context) {
     private var lastState = ""
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun setup(visual: String, footer: Boolean) {
-        setBackgroundColor(Color.TRANSPARENT)
+    private fun setup(visual: String, footer: Boolean, transparent: Boolean) {
+        // En la pantalla de inicio va con fondo propio (#05070F, el de la app): transparente dentro de
+        // Compose el WebView no se veía.
+        setBackgroundColor(if (transparent) Color.TRANSPARENT else Color.rgb(5, 7, 15))
         // Sin capa propia: con LAYER_TYPE_HARDWARE el WebView quedaba en blanco dentro de la pantalla de
         // inicio (Compose); el WebView ya se dibuja con la GPU.
         isVerticalScrollBarEnabled = false
@@ -69,7 +71,7 @@ class SaraVisualView private constructor(context: Context) : WebView(context) {
             }
         }
         val id = visual.filter { it.isLetterOrDigit() }.ifBlank { "mapa" }
-        loadUrl("file:///android_asset/visuales/lucy.html?visual=$id&transparente=1&pie=${if (footer) 1 else 0}$PAGE_EXTRA")
+        loadUrl("file:///android_asset/visuales/lucy.html?visual=$id&transparente=${if (transparent) 1 else 0}&fondo=05070F&pie=${if (footer) 1 else 0}$PAGE_EXTRA")
     }
 
     /** Sólo se mira: los toques pasan a la app (tocar = hablar con Sara o cerrar la capa). */
@@ -132,8 +134,8 @@ class SaraVisualView private constructor(context: Context) : WebView(context) {
             "globo" to "Globo",
         )
 
-        fun create(context: Context, visual: String, footer: Boolean = false): SaraVisualView? =
-            runCatching { SaraVisualView(context).apply { setup(visual, footer) } }.getOrNull()
+        fun create(context: Context, visual: String, footer: Boolean = false, transparent: Boolean = true): SaraVisualView? =
+            runCatching { SaraVisualView(context).apply { setup(visual, footer, transparent) } }.getOrNull()
     }
 }
 
@@ -157,7 +159,7 @@ fun SaraVisual(
     fallback: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val view = remember { SaraVisualView.create(context, visual) }
+    val view = remember { SaraVisualView.create(context, visual, transparent = false) }
     if (view == null) {
         fallback()
         return

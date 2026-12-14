@@ -155,6 +155,7 @@ window.LucyVisuales = { lista: [], registrar(def) {
   const lim = (v, a, b) => (v < a ? a : v > b ? b : v);
   const f = (k, dt) => 1 - Math.pow(1 - k, dt * 60);
 
+  let FONDO = "";
   function cuadro(ahora) {
     const dt = Math.min(0.1, (ahora - ultimo) / 1000);
     ultimo = ahora;
@@ -166,7 +167,7 @@ window.LucyVisuales = { lista: [], registrar(def) {
     const W = cena.clientWidth, H = cena.clientHeight;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    if (!document.body.classList.contains("transparente")) { ctx.fillStyle = C.fundo; ctx.fillRect(0, 0, W, H); }
+    if (!document.body.classList.contains("transparente")) { ctx.fillStyle = FONDO || C.fundo; ctx.fillRect(0, 0, W, H); }
     const pie = document.body.classList.contains("sin-pie") ? 0 : 46;
     Object.assign(q, { t: (ahora - inicio) / 1000, dt, x: 0, y: 0, w: W, h: Math.max(1, H - pie), estado, nivel: suave.nivel, mistura: suave.mistura, agitacao: suave.agitacao, previa: false, cores: C });
     if (inst) {
@@ -259,6 +260,8 @@ window.LucyVisuales = { lista: [], registrar(def) {
 
   // Parámetros de la dirección: ?visual=mapa&pie=0&transparente=1
   const p = new URLSearchParams(location.search);
+  // ?fondo=05070F: el fondo de la app que la contiene (para que no se note el recuadro).
+  if (/^[0-9a-fA-F]{6}$/.test(p.get("fondo") || "")) { FONDO = "#" + p.get("fondo"); document.documentElement.style.background = FONDO; document.body.style.background = FONDO; }
   document.title = window.LucyNombre;
   document.querySelector("#elegir h1 b").textContent = window.LucyNombre;
   usar(p.get("visual") || "mapa");
