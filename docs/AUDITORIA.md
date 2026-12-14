@@ -361,3 +361,9 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 ## Sara 1.7.5 / Lucy Android 1.8.5 — sólo voces de Jarvis + visuales animados
 - **Voces:** quedan sólo las 8 de Jarvis (Kore, Aoede, Leda, Zephyr, Charon, Puck, Fenrir, Orus); se sacaron las de Piper (Daniela, Claude, Sharvard) y «Otras». De fábrica Kore. Causa de «elijo Kore y habla Daniela»: la voz común de Gemini (TTS) tiene un cupo gratis muy chico; al acabarse (429) hablaba Daniela 30 minutos. Ahora sigue la MISMA voz por Gemini Live (`GeminiLiveSpeech`, OkHttp WebSocket, como Lucy PC), que tiene mucho más cupo. Sin Internet, habla la voz del teléfono.
 - **Lucy Android:** botón «Verlos animados y elegir» en Ajustes › Activación › «Cómo se ve Lucy»: la grilla de la PC con los 10 visuales animados.
+
+## Sara 1.7.6 / Lucy Android 1.8.6
+- «Verlos animados y elegir» se abría vacío en el teléfono (el WebView del diálogo quedaba con alto 0): ahora usa el alto y ancho de la pantalla, y la página tiene un respaldo con el alto de la pantalla.
+- Sara tiene los mismos 10 visuales que Lucy (inicio, esfera al llamarla y Ajustes › «Cómo se ve Sara»), con «Sara» en el anillo y en el mapa mental, y la rama «Apps» en vez de «Computadora».
+- CI: las órdenes de prueba en el emulador se reintentan si Sara sigue hablando («OCUPADA»).
+- Probado: compilación, emulador (la esfera muestra el mapa mental) y la grilla de 10 visuales en un navegador del tamaño de un teléfono. No probado en un teléfono real.
