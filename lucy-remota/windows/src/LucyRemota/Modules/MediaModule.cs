@@ -236,21 +236,33 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
             {
                 // Una app web de música cualquiera: se abre (si no estaba), se busca adentro y se toca el resultado.
                 var done = new JsonObject { ["query"] = query, ["app"] = web.Name };
+                var front = Native.WinUi.Foreground();
                 var open = WebMusic.FindWindow(web);
-                if (open == 0)
+                // A escondidas salvo que la estés mirando: transparente mientras busca, y después vuelve a donde estaba.
+                var hide = AppSettings.Current.HiddenMusic && front != 0 && (open == 0 || !Native.WinUi.IsForeground(open));
+                var minimizeAfter = open == 0 || Native.WinUi.IsMinimized(open);
+                Native.WinUi.Invisible? invisible = null;
+                try
                 {
-                    var known = Native.WinUi.TopLevel().ToHashSet();
-                    apps.Launch(web);
-                    open = await NewChromeWindowAsync(known, TimeSpan.FromSeconds(15), ct);
-                    if (open == 0) open = await WebMusic.WaitWindow(() => WebMusic.FindWindow(web), TimeSpan.FromSeconds(5), ct);
-                    if (open == 0) return Outcome.Fail($"No pude abrir {web.Name}.");
-                    await WebMusic.WaitReadyAsync(open, TimeSpan.FromSeconds(15), ct);
+                    if (open == 0)
+                    {
+                        var known = Native.WinUi.TopLevel().ToHashSet();
+                        apps.Launch(web);
+                        open = await NewChromeWindowAsync(known, TimeSpan.FromSeconds(15), ct);
+                        if (open != 0 && hide) invisible = new Native.WinUi.Invisible(open);
+                        if (open == 0) open = await WebMusic.WaitWindow(() => WebMusic.FindWindow(web), TimeSpan.FromSeconds(5), ct);
+                        if (open == 0) return Outcome.Fail($"No pude abrir {web.Name}.");
+                        await WebMusic.WaitReadyAsync(open, TimeSpan.FromSeconds(15), ct);
+                    }
+                    else if (hide) invisible = new Native.WinUi.Invisible(open);
+                    WebMusic.Remember(web, open);
+                    Log.Write($"Música: {web.Name} «{Native.WinUi.Title(open)}», busco «{query}» adentro (a escondidas: {hide})");
+                    var ok = await WebMusic.SearchAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(12), ct, query) is { };
+                    if (hide) await PutBackAsync(open, front, minimizeAfter, CancellationToken.None);
+                    if (ok) return Outcome.Ok(radio ? $"Listo, te pongo música de {query} en {web.Name}." : $"Listo, pongo «{query}» en {web.Name}.", done);
+                    return Outcome.Fail($"Abrí {web.Name}, pero no pude poner la canción.");
                 }
-                WebMusic.Remember(web, open);
-                Log.Write($"Música: {web.Name} «{Native.WinUi.Title(open)}», busco «{query}» adentro");
-                if (await WebMusic.SearchAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(12), ct, query) is { })
-                    return Outcome.Ok(radio ? $"Listo, te pongo música de {query} en {web.Name}." : $"Listo, pongo «{query}» en {web.Name}.", done);
-                return Outcome.Fail($"Abrí {web.Name}, pero no pude poner la canción.");
+                finally { invisible?.Dispose(); }
             }
             case "youtube":
             {
@@ -259,16 +271,95 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                 return Outcome.Ok($"Listo, pongo «{query}» en YouTube.", new JsonObject { ["query"] = query, ["app"] = "YouTube" });
             }
             case "spotify" when apps.MusicApp("spotify") is { } spotify:
-                // Spotify no deja reproducir un resultado sin tocarlo: se abre la búsqueda en la app.
-                M.ShellOpen("spotify:search:" + Uri.EscapeDataString(query));
-                return Outcome.Ok($"Te busqué «{query}» en Spotify.", new JsonObject { ["query"] = query, ["app"] = spotify.Name });
+                return await SpotifyAsync(spotify, query, radio, ct);
             default:
+                return await OtherServiceAsync(service, info.label, info.searchUrl(query), query, radio, ct);
+        }
+    }
+
+    static readonly Dictionary<string, nint> serviceWindows = [];
+
+    /// <summary>
+    /// SoundCloud, Deezer, Apple Music, Amazon Music, Tidal: la búsqueda en una ventana de app del navegador
+    /// (o en su app web instalada), se toca «Reproducir …» del primer resultado y, si no la estabas mirando,
+    /// todo pasa transparente y la ventana queda minimizada. Se reusa una sola ventana por servicio.
+    /// </summary>
+    async Task<Outcome> OtherServiceAsync(string service, string label, string url, string query, bool radio, CancellationToken ct)
+    {
+        var done = new JsonObject { ["query"] = query, ["app"] = label };
+        var front = Native.WinUi.Foreground();
+        // La ventana que se usó la última vez para este servicio: si la estás mirando, se hace a la vista; si no, se cierra y se abre otra escondida.
+        nint old;
+        lock (serviceWindows) old = serviceWindows.TryGetValue(service, out var o) && Native.WinUi.Exists(o) ? o : 0;
+        if (old != 0 && Native.WinUi.IsForeground(old) && await WebMusic.NavigateAsync(old, url, ct))
+        {
+            var p = await WebMusic.PlayFirstAsync(old, TimeSpan.FromSeconds(15), ct, query);
+            return Outcome.Ok(p != null ? $"Listo, pongo «{query}» en {label}." : $"Te busqué «{query}» en {label}.", done);
+        }
+        if (old != 0) { Native.WinUi.Close(old); await Task.Delay(500, ct); }
+        var hide = AppSettings.Current.HiddenMusic && front != 0;
+        var installed = apps.MusicApp(null) is { IsWebApp: true } w && NameMatcherNormalize(w.Name).Contains(NameMatcherNormalize(label)) ? w : null;
+        var app = installed ?? new InstalledApp(label, "web:" + service, WebId: "app:" + url);
+        var known = Native.WinUi.TopLevel().ToHashSet();
+        if (!apps.LaunchAt(app, url))
+        {
+            M.ShellOpen(url);
+            return Outcome.Ok($"Te busqué «{query}» en {label}.", done);
+        }
+        var win = await NewChromeWindowAsync(known, TimeSpan.FromSeconds(15), ct);
+        Native.WinUi.Invisible? invisible = win != 0 && hide ? new Native.WinUi.Invisible(win) : null;
+        string? played = null;
+        try
+        {
+            if (win != 0)
             {
-                // App instalada (si hay) con su búsqueda web; si no, en el navegador.
-                M.ShellOpen(info.searchUrl(query));
-                return Outcome.Ok($"Te busqué «{query}» en {info.label}.", new JsonObject { ["query"] = query, ["app"] = info.label });
+                lock (serviceWindows) serviceWindows[service] = win;
+                played = await WebMusic.PlayFirstAsync(win, TimeSpan.FromSeconds(15), ct, query);
+                if (hide) await PutBackAsync(win, front, minimize: true, CancellationToken.None);
             }
         }
+        finally { invisible?.Dispose(); }
+        Log.Write($"Música: {label} en ventana {(hide ? "escondida" : "a la vista")}, {(played != null ? "toqué «" + played + "»" : "no encontré el botón de reproducir")}");
+        if (played != null) return Outcome.Ok(radio ? $"Listo, te pongo música de {query} en {label}." : $"Listo, pongo «{query}» en {label}.", done);
+        return Outcome.Ok($"Te busqué «{query}» en {label} (no pude ponerla sola: puede que haya que iniciar sesión).", done);
+    }
+
+    /// <summary>La ventana de Spotify (de escritorio) que se ve, o 0.</summary>
+    static nint SpotifyWindow() => Native.WinUi.TopLevel().FirstOrDefault(h =>
+        Native.WinUi.Title(h).Length > 0 && string.Equals(WebMusic.ProcessName(h), "Spotify", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Spotify: abre la búsqueda en la app y toca «Play …» del primer resultado con la accesibilidad de
+    /// Windows (sin mouse ni teclado). Si no lo estás mirando, todo pasa con Spotify transparente y después
+    /// vuelve a donde estaba (minimizado, en la bandeja o detrás), con tu ventana al frente.
+    /// </summary>
+    async Task<Outcome> SpotifyAsync(InstalledApp spotify, string query, bool radio, CancellationToken ct)
+    {
+        var done = new JsonObject { ["query"] = query, ["app"] = spotify.Name };
+        var front = Native.WinUi.Foreground();
+        var win = SpotifyWindow();
+        var hide = AppSettings.Current.HiddenMusic && front != 0 && (win == 0 || !Native.WinUi.IsForeground(win));
+        var minimizeAfter = win == 0 || Native.WinUi.IsMinimized(win);
+        Native.WinUi.Invisible? invisible = hide && win != 0 ? new Native.WinUi.Invisible(win) : null;
+        string? played = null;
+        try
+        {
+            M.ShellOpen("spotify:search:" + Uri.EscapeDataString(query));
+            if (win == 0)
+            {
+                // Cerrado o en la bandeja: apenas aparece la ventana se vuelve transparente.
+                var until = DateTime.UtcNow.AddSeconds(15);
+                while (win == 0 && DateTime.UtcNow < until) { await Task.Delay(10, ct); win = SpotifyWindow(); }
+                if (win != 0 && hide) invisible = new Native.WinUi.Invisible(win);
+            }
+            Log.Write($"Música: Spotify {(win == 0 ? "no apareció" : "«" + Native.WinUi.Title(win) + "»")}, busco «{query}» (a escondidas: {hide})");
+            if (win != 0) played = await WebMusic.PlayFirstAsync(win, TimeSpan.FromSeconds(15), ct, query);
+            if (hide && win != 0) await PutBackAsync(win, front, minimizeAfter, CancellationToken.None);
+        }
+        finally { invisible?.Dispose(); }
+        if (played != null) return Outcome.Ok(radio ? $"Listo, te pongo música de {query} en Spotify." : $"Listo, pongo «{query}» en Spotify.", done);
+        // No se pudo tocar el resultado: queda la búsqueda abierta en Spotify.
+        return Outcome.Ok($"Te busqué «{query}» en Spotify (no pude ponerla sola).", done);
     }
 
     /// <summary>

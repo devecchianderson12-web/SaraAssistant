@@ -520,6 +520,35 @@ static class SelfTest
                 if (windows == 1) Ok("sin pestañas nuevas", "una sola ventana de Chrome");
                 else Fail("sin pestañas nuevas", string.Join(" | ", Native.WinUi.TopLevel().Where(x => Native.WinUi.ClassName(x) == "Chrome_WidgetWin_1" && Native.WinUi.Title(x).Length > 0).Select(Native.WinUi.Title)));
             }
+            // A escondidas: con otra ventana al frente, la canción cambia sin que se vea la app de música.
+            {
+                var hs = AppSettings.Current.Copy(); hs.HiddenMusic = true; AppSettings.Save(hs);
+                using var np = Process.Start("notepad.exe");
+                nint note = 0;
+                for (var i = 0; i < 40 && note == 0; i++) { await Task.Delay(250); np.Refresh(); note = np.MainWindowHandle; }
+                if (note != 0) Native.Win32.BringToFront(note);
+                await Task.Delay(800);
+                var frontBefore = Native.WinUi.Foreground();
+                var seen = 0;
+                using var watching = new CancellationTokenSource();
+                var watcher = Task.Run(async () =>
+                {
+                    while (!watching.IsCancellationRequested)
+                    {
+                        var f = Native.WinUi.Foreground();
+                        if (Native.WinUi.Title(f).Contains("Música de prueba") && !Native.WinUi.IsTransparent(f)) seen++;
+                        try { await Task.Delay(10, watching.Token); } catch (OperationCanceledException) { }
+                    }
+                });
+                var st = await phone.CommandAsync("MEDIA_PLAY", new JsonObject { ["query"] = "queen escondida" }, expiresMs: 30_000, waitSeconds: 40);
+                var title = await TitleSoon("Sonando: queen escondida");
+                watching.Cancel(); await watcher;
+                var stayed = Native.WinUi.Foreground() == frontBefore;
+                if (st[^1].Str("status") == "success" && title.StartsWith("Sonando: queen escondida") && seen == 0 && stayed)
+                    Ok("app de música a escondidas", $"sonó «{title}» sin verse y tu ventana quedó al frente");
+                else Fail("app de música a escondidas", $"{st[^1].Str("status")} «{st[^1].Str("message")}», título «{title}», se vio {seen} veces, ventana del frente {(stayed ? "igual" : "CAMBIÓ")}");
+                try { np.Kill(); } catch { }
+            }
             Info("registro de música", MusicLog());
             shot("musica.png");
             foreach (var p in Process.GetProcessesByName("chrome")) { try { p.Kill(entireProcessTree: true); } catch { } }
