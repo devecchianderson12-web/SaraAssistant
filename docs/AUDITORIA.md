@@ -375,3 +375,9 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 - Palabra de activación en modo «Ey …»: si el verificador oye el nombre solo, sin otras palabras alrededor, vale (el «ey» se perdía: «oyó «sara | »» rechazado).
 - Visual de la pantalla de inicio: dentro de Compose el WebView dibujaba (60 cuadros/s, adjunto y visible) pero no se veía; ahora va encima de la pantalla en el lugar del recuadro, transparente (flota, sin cuadrado), como la esfera.
 - Probado en el emulador: visual de inicio de Lucy visible, órdenes de Sara, clima entendido (sin internet esa vez). No probado en teléfono real ni en el auto.
+
+## Sara 1.7.8 / Lucy Android 1.8.8
+- Voz elegida siempre: Gemini Live en vivo, suena con el primer pedazo de audio (no espera la frase entera); si no, la voz común (frase entera, hasta 15 s). La voz del teléfono sólo para esa frase si no hay forma (sin Internet); se quitó la pausa de 5 minutos. (Registro: el clima salió con la voz del teléfono.)
+- Llamado: en el modo «Ey …» vale el nombre que oye el verificador rápido, sin exigir el «ey» (registro de Lucy: de 10:31 a 11:43 ningún llamado aceptado; «luci | », «luci | sí» rechazados). Además se saltea la transcripción libre (1-2,5 s en el Blackview).
+- Distancia: potenciador automático de fábrica ×16 (opciones hasta ×16, clave nueva para que todos tomen el valor) y el detector refuerza hasta ×12.
+- Probado: pruebas del núcleo, compilación y emulador de Sara y Lucy. No probado en teléfono real ni a 5 m.
