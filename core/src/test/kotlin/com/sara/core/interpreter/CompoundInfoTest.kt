@@ -39,3 +39,14 @@ class CompoundInfoTest {
         assertNull(splitCompoundWith("hola, cómo estás"))
     }
 }
+
+class WeatherPlaceTest {
+    private fun place(text: String) = (com.sara.core.skills.SkillParser.parse(text) as? CommandIntent.Skill)?.args?.get("lugar")
+
+    @Test
+    fun artigasConSegundaPregunta() {
+        assertEquals("Artigas", place("Qué tiempo está haciendo en ortiga Así que tiempo va a ser para mañana"))
+        assertEquals("Artigas", place("cómo está el clima en Artigas"))
+        assertEquals("Mar del Plata", place("cómo está el clima en Mar del Plata mañana"))
+    }
+}

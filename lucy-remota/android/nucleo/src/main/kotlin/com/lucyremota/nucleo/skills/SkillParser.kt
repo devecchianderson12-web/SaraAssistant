@@ -318,13 +318,24 @@ object SkillParser {
     }
 
     /** «cómo está el clima en Mar del Plata mañana» -> «Mar del Plata». */
-    private fun placeAfter(text: String): String? {
+    private fun placeAfter(spoken: String): String? {
+        // «… en Artigas así que tiempo va a ser para mañana»: la segunda pregunta no es parte del lugar.
+        val text = spoken.replace(CLAUSE_BREAK, "")
         val m = Regex("\\b(?:en|de|para)\\s+([A-Za-zÁÉÍÓÚÜÑáéíóúüñ][\\wÁÉÍÓÚÜÑáéíóúüñ .'-]{1,40}?)\\s*(?:hoy|ma[ñn]ana|pasado ma[ñn]ana|ahora)?\\s*[?.!]*$", RegexOption.IGNORE_CASE)
             .find(text.trim()) ?: return null
         val place = m.groupValues[1].trim()
         val ignored = setOf("hoy", "mañana", "manana", "la semana", "el dia", "este momento", "la tarde", "la noche", "la mañana", "la manana", "mi zona", "mi ciudad", "aca", "acá")
         return place.takeUnless { it.lowercase() in ignored || it.lowercase().startsWith("la tarde") }
+            ?.let { PLACE_FIXES[it.lowercase()] ?: it }
     }
+
+    private val CLAUSE_BREAK = Regex(
+        "\\s+(?:as[ií] que|y (?:qu[eé]|c[oó]mo)|qu[eé] (?:tiempo|clima)|c[oó]mo (?:va|est[aá])|y (?:para )?ma[ñn]ana)\\b.*$",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** Ciudades que el reconocimiento escribe mal («ortiga» es Artigas). */
+    private val PLACE_FIXES = mapOf("ortiga" to "Artigas", "ortigas" to "Artigas", "artiga" to "Artigas", "hartigas" to "Artigas")
 
     private fun afterWord(text: String, word: String): String {
         val i = text.lowercase().indexOf(word)

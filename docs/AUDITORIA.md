@@ -385,3 +385,6 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 ## Sara 1.7.9 / Lucy Android 1.8.9
 - Bluetooth: al desconectarse se apagan solas aunque la app haya quedado en Recientes (antes sólo si se había quitado sola de Recientes; en el registro, tras «desconectate» siguió prendida). Espera 30 s por si el auto «parpadea».
 - Varias consultas juntas: «decime la hora, el clima y bloqueá la pantalla» hace las tres en orden. Antes la frase entera iba a la charla y sólo daba la hora.
+
+## Sara 1.7.10 / Lucy Android 1.8.10
+- Clima: «ortiga» se entiende como Artigas, y una segunda pregunta pegada («así que tiempo va a ser mañana») ya no se toma como parte del nombre de la ciudad.
