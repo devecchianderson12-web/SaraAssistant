@@ -184,7 +184,8 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                     bool ok;
                     using (new Native.WinUi.Invisible(open))
                     {
-                        ok = await WebMusic.SearchAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(12), ct, query) is { };
+                        ok = await WebMusic.SearchAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(12), ct, query) is { }
+                            && await WebMusic.NowPlayingAsync(open, TimeSpan.FromSeconds(4), ct); // ¿cambió de verdad la canción?
                         await PutBackAsync(open, front, wasMinimized, ct);
                     }
                     if (ok) return Outcome.Ok(said, done);
@@ -193,7 +194,8 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                 else if (open != 0)
                 {
                     // Ya abierta y al frente: se busca en esa misma ventana, como una persona.
-                    if (await WebMusic.SearchAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(12), ct, query) is { })
+                    if (await WebMusic.SearchAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(12), ct, query) is { }
+                        && await WebMusic.NowPlayingAsync(open, TimeSpan.FromSeconds(4), ct))
                         return Outcome.Ok(said, done);
                 }
                 if (open != 0)
@@ -252,9 +254,9 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                         if (open != 0 && hide) invisible = new Native.WinUi.Invisible(open);
                         if (open == 0) open = await WebMusic.WaitWindow(() => WebMusic.FindWindow(web), TimeSpan.FromSeconds(5), ct);
                         if (open == 0) return Outcome.Fail($"No pude abrir {web.Name}.");
-                        await WebMusic.WaitReadyAsync(open, TimeSpan.FromSeconds(15), ct);
                     }
                     else if (hide) invisible = new Native.WinUi.Invisible(open);
+                    await WebMusic.WaitSearchBoxAsync(open, TimeSpan.FromSeconds(15), ct);
                     WebMusic.Remember(web, open);
                     Log.Write($"Música: {web.Name} «{Native.WinUi.Title(open)}», busco «{query}» adentro (a escondidas: {hide})");
                     var ok = await WebMusic.SearchAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(12), ct, query) is { };

@@ -276,6 +276,30 @@ static partial class WebMusic
         return false;
     }
 
+    /// <summary>Espera a que la página muestre su buscador de verdad (no la barra de direcciones).</summary>
+    public static async Task<bool> WaitSearchBoxAsync(nint h, TimeSpan timeout, CancellationToken ct)
+    {
+        var until = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < until)
+        {
+            if (await Task.Run(() => FindSearchBox(h), ct) != null) { await Task.Delay(300, ct); return true; }
+            await Task.Delay(300, ct);
+        }
+        return false;
+    }
+
+    /// <summary>¿Quedó sonando una canción? (la dirección pasa a «/watch»). Espera hasta [timeout].</summary>
+    public static async Task<bool> NowPlayingAsync(nint h, TimeSpan timeout, CancellationToken ct)
+    {
+        var until = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < until)
+        {
+            if ((await Task.Run(() => Url(h), ct)).Contains("/watch", StringComparison.Ordinal)) return true;
+            await Task.Delay(250, ct);
+        }
+        return false;
+    }
+
     /// <summary>Espera a que la página tenga su buscador (recién abierta tarda unos segundos).</summary>
     public static async Task<bool> WaitReadyAsync(nint h, TimeSpan timeout, CancellationToken ct)
     {
