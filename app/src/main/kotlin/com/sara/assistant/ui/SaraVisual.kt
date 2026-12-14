@@ -18,6 +18,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
@@ -43,9 +46,6 @@ class SaraVisualView private constructor(context: Context) : WebView(context) {
         // En la pantalla de inicio va con fondo propio (#05070F, el de la app): transparente dentro de
         // Compose el WebView no se veía.
         setBackgroundColor(if (transparent) Color.TRANSPARENT else Color.rgb(5, 7, 15))
-        // Dentro de la pantalla de inicio (Compose) el WebView dibujaba pero no llegaba a la pantalla
-        // (adjunto, visible, 60 cuadros por segundo y en blanco): dibujado como imagen sí se ve.
-        if (!transparent) setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         // Sin capa propia: con LAYER_TYPE_HARDWARE el WebView quedaba en blanco dentro de la pantalla de
         // inicio (Compose); el WebView ya se dibuja con la GPU.
         isVerticalScrollBarEnabled = false
@@ -167,18 +167,42 @@ fun SaraVisual(
         fallback()
         return
     }
-    DisposableEffect(view) { onDispose { runCatching { view.destroy() } } }
+    // En la pantalla de inicio el WebView metido en Compose dibujaba pero no se veía (en el teléfono y en
+    // el emulador). Se muestra como en la esfera al llamarla, que sí anda: encima de la pantalla, en el
+    // lugar exacto de este recuadro (sigue al desplazar y se recorta a la parte visible).
+    val host = remember { (context as? android.app.Activity)?.findViewById<android.widget.FrameLayout>(android.R.id.content) }
+    DisposableEffect(view, host) {
+        host?.addView(view, android.widget.FrameLayout.LayoutParams(0, 0))
+        onDispose {
+            host?.removeView(view)
+            runCatching { view.destroy() }
+        }
+    }
     LaunchedEffect(visual) { view.visual(visual) }
     LaunchedEffect(state) { view.state(state) }
     LaunchedEffect(level, state) { view.level(if (state is AssistantState.Speaking) maxOf(level, 0.3f) else level) }
     LaunchedEffect(pcName, voice) { view.data(pcName, voice) }
-    LaunchedEffect(view) {
-        kotlinx.coroutines.delay(3_000)
-        android.util.Log.d("Sara/Visual", "inicio: adjunto=${view.isAttachedToWindow} visible=${view.isShown} ventana=${view.windowVisibility} tamaño=${view.width}x${view.height} alfa=${view.alpha}")
+    val place = Modifier.onGloballyPositioned { c ->
+        val h = host ?: return@onGloballyPositioned
+        val origin = IntArray(2).also { h.getLocationInWindow(it) }
+        val pos = c.positionInWindow()
+        val clip = c.boundsInWindow()
+        val lp = view.layoutParams as? android.widget.FrameLayout.LayoutParams ?: return@onGloballyPositioned
+        if (lp.width != c.size.width || lp.height != c.size.height) {
+            lp.width = c.size.width
+            lp.height = c.size.height
+            view.layoutParams = lp
+        }
+        view.translationX = pos.x - origin[0]
+        view.translationY = pos.y - origin[1]
+        view.clipBounds = android.graphics.Rect(
+            (clip.left - pos.x).toInt(), (clip.top - pos.y).toInt(), (clip.right - pos.x).toInt(), (clip.bottom - pos.y).toInt(),
+        )
+        view.visibility = if (clip.width < 1f || clip.height < 1f) View.INVISIBLE else View.VISIBLE
     }
-    Box(modifier) {
-        AndroidView(factory = { view }, modifier = Modifier.matchParentSize())
-        // Capa transparente encima: el toque es para hablar con Lucy, no para la página.
+    Box(if (host != null) modifier.then(place) else modifier) {
+        if (host == null) AndroidView(factory = { view }, modifier = Modifier.matchParentSize())
+        // Capa transparente: el toque es para hablar con Sara (el visual deja pasar los toques).
         Box(
             Modifier
                 .matchParentSize()
