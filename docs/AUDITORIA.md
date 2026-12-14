@@ -367,3 +367,11 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 - Sara tiene los mismos 10 visuales que Lucy (inicio, esfera al llamarla y Ajustes › «Cómo se ve Sara»), con «Sara» en el anillo y en el mapa mental, y la rama «Apps» en vez de «Computadora».
 - CI: las órdenes de prueba en el emulador se reintentan si Sara sigue hablando («OCUPADA»).
 - Probado: compilación, emulador (la esfera muestra el mapa mental) y la grilla de 10 visuales en un navegador del tamaño de un teléfono. No probado en un teléfono real.
+
+## Sara 1.7.7 / Lucy Android 1.8.7
+- Micrófono siempre del teléfono: nunca se abre el canal de llamada (SCO) del Bluetooth; la voz sale por el multimedia (auto o parlante). Se quitaron de Ajustes las opciones de micrófono Bluetooth y «hablar por el manos libres». (Registro: «Voz por el canal de llamada del Bluetooth (KP-C19A)».)
+- La voz de Gemini ya no cuelga a Sara: la conexión bloqueante se abandona a los 6 s (antes hasta 15 s por frase y ~46 s en total en el registro); si no llega, 5 minutos con la voz del teléfono.
+- Clima: el nombre de la ciudad (Geocoder, sin tiempo límite) como mucho 3 s.
+- Palabra de activación en modo «Ey …»: si el verificador oye el nombre solo, sin otras palabras alrededor, vale (el «ey» se perdía: «oyó «sara | »» rechazado).
+- Visual de la pantalla de inicio: dentro de Compose el WebView dibujaba (60 cuadros/s, adjunto y visible) pero no se veía; ahora va encima de la pantalla en el lugar del recuadro, transparente (flota, sin cuadrado), como la esfera.
+- Probado en el emulador: visual de inicio de Lucy visible, órdenes de Sara, clima entendido (sin internet esa vez). No probado en teléfono real ni en el auto.
