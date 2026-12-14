@@ -288,13 +288,14 @@ static partial class WebMusic
         return false;
     }
 
-    /// <summary>¿Quedó sonando una canción? (la dirección pasa a «/watch»). Espera hasta [timeout].</summary>
-    public static async Task<bool> NowPlayingAsync(nint h, TimeSpan timeout, CancellationToken ct)
+    /// <summary>¿Quedó sonando OTRA canción? (la dirección pasa a un «/watch» distinto de [before]). Espera hasta [timeout].</summary>
+    public static async Task<bool> NowPlayingAsync(nint h, string before, TimeSpan timeout, CancellationToken ct)
     {
         var until = DateTime.UtcNow + timeout;
         while (DateTime.UtcNow < until)
         {
-            if ((await Task.Run(() => Url(h), ct)).Contains("/watch", StringComparison.Ordinal)) return true;
+            var now = await Task.Run(() => Url(h), ct);
+            if (now.Contains("/watch", StringComparison.Ordinal) && now != before) return true;
             await Task.Delay(250, ct);
         }
         return false;

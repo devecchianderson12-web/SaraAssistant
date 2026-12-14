@@ -182,10 +182,11 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                     var front = Native.WinUi.Foreground();
                     var wasMinimized = Native.WinUi.IsMinimized(open);
                     bool ok;
+                    var before = await Task.Run(() => WebMusic.Url(open), ct);
                     using (new Native.WinUi.Invisible(open))
                     {
                         ok = await WebMusic.SearchAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(12), ct, query) is { }
-                            && await WebMusic.NowPlayingAsync(open, TimeSpan.FromSeconds(4), ct); // ¿cambió de verdad la canción?
+                            && await WebMusic.NowPlayingAsync(open, before, TimeSpan.FromSeconds(4), ct); // ¿cambió de verdad la canción?
                         await PutBackAsync(open, front, wasMinimized, ct);
                     }
                     if (ok) return Outcome.Ok(said, done);
@@ -194,8 +195,9 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                 else if (open != 0)
                 {
                     // Ya abierta y al frente: se busca en esa misma ventana, como una persona.
+                    var before = await Task.Run(() => WebMusic.Url(open), ct);
                     if (await WebMusic.SearchAsync(open, query, ct) && await WebMusic.PlayFirstAsync(open, TimeSpan.FromSeconds(12), ct, query) is { }
-                        && await WebMusic.NowPlayingAsync(open, TimeSpan.FromSeconds(4), ct))
+                        && await WebMusic.NowPlayingAsync(open, before, TimeSpan.FromSeconds(4), ct))
                         return Outcome.Ok(said, done);
                 }
                 if (open != 0)
