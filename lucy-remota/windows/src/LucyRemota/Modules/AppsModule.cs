@@ -100,12 +100,30 @@ sealed class AppsModule : ISkillModule
             }
             default:
             {
+                // Una app web (YouTube Music de Chrome): su ventana es de Chrome, no tiene programa propio.
+                if (await WebWindowAsync(name) is { } web)
+                {
+                    Win32.BringToFront(web.h);
+                    return Outcome.Ok($"Listo, te muestro {web.label}.");
+                }
                 var procs = await WindowsOf(name);
                 if (procs.Count == 0) return new Outcome(Status.Error, $"{name} no está abierto.", null, "not_running");
                 Win32.BringToFront(procs[0].proc.MainWindowHandle);
                 return Outcome.Ok($"Listo, te muestro {procs[0].label}.");
             }
         }
+    }
+
+    /// <summary>La ventana abierta de una app web con ese nombre («YouTube Music»), o null.</summary>
+    async Task<(nint h, string label)?> WebWindowAsync(string name)
+    {
+        var all = await AllAsync();
+        var hits = Rank(name, all, 1);
+        var app = hits.Count > 0 && hits[0].Score >= ProgramSearch.OpenThreshold ? all.FirstOrDefault(a => a.AppId == hits[0].Id) : null;
+        if (app is not { IsWebApp: true } && NameMatcher.Normalize(name).Contains("youtube music")) app = MusicApp("youtube");
+        if (app is not { IsWebApp: true }) return null;
+        var h = WebMusic.FindWindow(app);
+        return h == 0 ? null : (h, app.Name);
     }
 
     public InstalledApp? Find(string name) => cache == null ? null : NameMatcher.Best(name, cache, a => a.Name, 0.8);

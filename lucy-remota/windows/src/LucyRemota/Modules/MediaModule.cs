@@ -230,8 +230,22 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                     WebMusic.Remember(music, opened);
                     if (opened != 0)
                     {
+                        bool playing;
                         using (new Native.WinUi.Invisible(opened))
-                            await PutBackAsync(opened, front0, minimize: true, ct);
+                        {
+                            // Chrome no arranca el sonido en una ventana que nace minimizada (antes decía «listo»
+                            // y no sonaba nada): queda transparente, sin minimizar, hasta que empieza a sonar.
+                            playing = await WaitPlayingAsync(TimeSpan.FromSeconds(12), ct);
+                            if (playing) await PutBackAsync(opened, front0, minimize: true, ct);
+                        }
+                        Log.Write($"Música: ventana nueva de YouTube Music, ¿suena?: {playing}");
+                        if (!playing)
+                        {
+                            // No arrancó escondida: se muestra para que suene (o para que veas qué pasó).
+                            Native.Win32.BringToFront(opened);
+                            if (!await WaitPlayingAsync(TimeSpan.FromSeconds(6), ct))
+                                return Outcome.Ok($"Abrí «{query}» en YouTube Music, pero no arrancó sola: tocá play.", done);
+                        }
                     }
                 }
                 else
@@ -433,6 +447,29 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
     }
 
     /// <summary>La primera ventana nueva de Chrome/Edge que aparece (revisa cada 10 ms).</summary>
+    /// <summary>Espera a que suene algo en el navegador (Chrome/Edge o una app web).</summary>
+    static async Task<bool> WaitPlayingAsync(TimeSpan timeout, CancellationToken ct)
+    {
+        var until = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < until)
+        {
+            try
+            {
+                var manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+                foreach (var s in manager.GetSessions())
+                {
+                    var id = s.SourceAppUserModelId ?? "";
+                    var browser = id.Contains("chrome", StringComparison.OrdinalIgnoreCase) || id.Contains("msedge", StringComparison.OrdinalIgnoreCase)
+                        || id.Contains("_crx_", StringComparison.OrdinalIgnoreCase) || id.Contains("music", StringComparison.OrdinalIgnoreCase);
+                    if (browser && s.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing) return true;
+                }
+            }
+            catch (Exception) { }
+            await Task.Delay(300, ct);
+        }
+        return false;
+    }
+
     static async Task<nint> NewChromeWindowAsync(HashSet<nint> known, TimeSpan timeout, CancellationToken ct)
     {
         var until = DateTime.UtcNow + timeout;

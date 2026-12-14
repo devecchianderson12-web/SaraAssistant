@@ -388,3 +388,8 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 
 ## Sara 1.7.10 / Lucy Android 1.8.10
 - Clima: «ortiga» se entiende como Artigas, y una segunda pregunta pegada («así que tiempo va a ser mañana») ya no se toma como parte del nombre de la ciudad.
+
+## Lucy PC 1.8.7
+- Globito: se ve mientras Lucy espera tu respuesta (30 s después de hablar), no sólo cuando habla. Se va solo al cerrarse la charla, o enseguida si te despedís («nada Lucy, gracias», «chau», «desaparecé»: herramienta nueva `end_conversation`).
+- «Mostrá YouTube Music» fallaba aunque estaba abierto (es una ventana de Chrome, no un programa propio): ahora busca la ventana de la app web.
+- Música a escondidas con YouTube Music cerrado: decía «listo» y no sonaba (Chrome no arranca el sonido en una ventana que nace minimizada). Ahora la ventana queda transparente hasta que suena y recién ahí se minimiza; si no arranca, se muestra y avisa.

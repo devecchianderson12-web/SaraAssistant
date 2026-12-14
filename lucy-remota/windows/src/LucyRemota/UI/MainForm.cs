@@ -234,19 +234,20 @@ sealed class MainForm : LucyForm, IMessageFilter
         var st = live.State;
         var text = st switch
         {
-            "listening" => live.Awake ? "Te escucho…" : "Decile «Lucy»",
+            "listening" => live.InConversation ? "Te escucho…" : "Decile «Lucy»",
             "thinking" => "Pensando…", "speaking" => "Hablando…",
             _ => AppSettings.Current.LocalMode ? "Conectando…" : "Apagada",
         };
         mini.SetState(st, text);
         mini.Opacity = Math.Clamp(AppSettings.Current.MiniOpacity, 30, 100) / 100.0;
-        // Sólo aparece cuando Lucy te va a responder o te está hablando (como la Lucy de antes),
-        // y queda unos segundos después para que se lea lo que dijo.
+        // Aparece cuando Lucy te responde o espera tu respuesta (así sabés que te escucha). Se va
+        // cuando la charla se cierra sola, o enseguida si te despediste («nada Lucy, gracias»).
         var talking = st is "thinking" or "speaking";
-        if (talking) miniUntil = DateTime.Now.AddSeconds(4);
+        if (talking) miniUntil = DateTime.Now.AddSeconds(live.Dismissed ? 0.5 : 4);
+        else if (live.Dismissed && miniUntil > DateTime.Now.AddSeconds(0.5)) miniUntil = DateTime.Now.AddSeconds(0.5);
         var allowed = AppSettings.Current.MiniWidget && AppSettings.Current.LocalMode && live.Running
             && (WindowState == FormWindowState.Minimized || !Visible || ActiveForm != this);
-        var show = allowed && (talking || DateTime.Now < miniUntil);
+        var show = allowed && (talking || live.InConversation || DateTime.Now < miniUntil);
         if (show && !mini.Visible) mini.Show();
         else if (!show && mini.Visible) mini.Hide();
         if (show && !talking)
@@ -262,7 +263,8 @@ sealed class MainForm : LucyForm, IMessageFilter
     System.Windows.Forms.Timer? miniHide;
     void MiniTick(object? sender, EventArgs e)
     {
-        if (DateTime.Now >= miniUntil) { miniHide?.Stop(); UpdateMini(); }
+        // Revisa seguido: la charla se cierra sola a los 30 s sin que le hables.
+        UpdateMini();
     }
 
     object LiveEvent()

@@ -37,15 +37,43 @@ sealed partial class LiveLucy : IDisposable
     [GeneratedRegex(@"\bl+u+(c|s|ss|z)+(y|i|ie|ee|ia)\b")]
     private static partial Regex WakeWord();
 
+    /// <summary>«Nada Lucy, gracias», «chau», «desaparecé»: una despedida (no vuelve a abrir la charla).</summary>
+    static bool Farewell(string text) => FarewellWords().IsMatch(text.ToLowerInvariant());
+
+    [GeneratedRegex(@"\b(nada|gracias|chau|chao|adi[oó]s|desaparec|ocult|and[aá] nom[aá]s|eso es todo|listo)\b")]
+    private static partial Regex FarewellWords();
+
     /// <summary>En charla (la llamaron hace poco): responde sin que repitan el nombre.</summary>
     public bool Awake => !AppSettings.Current.OnlyWhenCalled || Environment.TickCount64 < Interlocked.Read(ref awakeUntil);
     public event Action<bool>? AwakeChanged;
     bool lastAwake;
 
-    void KeepAwake()
+    /// <summary>
+    /// Mantiene la charla abierta (y el globito a la vista) mientras Lucy espera tu respuesta. Si te
+    /// despediste («nada Lucy, gracias»), sólo la vuelve a abrir un llamado nuevo ([fresh]).
+    /// </summary>
+    void KeepAwake(bool fresh = false)
     {
+        if (fresh) dismissed = false;
+        else if (dismissed) return;
         Interlocked.Exchange(ref awakeUntil, Environment.TickCount64 + FollowUpMs);
         CheckAwake();
+    }
+
+    volatile bool dismissed;
+
+    /// <summary>Te despediste o le pediste que desaparezca: se cierra la charla y se va el globito.</summary>
+    public bool Dismissed => dismissed;
+
+    /// <summary>Lucy está esperando que le respondas (se muestra el globito).</summary>
+    public bool InConversation => Environment.TickCount64 < Interlocked.Read(ref awakeUntil);
+
+    void Dismiss()
+    {
+        dismissed = true;
+        Interlocked.Exchange(ref awakeUntil, 0);
+        CheckAwake();
+        AwakeChanged?.Invoke(Awake);
     }
 
     void CheckAwake()
@@ -57,7 +85,7 @@ sealed partial class LiveLucy : IDisposable
     }
 
     /// <summary>La llama desde la ventana (botón): como si hubiera dicho «Lucy».</summary>
-    public void Wake() => KeepAwake();
+    public void Wake() => KeepAwake(fresh: true);
 
     /// <summary>Las 8 voces de Google (las mismas de Jarvis), con su descripción.</summary>
     public static readonly (string Id, string Desc)[] Voices =
@@ -621,10 +649,11 @@ sealed partial class LiveLucy : IDisposable
         Decl("scroll", "Mueve la rueda del mouse (para ver más de una página o lista). Después te llega una imagen nueva.",
             ("direction", "STRING", "\"down\" o \"up\".", true), ("amount", "NUMBER", "Cuántos pasos (1 a 20, 5 ≈ media pantalla).", false),
             ("x", "NUMBER", "Dónde (0 a 1000), opcional.", false), ("y", "NUMBER", "Dónde (0 a 1000), opcional.", false)),
+        Decl("end_conversation", "La persona se despide o no necesita nada más («nada Lucy, gracias», «gracias, eso es todo», «chau», «andá nomás», «desaparecé», «ocultate»). Llamala y despedite con una frase cortita: cierra la charla y se va el globito hasta que te vuelvan a llamar."),
         Decl("cancel_reminder", "Borra un recordatorio o rutina.", ("which", "STRING", "Su número o palabras de su texto.", true)),
     ];
 
-    static readonly HashSet<string> LocalNames = ["look_at_screen", "remember", "forget", "set_reminder", "list_reminders", "cancel_reminder", "click", "type_text", "press_keys", "scroll"];
+    static readonly HashSet<string> LocalNames = ["end_conversation", "look_at_screen", "remember", "forget", "set_reminder", "list_reminders", "cancel_reminder", "click", "type_text", "press_keys", "scroll"];
     static readonly HashSet<string> ControlNames = ["click", "type_text", "press_keys", "scroll"];
 
     /// <summary>Manda la pantalla a la IA (JPEG).</summary>
@@ -701,6 +730,10 @@ sealed partial class LiveLucy : IDisposable
         {
             case "click" or "type_text" or "press_keys" or "scroll":
                 return await ControlAsync(name, args, send);
+            case "end_conversation":
+                Dismiss();
+                Log.Write("Escucha continua: te despediste; cierro la charla y oculto el globito");
+                return "Listo, charla cerrada. Despedite en muy pocas palabras (si no lo hiciste) y no digas nada más.";
             case "look_at_screen":
                 PcControl.NewTask();
                 await ShowScreenAsync(send);
@@ -738,7 +771,7 @@ sealed partial class LiveLucy : IDisposable
                 Log.Write($"Recordatorio {r.Id}: «{r.Text}»");
                 if (liveSend is not { } send || liveState is not { } st) continue;
                 st.ForceAllow = true;
-                KeepAwake();
+                KeepAwake(fresh: true);
                 var what = r.Daily
                     ? $"(Aviso del sistema, no lo dijo la persona: llegó la hora de la rutina «{r.Text}». Hacela ahora: decí lo que corresponde y, si hace falta, usá tus herramientas.)"
                     : $"(Aviso del sistema, no lo dijo la persona: llegó la hora del recordatorio «{r.Text}». Decíselo ahora en una frase corta.)";
@@ -859,7 +892,7 @@ sealed partial class LiveLucy : IDisposable
             s.HeardAt = Stopwatch.GetTimestamp();
             s.Answered = false;
             if (!s.Allowed && Called(s.User.ToString())) s.Allow(audio);
-            if (s.Allowed) KeepAwake(); // mientras le hablás, la charla sigue abierta
+            if (s.Allowed) KeepAwake(fresh: !AppSettings.Current.OnlyWhenCalled && !Farewell(heard)); // mientras le hablás, la charla sigue abierta
         }
         if (c["outputTranscription"]?["text"]?.GetValue<string>() is { Length: > 0 } said)
         {
@@ -1051,7 +1084,7 @@ sealed partial class LiveLucy : IDisposable
         {
             if (Allowed) return;
             Allowed = true;
-            owner.KeepAwake();
+            owner.KeepAwake(fresh: true);
             foreach (var pcm in Held) audio.Play(pcm);
             Held.Clear();
             if (HeldText.Length > 0) { ElevenText(HeldText.ToString()); HeldText.Clear(); }
