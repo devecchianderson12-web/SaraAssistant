@@ -159,6 +159,13 @@ class VoskWakeWordEngine(
         }
         if (sensitivity < 0.3f) return false to fast
         val free = transcribe(model, audio, null)
+        if (requirePrefix && !WakeWordTuning.verifiedWithPrefix(free)) {
+            // El «ey» se pierde seguido (dicho rápido o lejos): si el verificador oyó el nombre y la
+            // transcripción libre no tiene otra cosa (o sólo el nombre), es un llamado suelto: vale.
+            val heardName = fast.split(' ').any { it in WakeWordTuning.KEYWORD_ALIASES }
+            val freeWords = free.split(' ').filter { it.isNotBlank() && it != "[unk]" }
+            if (heardName && (freeWords.isEmpty() || WakeWordTuning.isolatedCall(free))) return true to "$fast | $free (nombre solo)"
+        }
         return (if (requirePrefix) WakeWordTuning.verifiedWithPrefix(free) else WakeWordTuning.verifiedByTranscript(free)) to "$fast | $free"
     }
 
