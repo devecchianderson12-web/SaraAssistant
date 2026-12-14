@@ -39,6 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -242,7 +243,10 @@ class LocationProvider(private val context: Context) {
      */
     suspend fun place(): Place? {
         current()?.let { loc ->
-            val name = cityName(loc)
+            // El nombre de la ciudad sale de Internet (Geocoder, sin tiempo límite): con poca señal se
+            // colgaba. Como mucho 3 s; si no, el clima igual sale, sin el nombre.
+            val name = kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async { cityName(loc) }
+                .let { job -> withTimeoutOrNull(3_000) { job.await() } ?: run { job.cancel(); prefs.getString("nombre", null)?.ifBlank { null } } }
             prefs.edit().putString("lat", loc.latitude.toString()).putString("lon", loc.longitude.toString())
                 .putString("nombre", name.orEmpty()).putLong("cuando", System.currentTimeMillis()).apply()
             return Place(loc.latitude, loc.longitude, name, false)
