@@ -169,6 +169,10 @@ fun SaraVisual(
     LaunchedEffect(state) { view.state(state) }
     LaunchedEffect(level, state) { view.level(if (state is AssistantState.Speaking) maxOf(level, 0.3f) else level) }
     LaunchedEffect(pcName, voice) { view.data(pcName, voice) }
+    LaunchedEffect(view) {
+        kotlinx.coroutines.delay(3_000)
+        android.util.Log.d("Sara/Visual", "inicio: adjunto=${view.isAttachedToWindow} visible=${view.isShown} ventana=${view.windowVisibility} tamaño=${view.width}x${view.height} alfa=${view.alpha}")
+    }
     Box(modifier) {
         AndroidView(factory = { view }, modifier = Modifier.matchParentSize())
         // Capa transparente encima: el toque es para hablar con Lucy, no para la página.

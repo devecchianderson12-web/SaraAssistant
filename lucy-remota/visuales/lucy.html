@@ -156,7 +156,9 @@ window.LucyVisuales = { lista: [], registrar(def) {
   const f = (k, dt) => 1 - Math.pow(1 - k, dt * 60);
 
   let FONDO = "";
+  let CUADROS = 0;
   function cuadro(ahora) {
+    CUADROS++;
     const dt = Math.min(0.1, (ahora - ultimo) / 1000);
     ultimo = ahora;
     const [mi, ag] = AGIT[estado] || AGIT.idle;
@@ -271,7 +273,7 @@ window.LucyVisuales = { lista: [], registrar(def) {
   requestAnimationFrame(cuadro);
   avisar({ tipo: "listo" });
   console.log("visual " + (def && def.id) + " " + innerWidth + "x" + innerHeight);
-  setTimeout(() => console.log("visual " + (def && def.id) + " " + innerWidth + "x" + innerHeight + " a los 2 s"), 2000);
+  setTimeout(() => console.log("visual " + (def && def.id) + " " + innerWidth + "x" + innerHeight + " a los 3 s, cuadros " + CUADROS + ", " + document.visibilityState), 3000);
 })();
 </script>
 </body>
