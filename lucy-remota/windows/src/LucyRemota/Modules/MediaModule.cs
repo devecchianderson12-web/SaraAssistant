@@ -236,16 +236,13 @@ sealed partial class MediaModule(AppsModule apps) : ISkillModule
                             // Chrome no arranca el sonido en una ventana que nace minimizada (antes decía «listo»
                             // y no sonaba nada): queda transparente, sin minimizar, hasta que empieza a sonar.
                             playing = await WaitPlayingAsync(TimeSpan.FromSeconds(12), ct);
-                            if (playing) await PutBackAsync(opened, front0, minimize: true, ct);
+                            // Si no sonó todavía, queda detrás de tus ventanas pero sin minimizar (así Chrome la
+                            // puede arrancar); tu ventana sigue al frente.
+                            await PutBackAsync(opened, front0, minimize: playing, ct);
                         }
                         Log.Write($"Música: ventana nueva de YouTube Music, ¿suena?: {playing}");
                         if (!playing)
-                        {
-                            // No arrancó escondida: se muestra para que suene (o para que veas qué pasó).
-                            Native.Win32.BringToFront(opened);
-                            if (!await WaitPlayingAsync(TimeSpan.FromSeconds(6), ct))
-                                return Outcome.Ok($"Abrí «{query}» en YouTube Music, pero no arrancó sola: tocá play.", done);
-                        }
+                            return Outcome.Ok($"Abrí «{query}» en YouTube Music, detrás de tus ventanas. Si no suena, decime «mostrá YouTube Music».", done);
                     }
                 }
                 else
