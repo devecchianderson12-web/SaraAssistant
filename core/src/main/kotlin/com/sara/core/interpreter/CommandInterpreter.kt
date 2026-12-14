@@ -82,11 +82,25 @@ internal fun splitCompoundWith(text: String): InterpretationResult? {
     if (MessageParser.parse(text) != null || MemoryParser.parse(text) != null) return null
     // «Sara, conectate al Bluetooth y …»: el nombre del principio no es parte de la primera orden.
     val body = text.replace(Regex("^\\s*(?:${com.sara.core.model.AssistantIdentity.NAMES})\\s*[,.]?\\s+", RegexOption.IGNORE_CASE), "")
-    val parts = body.split(CONNECTOR).map { it.trim() }.filter { it.isNotBlank() }
+    // «decime la hora el clima y …»: dos consultas pegadas sin «y» se separan.
+    val parts = body.replace(GLUED_INFO, ", ").split(CONNECTOR).map { it.trim() }.filter { it.isNotBlank() }
     if (parts.size < 2 || parts.size > 5) return null
     val rules = RuleBasedCommandInterpreter()
-    var steps = parts.map { rules.interpretNow(it).intent }
-    if (!steps.all { it.isAction() }) return null
+    var steps = parts.map { part ->
+        val r = rules.interpretNow(part)
+        when {
+            r.intent.isAction() -> r.intent
+            // La hora, la fecha, el saludo: se contestan sin IA, así que se pueden encadenar
+            // («decime la hora, el clima y bloqueá la pantalla»).
+            r.intent is CommandIntent.Chat && r.ruleId == "smalltalk" -> r.intent
+            BARE_TIME.matches(r.normalizedText) -> CommandIntent.Chat("qué hora es")
+            BARE_DATE.matches(r.normalizedText) -> CommandIntent.Chat("qué día es hoy")
+            else -> r.intent
+        }
+    }
+    if (!steps.all { it.isAction() || it is CommandIntent.Chat }) return null
+    // Sólo saludos o charla («hola, cómo estás»): se contesta la frase entera, no por partes.
+    if (steps.all { it is CommandIntent.Chat } && parts.none { "hora" in it.lowercase() || "fecha" in it.lowercase() }) return null
     // «Conectate al Bluetooth y conectate al Gol G3»: el «conectate» sin nombre sobra si después se nombra uno.
     fun btConnect(s: CommandIntent, named: Boolean) = s is CommandIntent.Skill && s.skill == "dispositivo" && s.action == "bluetooth" &&
         s.args["estado"] == "conectar" && (s.args["dispositivo"] != null) == named
@@ -97,7 +111,14 @@ internal fun splitCompoundWith(text: String): InterpretationResult? {
     return InterpretationResult(CommandIntent.Sequence(distinct), 0.85f, TextNormalizer.normalize(text), "sequence")
 }
 
-private val WAKE_NAMES = com.sara.core.model.AssistantIdentity.NAMES.split('|').toSet()
+private val GLUED_INFO = Regex(
+    "(?<=\\b(?:hora|clima|tiempo|temperatura|pronostico|pronóstico))\\s+(?=(?:el clima|el tiempo|la hora|la temperatura|el pronostico|el pronóstico)\\b)",
+    RegexOption.IGNORE_CASE,
+)
+private val BARE_TIME = Regex("^(?:y )?(?:decime |dime |deci |la )*(?:la )?hora(?: que es)?$")
+private val BARE_DATE = Regex("^(?:y )?(?:decime |dime |deci )?(?:la fecha|que dia es|el dia)$")
+
+private val WAKE_NAMES =com.sara.core.model.AssistantIdentity.NAMES.split('|').toSet()
 
 private val QUESTION_START = setOf(
     "que", "como", "cual", "cuales", "cuando", "donde", "quien", "quienes", "cuanto", "cuanta", "cuantos", "cuantas", "por", "sabes", "sabias",

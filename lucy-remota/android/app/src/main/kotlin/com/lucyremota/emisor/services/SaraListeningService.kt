@@ -126,9 +126,12 @@ class SaraListeningService : LifecycleService() {
             autoRemoved = true
             runCatching { getSystemService(android.app.ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() } }
         }
+        // Se desconectó del Bluetooth: se apaga sola aunque la app haya quedado en Recientes.
+        if (lastBluetooth == true && !bluetooth) btDropped = true
+        if (bluetooth) btDropped = false
         lastBluetooth = bluetooth
-        if (bluetooth || c.appTaskAlive.value) pendingOff?.let { handler.removeCallbacks(it); pendingOff = null }
-        if (!c.appTaskAlive.value && !bluetooth) {
+        if (bluetooth || (c.appTaskAlive.value && !btDropped)) pendingOff?.let { handler.removeCallbacks(it); pendingOff = null }
+        if ((!c.appTaskAlive.value || btDropped) && !bluetooth) {
             // Si está en plena orden o charla, se apaga al terminar.
             if (c.orchestrator.isInteractionActive) return
             // El Bluetooth del auto «parpadea» al conectarse (cambia de perfil): sólo se apaga si
@@ -139,6 +142,14 @@ class SaraListeningService : LifecycleService() {
                     pendingOff = check
                     handler.postDelayed(check, OFF_GRACE_MS)
                 }
+                return
+            }
+            if (btDropped) {
+                btDropped = false
+                c.logger.d(TAG, "Se desconectó el Bluetooth: Lucy se apaga del todo")
+                runCatching { getSystemService(android.app.ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() } }
+                c.appTaskAlive.value = false
+                shutDownCompletely(reason = "Se desconectó el Bluetooth")
                 return
             }
             c.logger.d(TAG, "Sin la app abierta ni Bluetooth: Lucy se apaga del todo")
@@ -215,16 +226,16 @@ class SaraListeningService : LifecycleService() {
     }
 
     /** Apaga la escucha, borra todas las notificaciones y termina el proceso. */
-    private fun shutDownCompletely(waited: Int = 0) {
+    private fun shutDownCompletely(waited: Int = 0, reason: String = "Cerrada desde Recientes") {
         val c = container
         // En plena orden (por ejemplo, abriendo Ajustes de Bluetooth o la música) no se corta: se
         // termina la orden y después se apaga (antes se mataba el proceso a mitad de la orden).
         if (c.orchestrator.isInteractionActive && waited < 60) {
             if (waited == 0) c.logger.d(TAG, "Cerrada desde Recientes en plena orden: me apago al terminarla")
-            handler.postDelayed({ shutDownCompletely(waited + 1) }, 1_000)
+            handler.postDelayed({ shutDownCompletely(waited + 1, reason) }, 1_000)
             return
         }
-        c.logger.d(TAG, "Cerrada desde Recientes: se apaga del todo")
+        c.logger.d(TAG, "$reason: se apaga del todo")
         runCatching { c.orchestrator.setWakeWordEnabled(false) }
         runCatching { c.orchestrator.cancelInteraction() }
         runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
@@ -238,6 +249,9 @@ class SaraListeningService : LifecycleService() {
 
     /** La app se sacó sola de Recientes (al conectarse al Bluetooth): no es un cierre. */
     @Volatile private var autoRemoved = false
+
+    /** Estaba conectada a un Bluetooth y se desconectó: se apaga aunque la app siga en Recientes. */
+    private var btDropped = false
 
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private var pendingOff: Runnable? = null
@@ -337,7 +351,7 @@ class SaraListeningService : LifecycleService() {
 
     companion object {
         private const val TAG = "ListeningService"
-        private const val OFF_GRACE_MS = 45_000L
+        private const val OFF_GRACE_MS = 30_000L
         const val ACTION_START = "com.lucyremota.emisor.START"
         const val ACTION_START_FROM_NOTIFICATION = "com.lucyremota.emisor.START_FROM_NOTIFICATION"
         const val ACTION_STOP = "com.lucyremota.emisor.STOP"

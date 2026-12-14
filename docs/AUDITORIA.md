@@ -381,3 +381,7 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 - Llamado: en el modo «Ey …» vale el nombre que oye el verificador rápido, sin exigir el «ey» (registro de Lucy: de 10:31 a 11:43 ningún llamado aceptado; «luci | », «luci | sí» rechazados). Además se saltea la transcripción libre (1-2,5 s en el Blackview).
 - Distancia: potenciador automático de fábrica ×16 (opciones hasta ×16, clave nueva para que todos tomen el valor) y el detector refuerza hasta ×12.
 - Probado: pruebas del núcleo, compilación y emulador de Sara y Lucy. No probado en teléfono real ni a 5 m.
+
+## Sara 1.7.9 / Lucy Android 1.8.9
+- Bluetooth: al desconectarse se apagan solas aunque la app haya quedado en Recientes (antes sólo si se había quitado sola de Recientes; en el registro, tras «desconectate» siguió prendida). Espera 30 s por si el auto «parpadea».
+- Varias consultas juntas: «decime la hora, el clima y bloqueá la pantalla» hace las tres en orden. Antes la frase entera iba a la charla y sólo daba la hora.
