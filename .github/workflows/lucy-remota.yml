@@ -312,8 +312,7 @@ jobs:
           test -f /usr/share/applications/lucy-remota.desktop
           test -f /etc/xdg/autostart/lucy-remota.desktop
           mkdir -p "$HOME/Documentos"
-          lucy-remota --autoprueba "$PWD/autoprueba" || (cat autoprueba/*.txt; exit 1)
-          cat autoprueba/*.txt
+          lucy-remota --autoprueba "$PWD/autoprueba"
           sudo apt-get remove -y -qq lucy-remota
           ! command -v lucy-remota
 
