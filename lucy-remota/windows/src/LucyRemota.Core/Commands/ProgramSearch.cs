@@ -92,11 +92,26 @@ public static class ProgramSearch
         Func<T, string?>? file = null, Func<T, int>? boost = null, int limit = 8)
     {
         var variants = new List<string> { query };
-        if (NameMatcher.Synonyms.TryGetValue(NameMatcher.Normalize(query), out var syn)) variants.AddRange(syn);
-        var ranked = items
+        var q = NameMatcher.Normalize(query);
+        if (NameMatcher.Synonyms.TryGetValue(q, out var syn)) variants.AddRange(syn);
+        var items2 = items as IList<T> ?? items.ToList();
+        var ranked = Rank(variants);
+        // Si con lo pedido no aparece nada seguro, se prueba el grupo al revés: «notepad» (el nombre
+        // de Windows) encuentra el editor de Linux. Sólo entonces: «firefox» no tiene que abrir Chrome.
+        if (ranked.Count == 0 || ranked[0].score < OpenThreshold)
+        {
+            var more = NameMatcher.Synonyms.Where(g => g.Value.Any(v => NameMatcher.Normalize(v) == q))
+                .SelectMany(g => g.Value.Prepend(g.Key)).Except(variants).ToList();
+            if (more.Count > 0)
+            {
+                var wider = Rank(variants.Concat(more).ToList());
+                if (wider.Count > 0 && (ranked.Count == 0 || wider[0].score > ranked[0].score)) ranked = wider;
+            }
+        }
+        List<(T item, int score)> Rank(List<string> vs) => items2
             .Select(i =>
             {
-                var s = variants.Max(v => Score(v, name(i), file?.Invoke(i)));
+                var s = vs.Max(v => Score(v, name(i), file?.Invoke(i)));
                 return (item: i, score: s > 0 ? s + (boost?.Invoke(i) ?? 0) : 0);
             })
             .Where(x => x.score > 0)

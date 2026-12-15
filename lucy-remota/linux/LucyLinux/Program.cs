@@ -206,8 +206,9 @@ static class SelfTest
         {
             Ok("bloc de notas abierto", bloc.Str("message") ?? "");
             await Task.Delay(4000);
-            var close = await Cmd("CLOSE_APPLICATION", new JsonObject { ["name"] = "bloc de notas" });
-            if (close.Str("status") == "success") Ok("bloc de notas cerrado"); else Fail("bloc de notas cerrado", close.ToJsonString());
+            // Con el nombre de Windows («notepad»), como a veces lo pide el cerebro: tiene que ser el mismo.
+            var close = await Cmd("CLOSE_APPLICATION", new JsonObject { ["name"] = "notepad" });
+            if (close.Str("status") == "success") Ok("bloc de notas cerrado (pedido como «notepad»)"); else Fail("bloc de notas cerrado", close.ToJsonString());
         }
         else Info("bloc de notas", "esta distro no trae editor de texto: no se prueba");
 
