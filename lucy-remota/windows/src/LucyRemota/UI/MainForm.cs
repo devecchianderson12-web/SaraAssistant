@@ -117,7 +117,7 @@ sealed class MainForm : LucyForm, IMessageFilter
         Size = new Size(1000, 700);
         StartPosition = FormStartPosition.CenterScreen;
 
-        if (PanelView.Available()) StartWeb(); else BuildClassic();
+        if (PanelView.Available()) StartWeb(); else { BuildClassic(); _ = InstallWebViewAsync(); }
         Application.AddMessageFilter(this);
 
         // ---- Bandeja
@@ -379,6 +379,33 @@ sealed class MainForm : LucyForm, IMessageFilter
     }
 
     // ------------------------------------------------------------------ Ventana de Jarvis (WebView2)
+
+    /// <summary>Falta WebView2 (algunos Windows 10): lo instala solo y cambia a la ventana nueva sin reiniciar.</summary>
+    async Task InstallWebViewAsync()
+    {
+        Log.Write("WebView2 no está instalado: lo instalo (gratis, de Microsoft) para la ventana nueva de Lucy");
+        Ui(() => Notify("Lucy Remota", "Estoy instalando el motor de la ventana nueva de Lucy (WebView2, de Microsoft). Tarda un minuto.", 5000));
+        bool ok;
+        try { ok = await PanelView.InstallAsync(); }
+        catch (Exception e) { Log.Write("WebView2: no pude instalarlo: " + e.Message); ok = false; }
+        Log.Write("WebView2: " + (ok ? "instalado" : "sigue sin estar"));
+        Ui(() =>
+        {
+            if (!ok)
+            {
+                Notify("Lucy Remota", "No pude instalar WebView2 solo. Bajalo gratis de Microsoft (WebView2 Runtime) y abrí Lucy de nuevo.", 8000, ToolTipIcon.Warning);
+                return;
+            }
+            if (panel != null || IsDisposed) return;
+            SuspendLayout();
+            Controls.Clear();
+            classicBuilt = false;
+            ResumeLayout();
+            StartWeb();
+            RefreshStatus();
+            RefreshLocal();
+        });
+    }
 
     bool On(int page) => pages.Count > page && current == pages[page].page;
 

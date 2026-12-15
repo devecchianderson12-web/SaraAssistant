@@ -418,6 +418,10 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 - Decir sólo el nombre de un juego alcanza: la lista de Lucy ahora suma los juegos de Steam (todas sus bibliotecas, se abren por Steam), Epic Games (por su lanzador) y GOG, y los portables de otros discos más hondo (4 niveles). Si no está en la lista, sigue la búsqueda a fondo de 1.8.9.
 - No probado en una PC real con Steam/Epic/GOG: probado en CI sin esos lanzadores.
 
+## Lucy PC 1.9.1
+- Si a la PC le falta WebView2 (algunos Windows 10), Lucy abría la ventana clásica (barra lateral, sin «Integración completa»). Ahora lo instala sola (gratis, de Microsoft, para el usuario, sin pedir administrador; sólo si el instalador está firmado por Microsoft) y cambia a la ventana nueva sin reiniciar. Si no puede, avisa cómo bajarlo.
+- No probado en una PC sin WebView2 (las de la compilación ya lo traen).
+
 ## Lucy PC 1.9.0
 - Nueva «Integración completa» (pestaña Lucy local): Lucy ocupa toda la pantalla como un juego (sin bordes, por encima de la barra de tareas) para usar la PC como compañera por voz. Bloquea la tecla Windows, Alt+Tab, Alt+F4, Alt+Esc, Ctrl+Esc y Ctrl+Shift+Esc; la salida es Ctrl+Alt+Supr (Windows no deja bloquearlo) › Administrador de tareas, que la devuelve a su ventana normal (o cerrar sesión/bloquear/apagar).
 - Si algo se pone adelante sin pedirlo, Lucy vuelve al frente. Si le pedís que abra algo (programa, juego, archivo, página, Word, correo), se corre para que lo uses y vuelve sola cuando lo cerrás. Mientras está integrada, la PC no se suspende ni apaga la pantalla. Prende la escucha (necesita la clave de Google).

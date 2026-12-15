@@ -40,6 +40,33 @@ sealed class PanelView : Panel
         catch (Exception) { return false; }
     }
 
+    /// <summary>
+    /// Instala WebView2 (gratis, de Microsoft; el mismo motor de Edge) cuando falta: algunos Windows 10
+    /// no lo traen. Sin ser administrador queda instalado para este usuario. Sólo corre el instalador si
+    /// está firmado por Microsoft.
+    /// </summary>
+    public static async Task<bool> InstallAsync()
+    {
+        var file = Path.Combine(Paths.Data, "MicrosoftEdgeWebview2Setup.exe");
+        using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) })
+            await File.WriteAllBytesAsync(file, await http.GetByteArrayAsync("https://go.microsoft.com/fwlink/p/?LinkId=2124703"));
+        try
+        {
+#pragma warning disable SYSLIB0057
+            using var cert = new System.Security.Cryptography.X509Certificates.X509Certificate2(
+                System.Security.Cryptography.X509Certificates.X509Certificate.CreateFromSignedFile(file));
+#pragma warning restore SYSLIB0057
+            if (!cert.Subject.Contains("O=Microsoft Corporation", StringComparison.Ordinal) || !cert.Verify())
+                throw new InvalidOperationException("el instalador no está firmado por Microsoft");
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file, "/silent /install") { UseShellExecute = false })
+                ?? throw new InvalidOperationException("no arrancó el instalador");
+            using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+            await p.WaitForExitAsync(cts.Token);
+        }
+        finally { try { File.Delete(file); } catch (Exception) { } }
+        return Available();
+    }
+
     public async Task StartAsync(string visual)
     {
         try
