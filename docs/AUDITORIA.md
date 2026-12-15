@@ -425,3 +425,9 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 - «Bloc de notas», «calculadora», «terminal» y «navegador» también encuentran los programas de Linux (gedit, mousepad, xed, kate, galculator, konsole, chromium…). Cerrar un programa funciona también sin wmctrl o en Wayland (le pide al programa que se cierre, como la X).
 - Para todo Linux con .deb de 2022 en adelante: la librería de la ventana se compila sobre Ubuntu 22.04 (la de NuGet pedía glibc 2.38 y no arrancaba en Debian 12). El .deb se instala y prueba entero en Debian 12, Debian 13, Ubuntu 22.04 y 24.04 en cada compilación.
 - Límites: necesita WebKitGTK 4.1 (no está en Debian 11, Ubuntu 20.04 ni antiX 21/22). En Wayland el mouse y el teclado necesitan ydotool, y algunas cosas (ventanas de otros programas) funcionan sólo en X11. No probado en un escritorio real: probado en contenedores con pantalla virtual.
+
+## Lucy Linux 2.0.1
+- Al instalar el .deb se instala TODO lo que Lucy usa, sin pasos aparte (antes varias cosas eran «recomendadas» y antiX no instala recomendados): sonido (PulseAudio/PipeWire y ALSA), mouse y teclado (xdotool; ydotool en Wayland), ventanas (wmctrl), música (playerctl y Chromium/Chrome para la ventana de YouTube Music como en Windows; en Ubuntu, donde Chromium sólo existe como snap, se usa el navegador que ya esté), brillo, papelera, búsqueda instantánea de archivos (locate), avisos, teléfono por cable (adb), bloqueo de pantalla y capturas en Wayland.
+- Wayland: regla de udev para que la persona frente a la PC pueda usar ydotool (uaccess, no cualquier usuario), y Lucy arranca su servicio sola.
+- Sin systemd (antiX, MX con sysvinit): regla de sudo que permite sólo apagar, reiniciar y suspender sin contraseña; si no es válida en ese sistema, se quita al instalar.
+- Probado: instalación en contenedores limpios verificando que no falte ninguna herramienta. No probado en un escritorio real.

@@ -16,11 +16,29 @@ docker run --rm "${EXTRA[@]}" -v "$DEB:/lucy.deb:ro" -v "$OUT:/out" "$IMG" bash 
   export DEBIAN_FRONTEND=noninteractive
   [ -f /ca.crt ] && echo "Acquire::https::CAInfo \"/ca.crt\";" > /etc/apt/apt.conf.d/9ca
   apt-get update -qq >/dev/null
+  # Ubuntu de escritorio ya trae Firefox (como snap, que en un contenedor no se puede instalar): se simula.
+  if grep -q "^ID=ubuntu" /etc/os-release; then
+    apt-get install -y -qq --no-install-recommends equivs >/dev/null 2>&1
+    printf "Package: firefox\nVersion: 999\nArchitecture: all\nDescription: simula el Firefox de Ubuntu de escritorio\n" > /tmp/ff
+    (cd /tmp && equivs-build ff >/dev/null 2>&1 && dpkg -i firefox_999_all.deb >/dev/null)
+  fi
   apt-get install -y -qq /lucy.deb > /out/instalar.txt 2>&1 || { tail -30 /out/instalar.txt; exit 1; }
   # Un editor de texto como el de cualquier escritorio (para «abrí el bloc de notas»).
   apt-get install -y -qq xvfb xauth imagemagick mousepad >/dev/null 2>&1
   . /etc/os-release; echo "Sistema: $PRETTY_NAME · glibc $(ldd --version | head -1 | grep -o "[0-9.]*$")" | tee /out/sistema.txt
   lucy-remota --version
+  # Todo lo que Lucy usa tiene que haber quedado instalado con el .deb, sin pasos aparte.
+  FALTAN=""
+  for c in xdotool wmctrl playerctl pactl parecord pacat paplay arecord aplay amixer xrandr xset brightnessctl \
+           trash-put locate adb ydotool notify-send dbus-send pkexec sudo xdg-open xdg-user-dirs-update; do
+    command -v "$c" >/dev/null 2>&1 || FALTAN="$FALTAN $c"
+  done
+  command -v i3lock >/dev/null || command -v xscreensaver-command >/dev/null || command -v light-locker-command >/dev/null || FALTAN="$FALTAN (bloqueo)"
+  command -v gnome-screenshot >/dev/null || command -v spectacle >/dev/null || command -v grim >/dev/null || FALTAN="$FALTAN (captura en Wayland)"
+  [ -f /etc/udev/rules.d/70-lucy-remota-uinput.rules ] || FALTAN="$FALTAN (regla de uinput)"
+  [ -f /etc/sudoers.d/lucy-remota ] && visudo -cqf /etc/sudoers.d/lucy-remota || FALTAN="$FALTAN (regla de apagado)"
+  if [ -n "$FALTAN" ]; then echo "Faltan:$FALTAN"; exit 1; fi
+  echo "Todo lo necesario quedó instalado"
   test -f /usr/share/applications/lucy-remota.desktop && test -f /etc/xdg/autostart/lucy-remota.desktop
   useradd -m prueba && mkdir -p /home/prueba/Documentos /home/prueba/Escritorio && chown -R prueba /home/prueba
   Xvfb :5 -screen 0 1280x800x24 >/dev/null 2>&1 & sleep 2

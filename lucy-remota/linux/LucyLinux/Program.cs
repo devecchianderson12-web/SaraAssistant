@@ -41,6 +41,9 @@ static class Program
         if (Plataforma.EsWayland && Environment.GetEnvironmentVariable("DISPLAY") is { Length: > 0 }) Environment.SetEnvironmentVariable("GDK_BACKEND", "x11");
         // Algunas placas de video viejas dejan la página en blanco con la aceleración de WebKit.
         Environment.SetEnvironmentVariable("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+        // Wayland: el servicio de ydotool (mouse y teclado) tiene que estar corriendo; lo arranca Lucy.
+        if (Plataforma.EsWayland && Sh.Has("ydotoold") && !Sh.Run("pgrep", "-u", Environment.UserName, "-x", "ydotoold").ok)
+            Sh.Start("ydotoold");
 
         Log.Write($"Lucy Remota para Linux {Updater.CurrentName} · {Plataforma.NombreSistema} · {(Plataforma.EsWayland ? "Wayland" : "X11")} · sonido {(Sonido.HayPulse ? "PulseAudio/PipeWire" : "ALSA")} — datos en {Paths.Data}");
         var store = new PcStore();
