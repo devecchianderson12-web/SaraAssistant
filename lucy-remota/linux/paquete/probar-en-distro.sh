@@ -17,20 +17,25 @@ docker run --rm "${EXTRA[@]}" -v "$DEB:/lucy.deb:ro" -v "$OUT:/out" "$IMG" bash 
   [ -f /ca.crt ] && echo "Acquire::https::CAInfo \"/ca.crt\";" > /etc/apt/apt.conf.d/9ca
   apt-get update -qq >/dev/null
   apt-get install -y -qq /lucy.deb > /out/instalar.txt 2>&1 || { tail -30 /out/instalar.txt; exit 1; }
-  apt-get install -y -qq xvfb xauth imagemagick >/dev/null 2>&1
+  # Un editor de texto como el de cualquier escritorio (para «abrí el bloc de notas»).
+  apt-get install -y -qq xvfb xauth imagemagick mousepad >/dev/null 2>&1
   . /etc/os-release; echo "Sistema: $PRETTY_NAME · glibc $(ldd --version | head -1 | grep -o "[0-9.]*$")" | tee /out/sistema.txt
   lucy-remota --version
   test -f /usr/share/applications/lucy-remota.desktop && test -f /etc/xdg/autostart/lucy-remota.desktop
-  useradd -m prueba && mkdir -p /home/prueba/Documentos && chown -R prueba /home/prueba
+  useradd -m prueba && mkdir -p /home/prueba/Documentos /home/prueba/Escritorio && chown -R prueba /home/prueba
   Xvfb :5 -screen 0 1280x800x24 >/dev/null 2>&1 & sleep 2
   export DISPLAY=:5
-  su prueba -c "DISPLAY=:5 lucy-remota --autoprueba /tmp/autoprueba" > /out/autoprueba.txt 2>&1 || R=$?
+  timeout 900 su prueba -c "DISPLAY=:5 lucy-remota --autoprueba /tmp/autoprueba" > /out/autoprueba.txt 2>&1 || R=$?
   cp -r /tmp/autoprueba/. /out/ 2>/dev/null || true
   tail -4 /out/autoprueba.txt
+  cp /home/prueba/.local/share/LucyRemota/registro.txt /out/ 2>/dev/null || true
+  # Si algo falló, lo último del registro de Lucy (qué entendió y qué hizo) a la vista.
+  [ "${R:-0}" = 0 ] || { grep -a "FALLA" /out/autoprueba.txt; tail -60 /out/registro.txt 2>/dev/null; }
   # La ventana de verdad, para ver que se ve igual que en Windows.
-  su prueba -c "DISPLAY=:5 timeout 25 lucy-remota" > /out/ventana.txt 2>&1 & sleep 15
+  su prueba -c "DISPLAY=:5 timeout 25 lucy-remota" > /out/ventana.txt 2>&1 &
+  V=$!; sleep 15
   import -window root /out/ventana.png || true
-  wait || true
+  wait $V || true
   apt-get remove -y -qq lucy-remota >/dev/null
   test ! -e /usr/bin/lucy-remota && test ! -e /opt/lucy-remota/lucy-remota
   echo "desinstalada bien"

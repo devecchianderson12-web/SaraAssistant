@@ -11,15 +11,15 @@ public static class NameMatcher
 {
     static readonly HashSet<string> Noise = ["app", "aplicacion", "la", "el", "de", "the", "programa"];
 
-    /// <summary>Nombres en español de programas que en Windows suelen estar en inglés.</summary>
+    /// <summary>Nombres en español de programas que en Windows (y en Linux) suelen estar en inglés o tener otro nombre.</summary>
     internal static readonly Dictionary<string, string[]> Synonyms = new()
     {
-        ["navegador"] = ["google chrome", "microsoft edge", "firefox", "opera", "brave"],
-        ["internet"] = ["google chrome", "microsoft edge", "firefox"],
+        ["navegador"] = ["google chrome", "microsoft edge", "firefox", "opera", "brave", "chromium", "firefox esr", "vivaldi"],
+        ["internet"] = ["google chrome", "microsoft edge", "firefox", "chromium", "firefox esr"],
         ["chrome"] = ["google chrome"],
         ["edge"] = ["microsoft edge"],
-        ["calculadora"] = ["calculator", "calculadora"],
-        ["bloc de notas"] = ["notepad", "bloc de notas"],
+        ["calculadora"] = ["calculator", "calculadora", "galculator", "kcalc", "qalculate"],
+        ["bloc de notas"] = ["notepad", "bloc de notas", "editor de texto", "text editor", "gedit", "mousepad", "xed", "kate", "kwrite", "pluma", "leafpad", "featherpad", "geany"],
         ["notas"] = ["notepad", "bloc de notas", "sticky notes"],
         ["correo"] = ["outlook", "mail", "correo"],
         ["fotos"] = ["photos", "fotos"],
@@ -31,7 +31,7 @@ public static class NameMatcher
         ["excel"] = ["excel", "microsoft excel"],
         ["powerpoint"] = ["powerpoint", "microsoft powerpoint"],
         ["tienda"] = ["microsoft store"],
-        ["terminal"] = ["terminal", "windows terminal"],
+        ["terminal"] = ["terminal", "windows terminal", "konsole", "xfce4 terminal", "lxterminal", "roxterm", "xterm"],
         ["mapas"] = ["maps", "mapas"],
         ["calendario"] = ["calendar", "calendario"],
         ["musica"] = ["spotify", "media player", "reproductor multimedia"],
