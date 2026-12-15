@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+#if !LINUX
 using Windows.Media.Control;
+#endif
 
 namespace LucyRemota.Modules;
 
@@ -39,6 +41,12 @@ static partial class MusicTaste
 
     static async Task Poll()
     {
+#if LINUX
+        try
+        {
+            foreach (var artist in await Plataforma.ArtistasSonandoAsync()) Record(artist, PollSeconds);
+        }
+#else
         try
         {
             var manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
@@ -50,6 +58,7 @@ static partial class MusicTaste
                 Record(props.Artist, PollSeconds);
             }
         }
+#endif
         catch (Exception e) { Log.Write("Gustos musicales: " + e.Message); }
     }
 

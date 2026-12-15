@@ -121,8 +121,10 @@ sealed class FilesModule : ISkillModule
         var query = name.Trim();
         if (NameMatcher.Normalize(query).Replace(" ", "").Length < 2) return Outcome.Fail("Decime al menos parte del nombre.");
         string[] roots = where is { Length: > 0 } ? [FileGuard.Resolve(where)] : SearchRoots();
+        // Un disco entero (D:\) se puede recorrer: lo protegido de adentro (Windows, Archivos de programa,
+        // claves) se saltea al recorrer y se quita de los resultados.
         foreach (var r in roots)
-            if (FileGuard.IsProtected(r) && !FileGuard.IsUserRoot(r)) throw new FileGuard.Refused("Esa carpeta está protegida: ahí no busco.");
+            if (FileGuard.IsProtected(r) && !FileGuard.IsUserRoot(r) && !IsDriveRoot(r)) throw new FileGuard.Refused("Esa carpeta está protegida: ahí no busco.");
         var found = WindowsSearch(query, roots, ct) ?? Walk(query, roots, ct);
         var ranked = ProgramSearch.Search(query, found.Where(f => !FileGuard.IsProtected(f) && !FileGuard.IsSecret(f)),
             f => Path.GetFileName(f), f => f, f => Directory.Exists(f) ? "carpeta" : "archivo", limit: 10);
@@ -136,6 +138,11 @@ sealed class FilesModule : ISkillModule
             new JsonObject { ["results"] = arr });
     }
 
+#if LINUX
+    static string[] SearchRoots() => Plataforma.RaicesDeBusqueda();
+
+    static List<string>? WindowsSearch(string query, string[] roots, CancellationToken ct) => Plataforma.BuscarIndexado(query, roots, ct);
+#else
     static string[] SearchRoots()
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -179,40 +186,86 @@ sealed class FilesModule : ISkillModule
         }
     }
 
+#endif
+
+    static bool IsDriveRoot(string r) => Path.GetPathRoot(r) is { } root && string.Equals(Path.TrimEndingDirectorySeparator(root), Path.TrimEndingDirectorySeparator(r), StringComparison.OrdinalIgnoreCase);
+
     static readonly HashSet<string> SkipDirs = new(StringComparer.OrdinalIgnoreCase)
     {
-        "node_modules", ".git", "AppData", "Windows", "Program Files", "Program Files (x86)", "ProgramData", "$Recycle.Bin", "System Volume Information", "__pycache__", "obj", "bin",
+        "node_modules", ".git", "AppData", "Windows", "Program Files", "Program Files (x86)", "ProgramData", "$Recycle.Bin", "System Volume Information",
+        "__pycache__", "obj", "WinSxS", "Recovery", "PerfLogs", "site-packages", "proc", "sys", "dev", "snap",
     };
 
+    /// <summary>
+    /// Recorre las carpetas sin índice: todos los discos a la vez, primero lo más cercano a la raíz
+    /// (lo que uno guarda a mano: D:\Juegos\…), con un tope de tiempo para no colgar la charla.
+    /// </summary>
     static List<string> Walk(string query, string[] roots, CancellationToken ct)
     {
         var words = NameMatcher.Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var compact = string.Concat(words);
-        var found = new List<string>();
-        var budget = 60_000;
-        var queue = new Queue<(string dir, int depth)>(roots.Select(r => (r, 0)));
-        while (queue.Count > 0 && budget > 0 && found.Count < 400 && !ct.IsCancellationRequested)
+        var found = new System.Collections.Concurrent.ConcurrentBag<string>();
+        using var time = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        time.CancelAfter(TimeSpan.FromSeconds(12));
+        var opts = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.System | FileAttributes.ReparsePoint };
+        Parallel.ForEach(roots.Distinct(StringComparer.OrdinalIgnoreCase), new ParallelOptions { MaxDegreeOfParallelism = 4 }, root =>
         {
-            var (dir, depth) = queue.Dequeue();
-            IEnumerable<string> entries;
-            try { entries = Directory.EnumerateFileSystemEntries(dir); }
-            catch (Exception) { continue; }
-            foreach (var e in entries)
+            var budget = 400_000;
+            var queue = new Queue<(string dir, int depth)>();
+            queue.Enqueue((root, 0));
+            while (queue.Count > 0 && budget > 0 && found.Count < 400 && !time.IsCancellationRequested)
             {
-                if (--budget <= 0) break;
-                var n = Path.GetFileName(e);
-                if (n.StartsWith('.') || n.StartsWith('$')) continue;
-                var norm = NameMatcher.Normalize(n);
-                if (norm.Replace(" ", "").Contains(compact) || words.Any(w => w.Length > 2 && norm.Contains(w))) found.Add(e);
-                if (depth < 6 && !SkipDirs.Contains(n) && Directory.Exists(e) && !FileGuard.IsLink(e)) queue.Enqueue((e, depth + 1));
+                var (dir, depth) = queue.Dequeue();
+                IEnumerable<string> entries;
+                try { entries = Directory.EnumerateFileSystemEntries(dir, "*", opts); }
+                catch (Exception) { continue; }
+                try
+                {
+                    foreach (var e in entries)
+                    {
+                        if (--budget <= 0 || time.IsCancellationRequested) break;
+                        var n = Path.GetFileName(e);
+                        if (n.StartsWith('.') || n.StartsWith('$')) continue;
+                        var norm = NameMatcher.Normalize(n);
+                        if (norm.Replace(" ", "").Contains(compact) || words.Any(w => w.Length > 2 && norm.Contains(w))) found.Add(e);
+                        if (depth < 8 && !SkipDirs.Contains(n) && Directory.Exists(e) && !FileGuard.IsLink(e)) queue.Enqueue((e, depth + 1));
+                    }
+                }
+                catch (Exception) { }
             }
+        });
+        if (time.IsCancellationRequested && !ct.IsCancellationRequested) Log.Write($"Buscar «{query}»: corté por tiempo con {found.Count} encontrados");
+        return found.ToList();
+    }
+
+    /// <summary>
+    /// Una ruta dicha de memoria con el nombre no exacto («D:\Juegos\Gladio Mori» cuando la carpeta es
+    /// «Gladio.Mori v1.0.82»): se corrige con la más parecida de cada carpeta. null si no hay ninguna clara.
+    /// </summary>
+    static string? Closest(string full)
+    {
+        if (File.Exists(full) || Directory.Exists(full)) return full;
+        var root = Path.GetPathRoot(full);
+        if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return null;
+        var cur = root;
+        foreach (var part in full[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var next = Path.Combine(cur, part);
+            if (Directory.Exists(next) || File.Exists(next)) { cur = next; continue; }
+            if (!Directory.Exists(cur)) return null;
+            string[] kids;
+            try { kids = Directory.GetFileSystemEntries(cur); } catch (Exception) { return null; }
+            var hit = ProgramSearch.Search(part, kids, k => Path.GetFileName(k), k => k, _ => "", limit: 1);
+            if (hit.Count == 0 || hit[0].Score < ProgramSearch.OpenThreshold) return null;
+            cur = hit[0].Id;
         }
-        return found;
+        return cur;
     }
 
     static Outcome Open(string said)
     {
         var full = FileGuard.Resolve(said);
+        if (!File.Exists(full) && !Directory.Exists(full) && Closest(full) is { } fixedPath) full = fixedPath;
         if (!(Directory.Exists(full) && FileGuard.IsUserRoot(full))) FileGuard.CheckSource(full);
         if (Directory.Exists(full))
         {
@@ -371,16 +424,22 @@ sealed class FilesModule : ISkillModule
         FileGuard.CheckSource(full);
         if (!File.Exists(full) && !Directory.Exists(full)) return Outcome.Fail($"No encontré {FileGuard.Friendly(full)}.", "not_found");
         if (FileGuard.IsUserRoot(full)) throw new FileGuard.Refused("No mando carpetas personales enteras a la papelera.");
+#if LINUX
+        if (Directory.Exists(full)) CheckContents(full, false);
+        if (!Plataforma.Papelera(full) || File.Exists(full) || Directory.Exists(full)) return Outcome.Fail("No pude mandarlo a la papelera (puede estar abierto o en un pendrive).", "trash");
+#else
         if (new DriveInfo(Path.GetPathRoot(full)!).DriveType != DriveType.Fixed)
             throw new FileGuard.Refused("Eso está en un pendrive o en la red, donde no hay papelera: se borraría para siempre. Borralo vos desde el Explorador.");
         if (Directory.Exists(full)) CheckContents(full, false);
         var op = new SHFILEOPSTRUCT { wFunc = 3, pFrom = full + "\0\0", fFlags = 0x0040 | 0x0010 | 0x0004 | 0x0400 };
         var r = SHFileOperation(ref op);
         if (r != 0 || op.fAnyOperationsAborted || File.Exists(full) || Directory.Exists(full)) return Outcome.Fail("Windows no me dejó mandarlo a la papelera (puede estar abierto).", "trash");
+#endif
         Log.Write("A la papelera: " + full);
         return Outcome.Ok($"Mandé {Path.GetFileName(full)} a la papelera.");
     }
 
+#if !LINUX
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct SHFILEOPSTRUCT
     {
@@ -396,6 +455,7 @@ sealed class FilesModule : ISkillModule
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     static extern int SHFileOperation(ref SHFILEOPSTRUCT op);
+#endif
 
     // ------------------------------------------------------------------ correo y web
 

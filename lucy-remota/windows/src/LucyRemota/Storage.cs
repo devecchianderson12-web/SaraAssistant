@@ -4,7 +4,9 @@ using System.Text.Json.Nodes;
 using LucyRemota.Core.Commands;
 using LucyRemota.Core.Link;
 using LucyRemota.Core.Security;
+#if !LINUX
 using Microsoft.Win32;
+#endif
 
 namespace LucyRemota;
 
@@ -69,7 +71,7 @@ sealed class PcStore : IPcStore
                 var j = JsonNode.Parse(File.ReadAllText(identityFile))!.AsObject();
                 var sealedKey = Convert.FromBase64String(j["key"]!.GetValue<string>());
                 // DPAPI: sólo este usuario en esta PC puede abrirla. En otra PC (pendrive) se crea una nueva.
-                var pkcs8 = ProtectedData.Unprotect(sealedKey, null, DataProtectionScope.CurrentUser);
+                var pkcs8 = KeySeal.Open(sealedKey);
                 loaded = (j["pc_id"]!.GetValue<string>(), IdentityKey.FromPkcs8(pkcs8));
             }
         }
@@ -84,7 +86,7 @@ sealed class PcStore : IPcStore
         {
             PcId = "pc-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
             Key = IdentityKey.Create();
-            var sealedKey = ProtectedData.Protect(Key.ExportPkcs8(), null, DataProtectionScope.CurrentUser);
+            var sealedKey = KeySeal.Close(Key.ExportPkcs8());
             Paths.WriteSafely(identityFile, new JsonObject { ["pc_id"] = PcId, ["key"] = Convert.ToBase64String(sealedKey) }.ToJsonString());
             // Identidad nueva: los teléfonos vinculados a la anterior tienen que volver a vincularse.
             devices = new List<PairedDevice>();
@@ -193,6 +195,14 @@ static class Log
     }
 }
 
+#if !LINUX
+/// <summary>Claves cifradas con tu usuario de Windows (DPAPI): sólo vos en esta PC las podés abrir.</summary>
+static class KeySeal
+{
+    public static byte[] Close(byte[] data) => ProtectedData.Protect(data, null, DataProtectionScope.CurrentUser);
+    public static byte[] Open(byte[] data) => ProtectedData.Unprotect(data, null, DataProtectionScope.CurrentUser);
+}
+
 /// <summary>Iniciar con Windows (clave del usuario en el registro: no requiere administrador).</summary>
 static class Autostart
 {
@@ -210,3 +220,4 @@ static class Autostart
         }
     }
 }
+#endif

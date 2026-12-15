@@ -34,7 +34,7 @@ sealed class AppsModule : ISkillModule
 
     public IReadOnlyList<IntentSpec> Intents { get; } =
     [
-        new("OPEN_APPLICATION", "apps", "Abre un programa (instalado, de la tienda o portable).", Risk.Change,
+        new("OPEN_APPLICATION", "apps", "Abre un programa o juego (menú Inicio y sus carpetas, tienda, Steam, portables o cualquier disco). El nombre no tiene que ser exacto.", Risk.Change,
             M.P(("name", new(ParamType.String, Required: true, MaxLength: 80)), ("id", new(ParamType.String, MaxLength: 400)))),
         new("SEARCH_APPLICATIONS", "apps", "Busca programas mientras se escribe o se dicta (como el buscador de Windows).", Risk.Info,
             M.P(("query", new(ParamType.String, Required: true, MaxLength: 80)), ("limit", new(ParamType.Int, Min: 1, Max: 20))), Quiet: true),
@@ -71,6 +71,15 @@ sealed class AppsModule : ISkillModule
                 if (app == null)
                 {
                     var hits = Rank(name, all, 5);
+                    if (hits.Count == 0 || hits[0].Score < ProgramSearch.OpenThreshold)
+                    {
+                        // No está en la lista: se busca en los discos (juegos y portables guardados en cualquier carpeta).
+                        if (await Task.Run(() => Index.DeepFind(name, TimeSpan.FromSeconds(12), ct), ct) is { Count: > 0 })
+                        {
+                            all = await AllAsync();
+                            hits = Rank(name, all, 5);
+                        }
+                    }
                     if (hits.Count == 0 || hits[0].Score < ProgramSearch.OpenThreshold)
                     {
                         var maybe = hits.Where(h => h.Score >= 250).Take(3).ToList();

@@ -64,6 +64,79 @@ sealed class ProgramIndex
         while (entries.Count == 0 && Volatile.Read(ref scanning) == 1 && DateTime.UtcNow < until) await Task.Delay(100);
     }
 
+    /// <summary>
+    /// Búsqueda a fondo de un programa que no está en la lista (un juego suelto en D:\Juegos\Algo v1.2\…):
+    /// recorre los discos buscando carpetas o .exe con ese nombre, como máximo [limit]. Lo que encuentra
+    /// queda en la lista para la próxima vez.
+    /// </summary>
+    public List<Entry> DeepFind(string query, TimeSpan limit, CancellationToken ct)
+    {
+        var words = Core.Commands.NameMatcher.Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length > 2).ToArray();
+        if (words.Length == 0) return [];
+        bool Like(string name)
+        {
+            var n = Core.Commands.NameMatcher.Normalize(name);
+            return words.Any(w => n.Contains(w)) || Core.Commands.ProgramSearch.Score(query, name) >= 300;
+        }
+        using var time = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        time.CancelAfter(limit);
+        var user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var roots = new List<string> { user };
+        foreach (var d in DriveInfo.GetDrives())
+        {
+            try { if (d.IsReady && d.DriveType is DriveType.Fixed or DriveType.Removable) roots.Add(d.RootDirectory.FullName); }
+            catch (Exception) { }
+        }
+        roots.Add(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles));
+        roots.Add(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86));
+        var hits = new System.Collections.Concurrent.ConcurrentDictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
+        void Exes(string dir, bool folderMatched)
+        {
+            foreach (var exe in SafeFiles(dir, folderMatched ? 2 : 0))
+            {
+                var file = System.IO.Path.GetFileNameWithoutExtension(exe);
+                if (Junk.IsMatch(file) || UnixTools.IsMatch(exe)) continue;
+                if (!folderMatched && !Like(file)) continue;
+                // El nombre más parecido a lo pedido: el del programa o el de su carpeta sin la versión
+                // («Gladio.Mori v1.0.82» → «Gladio Mori»).
+                var friendly = FriendlyName(exe);
+                var folder = Regex.Replace(System.IO.Path.GetFileName(dir).Replace('.', ' ').Replace('_', ' '), @"\s*[vV]?\d+(\s\d+)*\s*$", "").Trim();
+                var name = folder.Length >= 2 && Core.Commands.ProgramSearch.Score(query, folder) > Core.Commands.ProgramSearch.Score(query, friendly) ? folder : friendly;
+                hits.TryAdd(exe, new Entry(name, exe, "portable"));
+            }
+        }
+        Parallel.ForEach(roots.Where(r => !string.IsNullOrEmpty(r)).Distinct(StringComparer.OrdinalIgnoreCase), new ParallelOptions { MaxDegreeOfParallelism = 4 }, root =>
+        {
+            var queue = new Queue<(string dir, int depth)>();
+            queue.Enqueue((root, 0));
+            var budget = 60_000; // carpetas
+            while (queue.Count > 0 && budget-- > 0 && !time.IsCancellationRequested)
+            {
+                var (dir, depth) = queue.Dequeue();
+                string[] dirs;
+                try { dirs = Directory.GetDirectories(dir); } catch (Exception) { continue; }
+                foreach (var d in dirs)
+                {
+                    var name = System.IO.Path.GetFileName(d);
+                    if (name.StartsWith('.') || name.StartsWith('$') || SkipDirs.Contains(name) || name.Equals("AppData", StringComparison.OrdinalIgnoreCase)) continue;
+                    try { if ((File.GetAttributes(d) & (FileAttributes.ReparsePoint | FileAttributes.System)) != 0) continue; } catch (Exception) { continue; }
+                    if (Like(name)) Exes(d, true);
+                    else if (depth < 5) queue.Enqueue((d, depth + 1));
+                }
+                if (depth > 0) Exes(dir, false);
+            }
+        });
+        var list = hits.Values.ToList();
+        if (list.Count > 0)
+        {
+            var merged = entries.Concat(list).DistinctBy(e => e.Path, StringComparer.OrdinalIgnoreCase).ToList();
+            entries = merged;
+            try { File.WriteAllText(CacheFile, JsonSerializer.Serialize(merged)); } catch (Exception) { }
+        }
+        Log.Write($"Programas: búsqueda a fondo de «{query}»: {list.Count} encontrados{(time.IsCancellationRequested ? " (corté por tiempo)" : "")}");
+        return list;
+    }
+
     // ------------------------------------------------------------------ búsqueda
 
     /// <summary>Nombres de .exe que no son «el programa» (instaladores, actualizadores, ayudantes…).</summary>

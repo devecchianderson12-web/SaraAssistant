@@ -37,7 +37,7 @@ static class Secrets
         {
             var path = FileFor(name);
             if (!File.Exists(path)) return "";
-            return Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(path), null, DataProtectionScope.CurrentUser));
+            return Encoding.UTF8.GetString(KeySeal.Open(File.ReadAllBytes(path)));
         }
         catch (Exception e) when (e is IOException or CryptographicException or UnauthorizedAccessException)
         {
@@ -50,7 +50,7 @@ static class Secrets
     {
         var path = FileFor(name);
         if (string.IsNullOrWhiteSpace(value)) { try { File.Delete(path); } catch (IOException) { } return; }
-        File.WriteAllBytes(path, ProtectedData.Protect(Encoding.UTF8.GetBytes(value.Trim()), null, DataProtectionScope.CurrentUser));
+        File.WriteAllBytes(path, KeySeal.Close(Encoding.UTF8.GetBytes(value.Trim())));
     }
 
     /// <summary>Lo que se muestra de una clave guardada: sólo el final («…a1B2»).</summary>

@@ -1,4 +1,6 @@
+#if !LINUX
 using System.Drawing.Imaging;
+#endif
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -191,6 +193,7 @@ static class Reminders
     }
 }
 
+#if !LINUX
 /// <summary>Lo que hay en la pantalla, para que Lucy lo vea (JPEG achicado).</summary>
 static class ScreenEye
 {
@@ -213,3 +216,4 @@ static class ScreenEye
         return ms.ToArray();
     }
 }
+#endif

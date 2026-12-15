@@ -10,7 +10,9 @@ using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using LucyRemota.Core.Commands;
 using LucyRemota.Core.Protocol;
+#if !LINUX
 using NAudio.Wave;
+#endif
 
 namespace LucyRemota;
 
@@ -815,7 +817,7 @@ sealed partial class LiveLucy : IDisposable
               """
             : "";
         return $"""
-            Sos Lucy, {owner}, y estás en su computadora con Windows.
+            Sos Lucy, {owner}, y estás en su computadora con {SistemaOperativo}.
             {style}
             {call}
             {wake}
@@ -832,6 +834,9 @@ sealed partial class LiveLucy : IDisposable
 
             EJEMPLOS (hacelo con la herramienta, sin preguntar):
             «Lucy, abrí Steam» → open_application con name "Steam".
+            JUEGOS Y PROGRAMAS: para abrir un juego o programa usá SIEMPRE open_application con el nombre (busca en el menú Inicio,
+            en sus carpetas y en todos los discos, aunque el nombre no sea exacto). Si no lo encuentra, find_file con el nombre y
+            después open_file con la ruta EXACTA que devolvió find_file. Nunca inventes rutas ni abras el menú Inicio con el mouse para eso.
             «Lucy, creá un archivo en el escritorio que diga hola mundo» → create_text_file con path "escritorio\\nota.txt" y content "hola mundo"
             (si dice el nombre del archivo, usalo). «Lucy, subí el volumen» → set_volume. «Lucy, buscá recetas de pizza» → web_search.
             Si no tenés la herramienta exacta, usá la más parecida; nunca digas que lo hiciste si no la usaste.
@@ -1063,6 +1068,9 @@ sealed partial class LiveLucy : IDisposable
         return ms.ToArray();
     }
 
+#if !LINUX
+    static string SistemaOperativo => "Windows";
+
     public static void PlayWav(byte[] wav)
     {
         try
@@ -1084,6 +1092,8 @@ sealed partial class LiveLucy : IDisposable
         catch (Exception e) { Log.Write("Micrófonos: " + e.Message); }
         return list;
     }
+
+#endif
 
     /// <summary>Lo de una sesión: textos del turno y la voz de ElevenLabs.</summary>
     sealed class SessionState(LiveLucy owner, AppSettings settings)
@@ -1188,6 +1198,7 @@ sealed partial class LiveLucy : IDisposable
     /// <summary>Para la autoprueba: cuánto audio de Lucy «sonó» (pasó el filtro de «Lucy»).</summary>
     internal long TestPlayed;
 
+#if !LINUX
     sealed class AudioIo(SessionState s) : IDisposable
     {
         public readonly Channel<byte[]> Mic = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(50) { FullMode = BoundedChannelFullMode.DropOldest });
@@ -1248,6 +1259,7 @@ sealed partial class LiveLucy : IDisposable
             Mic.Writer.TryComplete();
         }
     }
+#endif
 }
 
 /// <summary>Voz personalizada de ElevenLabs (opcional y paga): texto → audio PCM 24 kHz en streaming.</summary>
