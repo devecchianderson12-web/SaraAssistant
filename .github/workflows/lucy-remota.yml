@@ -314,7 +314,7 @@ jobs:
           mkdir -p "$HOME/Documentos"
           lucy-remota --autoprueba "$PWD/autoprueba"
           sudo apt-get remove -y -qq lucy-remota
-          ! command -v lucy-remota
+          test ! -e /usr/bin/lucy-remota && test ! -e /opt/lucy-remota/lucy-remota
 
       - name: Guardar autoprueba
         if: always()
