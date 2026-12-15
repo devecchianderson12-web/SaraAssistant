@@ -239,6 +239,13 @@ static class SelfTest
             try
             {
                 var voice = await new LiveLucy(registry).ProbeVoiceAsync(key, Path.Combine(dir, "voz"), CancellationToken.None);
+                if (voice.Contains('✘'))
+                {
+                    // La voz la entiende un modelo en la nube con audios sintéticos: a veces oye mal.
+                    // Se repite una vez (queda anotado el primer intento); si vuelve a fallar, es falla.
+                    Info("voz, primer intento", voice);
+                    voice = await new LiveLucy(registry).ProbeVoiceAsync(key, Path.Combine(dir, "voz"), CancellationToken.None);
+                }
                 Line(voice);
                 if (voice.Contains('✘')) fails++;
             }
