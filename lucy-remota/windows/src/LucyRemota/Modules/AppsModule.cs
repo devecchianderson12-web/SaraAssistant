@@ -195,6 +195,8 @@ sealed class AppsModule : ISkillModule
             if (browser != null) { using var _ = Process.Start(new ProcessStartInfo(browser) { UseShellExecute = false, ArgumentList = { "--app=" + w[4..] } }); }
             else M.ShellOpen(w[4..]);
         }
+        else if (app.AppId.StartsWith("steam://rungameid/", StringComparison.Ordinal) || app.AppId.StartsWith("com.epicgames.launcher://apps/", StringComparison.Ordinal))
+            M.ShellOpen(app.AppId); // Steam / Epic abren el juego (con su sesión y actualizaciones).
         else if (Path.IsPathRooted(app.AppId) && File.Exists(app.AppId)) M.ShellOpen(app.AppId);
         else if (ResolveKnownFolder(app.AppId) is { } path) M.ShellOpen(path);
         // Un id de Windows de verdad (no una ruta): si no, el Explorador abriría Documentos.

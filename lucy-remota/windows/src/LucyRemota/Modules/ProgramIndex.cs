@@ -204,7 +204,14 @@ sealed class ProgramIndex
             }
         }
 
-        // 2) Carpetas: programas instalados y portables (con profundidad limitada para que sea rápido).
+        // 2) Juegos de Steam, Epic y GOG (con su nombre de verdad; Steam y Epic los abren ellos mismos).
+        foreach (var g in Games())
+        {
+            if (g.Path.Contains("://", StringComparison.Ordinal)) found.TryAdd(g.Path, g);
+            else Add(g.Path, g.Kind, g.Name);
+        }
+
+        // 3) Carpetas: programas instalados y portables (con profundidad limitada para que sea rápido).
         var user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var roots = new List<(string dir, int depth, string kind)>
         {
@@ -225,7 +232,7 @@ sealed class ProgramIndex
             try
             {
                 if (!d.IsReady || d.DriveType is not (DriveType.Fixed or DriveType.Removable)) continue;
-                roots.Add((d.RootDirectory.FullName, string.Equals(d.RootDirectory.FullName, systemDrive, StringComparison.OrdinalIgnoreCase) ? 1 : 3, "portable"));
+                roots.Add((d.RootDirectory.FullName, string.Equals(d.RootDirectory.FullName, systemDrive, StringComparison.OrdinalIgnoreCase) ? 1 : 4, "portable"));
             }
             catch (Exception) { }
         }
@@ -236,6 +243,75 @@ sealed class ProgramIndex
             foreach (var exe in SafeFiles(dir, depth)) Add(exe, kind);
         }
         return found.Values.ToList();
+    }
+
+    /// <summary>Juegos instalados con Steam (todas sus bibliotecas), Epic Games y GOG.</summary>
+    static List<Entry> Games()
+    {
+        var list = new List<Entry>();
+        // Steam: cada biblioteca (libraryfolders.vdf) tiene un appmanifest_<id>.acf por juego.
+        try
+        {
+            string? steam = null;
+            using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")) steam = (k?.GetValue("SteamPath") as string)?.Replace('/', '\\');
+            if (steam != null && Directory.Exists(steam))
+            {
+                var libs = new List<string> { steam };
+                var vdf = System.IO.Path.Combine(steam, "steamapps", "libraryfolders.vdf");
+                if (File.Exists(vdf))
+                    foreach (Match m in Regex.Matches(File.ReadAllText(vdf), "\"path\"\\s+\"([^\"]+)\""))
+                        libs.Add(m.Groups[1].Value.Replace(@"\\", @"\"));
+                foreach (var lib in libs.Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    var apps = System.IO.Path.Combine(lib, "steamapps");
+                    if (!Directory.Exists(apps)) continue;
+                    foreach (var acf in Directory.GetFiles(apps, "appmanifest_*.acf"))
+                    {
+                        var text = File.ReadAllText(acf);
+                        var id = Regex.Match(text, "\"appid\"\\s+\"(\\d+)\"").Groups[1].Value;
+                        var name = Regex.Match(text, "\"name\"\\s+\"([^\"]+)\"").Groups[1].Value;
+                        if (id.Length == 0 || name.Length == 0 || Regex.IsMatch(name, "(?i)redistributable|steamworks|proton|runtime")) continue;
+                        list.Add(new Entry(Clean(name), "steam://rungameid/" + id, "steam"));
+                    }
+                }
+            }
+        }
+        catch (Exception e) { Log.Write("Programas: no pude leer Steam: " + e.Message); }
+        // Epic Games: un .item (JSON) por juego.
+        try
+        {
+            var dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Epic", "EpicGamesLauncher", "Data", "Manifests");
+            if (Directory.Exists(dir))
+                foreach (var item in Directory.GetFiles(dir, "*.item"))
+                {
+                    using var doc = JsonDocument.Parse(File.ReadAllText(item));
+                    var r = doc.RootElement;
+                    string S(string n) => r.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+                    var name = S("DisplayName");
+                    if (name.Length == 0) continue;
+                    var app = S("AppName");
+                    if (app.Length > 0) list.Add(new Entry(Clean(name), $"com.epicgames.launcher://apps/{Uri.EscapeDataString(app)}?action=launch&silent=true", "epic"));
+                    else if (S("InstallLocation") is { Length: > 0 } loc && S("LaunchExecutable") is { Length: > 0 } exe) list.Add(new Entry(Clean(name), System.IO.Path.Combine(loc, exe), "epic"));
+                }
+        }
+        catch (Exception e) { Log.Write("Programas: no pude leer Epic: " + e.Message); }
+        // GOG: en el registro, con la ruta del .exe.
+        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+        {
+            try
+            {
+                using var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+                using var gog = baseKey.OpenSubKey(@"SOFTWARE\GOG.com\Games");
+                if (gog == null) continue;
+                foreach (var n in gog.GetSubKeyNames())
+                {
+                    using var k = gog.OpenSubKey(n);
+                    if (k?.GetValue("gameName") is string name && k.GetValue("exe") is string exe) list.Add(new Entry(Clean(name), exe, "gog"));
+                }
+            }
+            catch (Exception) { }
+        }
+        return list;
     }
 
     /// <summary>Los .exe hasta [depth] carpetas adentro, salteando las del sistema y las de basura.</summary>

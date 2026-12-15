@@ -413,3 +413,7 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 - Abrir una ruta dicha de memoria con el nombre no exacto (D:\Juegos\Gladio Mori) corrige con la carpeta más parecida.
 - Lucy ahora usa primero «abrir programa» para juegos, después «buscar archivo»; no inventa rutas ni va al menú Inicio con el mouse.
 - Everything: no se agregó. Sólo responde si está abierto todo el tiempo con su índice; el error real era el de la raíz del disco. No probado en una PC real con el juego.
+
+## Lucy PC 1.8.10
+- Decir sólo el nombre de un juego alcanza: la lista de Lucy ahora suma los juegos de Steam (todas sus bibliotecas, se abren por Steam), Epic Games (por su lanzador) y GOG, y los portables de otros discos más hondo (4 niveles). Si no está en la lista, sigue la búsqueda a fondo de 1.8.9.
+- No probado en una PC real con Steam/Epic/GOG: probado en CI sin esos lanzadores.
