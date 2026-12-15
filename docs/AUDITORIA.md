@@ -408,8 +408,8 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 
 ## Lucy PC 1.8.9
 - «Buscá Gladio Mori» fallaba siempre con «Esa carpeta está protegida»: la búsqueda en todos los discos tomaba D:\ (la raíz) como carpeta protegida. Ahora recorre los discos enteros y sólo saltea lo protegido de adentro (Windows, Archivos de programa, claves).
-- Sin el índice de Windows (indexación apagada) la búsqueda recorre todos los discos a la vez, más hondo (8 niveles) y con tope de 12 s.
-- «Abrí Gladio Mori»: si el programa no está en la lista, lo busca a fondo en los discos (carpetas y .exe parecidos, «Gladio.Mori v1.0.82» ≈ «Gladius Mori») y lo recuerda para la próxima.
+- Sin el índice de Windows (indexación apagada) la búsqueda recorre todos los discos a la vez, más hondo (8 niveles) y con tope de 7 s (el teléfono espera unos 10 s).
+- «Abrí Gladio Mori»: si el programa no está en la lista, lo busca a fondo en los discos (hasta 6 s; carpetas y .exe parecidos, «Gladio.Mori v1.0.82» ≈ «Gladius Mori») y lo recuerda para la próxima.
 - Abrir una ruta dicha de memoria con el nombre no exacto (D:\Juegos\Gladio Mori) corrige con la carpeta más parecida.
 - Lucy ahora usa primero «abrir programa» para juegos, después «buscar archivo»; no inventa rutas ni va al menú Inicio con el mouse.
 - Everything: no se agregó. Sólo responde si está abierto todo el tiempo con su índice; el error real era el de la raíz del disco. No probado en una PC real con el juego.

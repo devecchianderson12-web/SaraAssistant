@@ -206,7 +206,7 @@ sealed class FilesModule : ISkillModule
         var compact = string.Concat(words);
         var found = new System.Collections.Concurrent.ConcurrentBag<string>();
         using var time = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        time.CancelAfter(TimeSpan.FromSeconds(12));
+        time.CancelAfter(TimeSpan.FromSeconds(7));
         var opts = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.System | FileAttributes.ReparsePoint };
         Parallel.ForEach(roots.Distinct(StringComparer.OrdinalIgnoreCase), new ParallelOptions { MaxDegreeOfParallelism = 4 }, root =>
         {

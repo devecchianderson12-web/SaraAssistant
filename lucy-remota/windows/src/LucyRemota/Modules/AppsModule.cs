@@ -74,7 +74,8 @@ sealed class AppsModule : ISkillModule
                     if (hits.Count == 0 || hits[0].Score < ProgramSearch.OpenThreshold)
                     {
                         // No está en la lista: se busca en los discos (juegos y portables guardados en cualquier carpeta).
-                        if (await Task.Run(() => Index.DeepFind(name, TimeSpan.FromSeconds(12), ct), ct) is { Count: > 0 })
+                        // Tope corto: el teléfono espera la respuesta unos 10 s.
+                        if (await Task.Run(() => Index.DeepFind(name, TimeSpan.FromSeconds(6), ct), CancellationToken.None) is { Count: > 0 } && !ct.IsCancellationRequested)
                         {
                             all = await AllAsync();
                             hits = Rank(name, all, 5);
