@@ -42,7 +42,7 @@ sealed class FilesModule : ISkillModule
         new("DELETE_TO_TRASH", "files", "Manda un archivo o carpeta a la papelera de reciclaje.", Risk.Sensitive, M.P(("path", Path_(d: PathHelp)))),
         new("DRAFT_EMAIL", "office", "Deja un correo listo en tu programa de correo para que lo revises y lo mandes vos (nunca lo envía).", Risk.Change,
             M.P(("to", new(ParamType.String, MaxLength: 200)), ("subject", new(ParamType.String, MaxLength: 200)), ("body", new(ParamType.String, MaxLength: 1800)))),
-        new("OPEN_WEBSITE", "web", "Abre una página web en el navegador.", Risk.Change, M.P(("url", new(ParamType.String, Required: true, MaxLength: 500)))),
+        new("OPEN_WEBSITE", "web", "Abre una página web en el navegador cuando la persona pide abrirla o verla. Para responder preguntas no se usa: se contesta hablando.", Risk.Change, M.P(("url", new(ParamType.String, Required: true, MaxLength: 500)))),
     ];
 
     /// <summary>Una sola modificación de archivos a la vez.</summary>

@@ -418,6 +418,10 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 - Decir sólo el nombre de un juego alcanza: la lista de Lucy ahora suma los juegos de Steam (todas sus bibliotecas, se abren por Steam), Epic Games (por su lanzador) y GOG, y los portables de otros discos más hondo (4 niveles). Si no está en la lista, sigue la búsqueda a fondo de 1.8.9.
 - No probado en una PC real con Steam/Epic/GOG: probado en CI sin esos lanzadores.
 
+## Lucy PC 1.9.2
+- Lucy contesta hablando en vez de abrir el navegador: el tiempo, noticias, resultados, precios, recetas, datos… los busca con la búsqueda de Google integrada (como Sara y Lucy del celular, que ya lo hacían) y los dice en la charla. Sólo abre el navegador si se le pide explícitamente («abrí YouTube», «mostrame en Chrome…»). También en Lucy Linux (mismo código).
+- La autoprueba con voz pregunta «¿qué tiempo hace hoy en Buenos Aires?» y verifica que lo diga hablando, sin web_search ni open_website.
+
 ## Lucy PC 1.9.1
 - Si a la PC le falta WebView2 (algunos Windows 10), Lucy abría la ventana clásica (barra lateral, sin «Integración completa»). Ahora lo instala sola (gratis, de Microsoft, para el usuario, sin pedir administrador; sólo si el instalador está firmado por Microsoft) y cambia a la ventana nueva sin reiniciar. Si no puede, avisa cómo bajarlo.
 - No probado en una PC sin WebView2 (las de la compilación ya lo traen).

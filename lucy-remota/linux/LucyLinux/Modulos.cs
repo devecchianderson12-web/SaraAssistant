@@ -329,7 +329,7 @@ sealed class InfoModule : ISkillModule
         new("GET_SCREEN", "capture", "Manda al teléfono una imagen de la pantalla (para que Lucy te diga qué hay o la guarde).", Risk.Info),
         new("NOTIFY", "info", "Muestra un aviso del teléfono en la computadora (por ejemplo, quién te llama).", Risk.Change,
             M.P(("text", new(ParamType.String, Required: true, MaxLength: 200)), ("title", new(ParamType.String, MaxLength: 60)), ("pause_media", new(ParamType.Bool)))),
-        new("WEB_SEARCH", "web", "Busca algo en Google en el navegador.", Risk.Change, M.P(("query", new(ParamType.String, Required: true, MaxLength: 200)))),
+        new("WEB_SEARCH", "web", "Abre una búsqueda de Google en el navegador. SÓLO si la persona pide explícitamente verla en el navegador; para responder preguntas (el tiempo, datos, noticias) no se usa: se contesta hablando.", Risk.Change, M.P(("query", new(ParamType.String, Required: true, MaxLength: 200)))),
     ];
 
     public async Task<Outcome> ExecuteAsync(string intent, Params p, CancellationToken ct)

@@ -458,6 +458,17 @@ sealed partial class LiveLucy : IDisposable
             await Feed(mira, 25, () => Has("LOOK_AT_SCREEN") && Interlocked.Read(ref TestPlayed) - before > 24_000);
             report.Add(Has("LOOK_AT_SCREEN") ? $"«mirá la pantalla»: la vio y habló {(Interlocked.Read(ref TestPlayed) - before) / 48} ms ✔" : $"«mirá la pantalla»: NO ({Tools()}) ✘");
 
+            // Una pregunta de la web: la contesta hablando (búsqueda de Google integrada), sin abrir el navegador.
+            var clima = await Phrase("clima", "Lucy, ¿qué tiempo hace hoy en Buenos Aires?");
+            before = Interlocked.Read(ref TestPlayed);
+            var toolsBefore = Tools();
+            await Feed(clima, 25, () => Interlocked.Read(ref TestPlayed) - before > 48_000);
+            var browser = Tools()[toolsBefore.Length..];
+            var spoke2 = (Interlocked.Read(ref TestPlayed) - before) / 48;
+            report.Add(!browser.Contains("WEB_SEARCH") && !browser.Contains("OPEN_WEBSITE") && spoke2 >= 1000
+                ? $"«¿qué tiempo hace?»: lo dijo hablando ({spoke2} ms), sin navegador ✔"
+                : $"«¿qué tiempo hace?»: NO (acciones:{browser}, sonó {spoke2} ms) ✘");
+
             // Un recordatorio que vence solo: Lucy tiene que hablar sin que nadie le diga nada.
             for (var i = 0; i < 300; i++) { mic.Writer.TryWrite(silence); await Task.Delay(40, ct); } // que se calle
             var fired = 0;
@@ -616,7 +627,9 @@ sealed partial class LiveLucy : IDisposable
                     ["speechConfig"] = new JsonObject { ["voiceConfig"] = new JsonObject { ["prebuiltVoiceConfig"] = new JsonObject { ["voiceName"] = GoogleVoice } } },
                 },
                 ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = Persona() }) },
-                ["tools"] = new JsonArray(new JsonObject { ["functionDeclarations"] = decls }),
+                // La búsqueda de Google integrada: el clima, noticias, resultados, datos… los contesta hablando,
+                // sin abrir el navegador (como Sara y Lucy del celular).
+                ["tools"] = new JsonArray(new JsonObject { ["functionDeclarations"] = decls }, new JsonObject { ["googleSearch"] = new JsonObject() }),
                 ["realtimeInputConfig"] = new JsonObject
                 {
                     ["automaticActivityDetection"] = new JsonObject { ["endOfSpeechSensitivity"] = "END_SENSITIVITY_HIGH", ["silenceDurationMs"] = 500 },
@@ -846,7 +859,14 @@ sealed partial class LiveLucy : IDisposable
             en sus carpetas y en todos los discos, aunque el nombre no sea exacto). Si no lo encuentra, find_file con el nombre y
             después open_file con la ruta EXACTA que devolvió find_file. Nunca inventes rutas ni abras el menú Inicio con el mouse para eso.
             «Lucy, creá un archivo en el escritorio que diga hola mundo» → create_text_file con path "escritorio\\nota.txt" y content "hola mundo"
-            (si dice el nombre del archivo, usalo). «Lucy, subí el volumen» → set_volume. «Lucy, buscá recetas de pizza» → web_search.
+            (si dice el nombre del archivo, usalo). «Lucy, subí el volumen» → set_volume.
+            PREGUNTAS Y DATOS (el tiempo, la temperatura, noticias, resultados de partidos, precios, el dólar, recetas, horarios,
+            quién es alguien, cualquier cosa que haya que averiguar): RESPONDÉ VOS HABLANDO. Si necesitás información actual, usá la
+            búsqueda de Google integrada y contalo en pocas palabras. NUNCA abras el navegador ni una página para responder:
+            todo se resuelve en la charla. «Lucy, ¿qué tiempo hace?» → lo buscás y lo decís («Hay 24 grados y está soleado, señor»).
+            «Lucy, buscá recetas de pizza» → le contás una receta corta hablando.
+            web_search y open_website SÓLO cuando la persona pide explícitamente VER o ABRIR algo en el navegador
+            («abrí YouTube», «mostrame en Chrome…», «abrí la página de…»).
             Si no tenés la herramienta exacta, usá la más parecida; nunca digas que lo hiciste si no la usaste.
 
             AUTONOMÍA:
