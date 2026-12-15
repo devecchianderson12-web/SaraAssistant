@@ -393,3 +393,15 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 - Globito: se ve mientras Lucy espera tu respuesta (30 s después de hablar), no sólo cuando habla. Se va solo al cerrarse la charla, o enseguida si te despedís («nada Lucy, gracias», «chau», «desaparecé»: herramienta nueva `end_conversation`).
 - «Mostrá YouTube Music» fallaba aunque estaba abierto (es una ventana de Chrome, no un programa propio): ahora busca la ventana de la app web.
 - Música a escondidas con YouTube Music cerrado: decía «listo» y no sonaba (Chrome no arranca el sonido en una ventana que nace minimizada). Ahora la ventana queda transparente hasta que suena y recién ahí se minimiza; si no arranca, queda detrás de tus ventanas (sin minimizar) y lo avisa.
+
+## Lucy PC 1.8.8
+- Elegía Spotify sola al pedir música: ahora sólo usa una app si la nombrás; si no, YouTube Music.
+- «Cerrá YouTube Music» decía «no está abierto» con la ventana minimizada: ahora encuentra y cierra la ventana de la app web.
+- Decía «tuve un inconveniente de conexión» cada ~9 minutos: era Google renovando la conexión (normal). Ahora se reconecta en silencio.
+
+## Lucy Linux 1.0.0 (nueva)
+- Instalador `LucyRemota-Linux-v1.0.0.deb` (Ubuntu, Debian, Mint… de 64 bits). Arranca sola al iniciar sesión.
+- Misma Lucy: escucha con «Lucy» (clave de Google), volumen, música (YouTube Music / Spotify), abrir/cerrar/mostrar programas, bloquear, apagar/reiniciar/suspender (con confirmación), archivos dentro de tu carpeta, avisos, y se vincula con el teléfono por QR igual que en Windows.
+- La ventana es una página en el navegador que sólo se ve desde esta PC (127.0.0.1).
+- Probado en CI: se instala con apt, autoprueba con teléfono simulado, se desinstala. No probado: escritorio real con micrófono y parlantes.
+- Release: las secciones «Móviles» y «PC» van en la descripción (GitHub no deja renombrar «Assets» ni agregar pestañas).

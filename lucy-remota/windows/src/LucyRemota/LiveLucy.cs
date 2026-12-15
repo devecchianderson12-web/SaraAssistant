@@ -173,6 +173,12 @@ sealed partial class LiveLucy : IDisposable
                 await SessionAsync(key, failures > 0, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+            catch (GoAway)
+            {
+                Log.Write("Escucha continua: Google renovó la conexión (cada ~9 min); sigo escuchando");
+                failures = 0;
+                continue;
+            }
             catch (KeyRejected)
             {
                 SetState("offline");
@@ -209,6 +215,8 @@ sealed partial class LiveLucy : IDisposable
     bool s0Allow;
 
     sealed class KeyRejected : Exception;
+    /// <summary>Google corta cada ~9 minutos a propósito: se reconecta sola y callada (antes decía «tuve un problema de conexión»).</summary>
+    sealed class GoAway : Exception;
     sealed class MicrophoneError(string m, Exception inner) : Exception(m, inner);
     sealed class ModelMissing : Exception;
 
@@ -819,6 +827,7 @@ sealed partial class LiveLucy : IDisposable
             Si la herramienta devuelve un error o dice que algo está apagado en los permisos, decilo en una frase simple
             (se prende en el engranaje › Permisos) y no intentes otra herramienta para esquivarlo.
             Nunca leas en voz alta mensajes técnicos, códigos ni rutas largas. Nunca digas que hiciste algo que la herramienta no confirmó.
+            MÚSICA: en media_play no pongas «app» salvo que la persona nombre una app (Spotify, YouTube Music…); si no, la computadora usa la de siempre.
             Las cuentas las hacés de cabeza.
 
             EJEMPLOS (hacelo con la herramienta, sin preguntar):
@@ -861,7 +870,7 @@ sealed partial class LiveLucy : IDisposable
 
     async Task HandleAsync(JsonObject m, SessionState s, AudioIo audio, Func<JsonObject, Task> send, CancellationToken ct)
     {
-        if (m["goAway"] != null) throw new WebSocketException("Google pidió reconectar");
+        if (m["goAway"] != null) throw new GoAway();
         if (m["toolCall"]?["functionCalls"] is JsonArray calls)
         {
             s.Begin();
@@ -889,6 +898,7 @@ sealed partial class LiveLucy : IDisposable
         {
             s.Begin();
             s.User.Append(heard);
+            heardNow = s.User.ToString();
             s.HeardAt = Stopwatch.GetTimestamp();
             s.Answered = false;
             if (!s.Allowed && Called(s.User.ToString())) s.Allow(audio);
@@ -958,9 +968,29 @@ sealed partial class LiveLucy : IDisposable
         catch (Exception e) { Log.Write("Escucha continua: no pude devolver el resultado: " + e.Message); }
     }
 
+    /// <summary>Lo que dijiste en este turno (para no usar una app de música que no nombraste).</summary>
+    volatile string heardNow = "";
+
+    /// <summary>
+    /// «Poné música de Arjona» sin decir la app: la IA a veces elegía Spotify sola. La app sólo se usa
+    /// si la nombraste; si no, va la de siempre (YouTube Music).
+    /// </summary>
+    static JsonObject? KeepNamedMusicApp(JsonObject? args, string heard)
+    {
+        if (args?["app"]?.ToJsonString().Trim('"') is not { Length: > 0 } app) return args;
+        var word = app.ToLowerInvariant().Replace("_music", "").Replace("_", " ").Trim();
+        var said = Core.Commands.NameMatcher.Normalize(heard);
+        if (word.Length > 0 && said.Contains(word.Split(' ')[0])) return args;
+        var copy = (JsonObject)args.DeepClone();
+        copy.Remove("app");
+        Log.Write($"Escucha continua: no nombraste «{app}»: uso la app de música de siempre");
+        return copy;
+    }
+
     async Task<string> RunToolAsync(string name, JsonObject? args, CancellationToken ct)
     {
         var intent = name.ToUpperInvariant();
+        if (intent == "MEDIA_PLAY") args = KeepNamedMusicApp(args, heardNow);
         var spec = registry.Catalog.FirstOrDefault(x => x.Name == intent);
         if (spec == null || spec.Quiet || Excluded.Contains(intent)) { Tool?.Invoke(intent, false); return "Esa acción no existe."; }
         var cmd = new JsonObject

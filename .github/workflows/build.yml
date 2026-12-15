@@ -271,9 +271,7 @@ jobs:
             gh release edit "$TAG" -R "$REPO" --tag "$NEW" --target "$SHA" --latest
             TAG="$NEW"
           fi
-          FILES=$(gh api "repos/$REPO/releases/tags/$TAG" -q '[.assets[].name] | join("\n- ")')
-          printf 'Sara (Android) y Lucy Remota (teléfono + PC).\n\n- %s\n\nSara: SaraAssistant-…apk.\nLucy Remota: LucyRemota-…apk en el teléfono y LucyRemota-…exe en la PC.\n' "$FILES" > notas.md
-          gh release edit "$TAG" -R "$REPO" --title "SaraAssistant" --notes-file notas.md
+          bash .github/notas-release.sh "$TAG" "$REPO"
           # Releases separadas de Lucy de antes: ya no hacen falta.
           for old in $(gh api "repos/$REPO/releases?per_page=100" -q '.[] | select(.tag_name | startswith("LucyV")) | .tag_name'); do
             gh release delete "$old" -R "$REPO" -y --cleanup-tag || true

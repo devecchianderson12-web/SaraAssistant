@@ -282,9 +282,59 @@ jobs:
           git -c user.name=ci -c user.email=ci@example.invalid commit -qm "Capturas del Emisor ${{ github.sha }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" capturas-lucy-remota-android
 
+  linux:
+    name: Lucy para Linux (.deb)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: lucy-remota/linux
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Configurar .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Compilar (un solo programa, sin instalar .NET aparte)
+        run: dotnet publish LucyLinux -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -p:Version=$(tr -d '[:space:]' < VERSION) -o publicado
+
+      - name: Armar el .deb
+        run: paquete/armar-deb.sh publicado "$(tr -d '[:space:]' < VERSION)" salida
+
+      - name: Instalarlo como lo haría la persona y probarlo
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ./salida/LucyRemota-Linux-*.deb
+          lucy-remota --version
+          test -f /usr/share/applications/lucy-remota.desktop
+          test -f /etc/xdg/autostart/lucy-remota.desktop
+          mkdir -p "$HOME/Documentos"
+          lucy-remota --autoprueba "$PWD/autoprueba" || (cat autoprueba/*.txt; exit 1)
+          cat autoprueba/*.txt
+          sudo apt-get remove -y -qq lucy-remota
+          ! command -v lucy-remota
+
+      - name: Guardar autoprueba
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autoprueba-linux
+          path: lucy-remota/linux/autoprueba/
+          if-no-files-found: ignore
+
+      - name: Guardar el .deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: LucyRemota-Linux
+          path: lucy-remota/linux/salida/LucyRemota-Linux-*.deb
+          if-no-files-found: error
+
   publicar:
     name: Publicar en el release SaraAssistant
-    needs: [receptor, emisor, emisor-emulador]
+    needs: [receptor, emisor, emisor-emulador, linux]
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:
@@ -306,11 +356,13 @@ jobs:
           TAG=$(gh api "repos/$REPO/releases/latest" -q .tag_name)
           ASSETS=$(gh api "repos/$REPO/releases/tags/$TAG" -q '.assets[].name')
           WV=$(tr -d '[:space:]' < lucy-remota/windows/VERSION); AV=$(tr -d '[:space:]' < lucy-remota/android/VERSION)
-          W=true; A=true
+          LV=$(tr -d '[:space:]' < lucy-remota/linux/VERSION)
+          W=true; A=true; L=true
           echo "$ASSETS" | grep -qx "LucyRemota-v$WV.exe" && W=false
           echo "$ASSETS" | grep -qx "LucyRemota-v$AV.apk" && A=false
-          echo "windows=$W" >> "$GITHUB_OUTPUT"; echo "android=$A" >> "$GITHUB_OUTPUT"
-          echo "Windows $WV: $W · Android $AV: $A"
+          echo "$ASSETS" | grep -qx "LucyRemota-Linux-v$LV.deb" && L=false
+          echo "windows=$W" >> "$GITHUB_OUTPUT"; echo "android=$A" >> "$GITHUB_OUTPUT"; echo "linux=$L" >> "$GITHUB_OUTPUT"
+          echo "Windows $WV: $W · Android $AV: $A · Linux $LV: $L"
       - name: Descargar el .exe
         uses: actions/download-artifact@v4
         with:
@@ -319,6 +371,10 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: LucyRemota-Emisor
+      - name: Descargar el .deb
+        uses: actions/download-artifact@v4
+        with:
+          name: LucyRemota-Linux
       # Mismo release que Sara y Lucy: se reemplazan sólo los archivos de Lucy Remota (el tag no cambia,
       # así el teléfono con Sara no cree que hay una versión nueva de Sara).
       - name: Subir Lucy Remota al release
@@ -332,9 +388,8 @@ jobs:
           UP=""
           if [ "${{ steps.cambios.outputs.windows }}" = true ]; then UP="$UP $(ls LucyRemota-*.exe)"; PAT='exe'; fi
           if [ "${{ steps.cambios.outputs.android }}" = true ]; then UP="$UP $(ls LucyRemota-*.apk)"; PAT="${PAT:+$PAT|}apk"; fi
+          if [ "${{ steps.cambios.outputs.linux }}" = true ]; then UP="$UP $(ls LucyRemota-Linux-*.deb)"; PAT="${PAT:+$PAT|}deb"; fi
           if [ -z "$UP" ]; then echo "Nada para publicar"; exit 0; fi
           for a in $(gh api "repos/$REPO/releases/tags/$TAG" -q '.assets[].name' | grep -E "^LucyRemota-.*\.($PAT)$" || true); do gh release delete-asset "$TAG" "$a" -R "$REPO" -y; done
           gh release upload "$TAG" $UP -R "$REPO" --clobber
-          FILES=$(gh api "repos/$REPO/releases/tags/$TAG" -q '[.assets[].name] | join("\n- ")')
-          printf 'Sara (Android) y Lucy Remota (teléfono + PC).\n\n- %s\n\nSara: SaraAssistant-…apk.\nLucy Remota: LucyRemota-…apk en el teléfono y LucyRemota-…exe en la PC.\nLucyRemota-Local-…zip: «Lucy en esta PC» (lo baja solo Lucy Remota al activarla; no hace falta descargarlo).\n' "$FILES" > notas.md
-          gh release edit "$TAG" -R "$REPO" --title "SaraAssistant" --notes-file notas.md
+          bash .github/notas-release.sh "$TAG" "$REPO"

@@ -92,6 +92,12 @@ sealed class AppsModule : ISkillModule
             }
             case "CLOSE_APPLICATION":
             {
+                // YouTube Music de Chrome: se cierra su ventana (no tiene programa propio).
+                if (await WebWindowAsync(name) is { } web)
+                {
+                    Native.WinUi.Close(web.h);
+                    return Outcome.Ok($"Listo, cerré {web.label}.", new JsonObject { ["app"] = web.label, ["windows"] = 1 });
+                }
                 var procs = await WindowsOf(name);
                 if (procs.Count == 0) return new Outcome(Status.Error, $"{name} no está abierto.", null, "not_running");
                 var label = procs[0].label;
