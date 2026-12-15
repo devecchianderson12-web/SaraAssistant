@@ -30,7 +30,7 @@ docker run --rm "${EXTRA[@]}" -v "$DEB:/lucy.deb:ro" -v "$OUT:/out" "$IMG" bash 
   tail -4 /out/autoprueba.txt
   cp /home/prueba/.local/share/LucyRemota/registro.txt /out/ 2>/dev/null || true
   # Si algo falló, lo último del registro de Lucy (qué entendió y qué hizo) a la vista.
-  [ "${R:-0}" = 0 ] || { grep -a "FALLA" /out/autoprueba.txt; tail -60 /out/registro.txt 2>/dev/null; }
+  [ "${R:-0}" = 0 ] || { grep -a "FALLA" /out/autoprueba.txt || true; tail -60 /out/registro.txt 2>/dev/null; }
   # La ventana de verdad, para ver que se ve igual que en Windows.
   su prueba -c "DISPLAY=:5 timeout 25 lucy-remota" > /out/ventana.txt 2>&1 &
   V=$!; sleep 15

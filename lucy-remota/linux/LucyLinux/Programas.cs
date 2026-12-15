@@ -82,7 +82,14 @@ sealed partial class AppsModule : ISkillModule
             case "CLOSE_APPLICATION":
             {
                 var wins = await WindowsOf(name);
-                if (wins.Count == 0) return new Outcome(Status.Error, $"{name} no está abierto.", null, "not_running");
+                if (wins.Count == 0)
+                {
+                    // Sin wmctrl, en Wayland o sin administrador de ventanas: se cierra el programa en sí.
+                    var closed = await CloseProcessAsync(name);
+                    return closed != null
+                        ? Outcome.Ok($"Listo, cerré {closed}.", new JsonObject { ["app"] = closed })
+                        : new Outcome(Status.Error, $"{name} no está abierto.", null, "not_running");
+                }
                 foreach (var w in wins) Sh.Run("wmctrl", "-i", "-c", w.id);
                 return Outcome.Ok($"Listo, cerré {wins[0].label}.", new JsonObject { ["app"] = wins[0].label, ["windows"] = wins.Count });
             }
@@ -187,6 +194,32 @@ sealed partial class AppsModule : ISkillModule
             if (score >= ProgramSearch.OpenThreshold) list.Add((m.Groups[1].Value, known?.Name ?? title, score));
         }
         return list.OrderByDescending(x => x.score).Select(x => (x.id, x.label)).ToList();
+    }
+
+    /// <summary>
+    /// Cierra el programa por su proceso (SIGTERM: le pide que se cierre, como la X; no lo mata de golpe).
+    /// Devuelve el nombre del programa, o null si no estaba abierto.
+    /// </summary>
+    async Task<string?> CloseProcessAsync(string name)
+    {
+        var hit = (await SearchAsync(name, 1)).FirstOrDefault(h => h.Score >= ProgramSearch.OpenThreshold);
+        var app = hit == null ? null : (await AllAsync()).FirstOrDefault(a => a.AppId == hit.Id);
+        if (app?.Exe is not { Length: > 0 } exec) return null;
+        var parts = SplitExec(exec);
+        if (parts.Count == 0) return null;
+        var bin = Path.GetFileName(parts[0]);
+        if (bin == "env") bin = Path.GetFileName(parts.Skip(1).FirstOrDefault(x => !x.Contains('=')) ?? "");
+        if (bin == "flatpak")
+        {
+            var id = parts.LastOrDefault(x => x.Contains('.') && !x.StartsWith('-'));
+            return id != null && (await Sh.RunAsync("flatpak", ["kill", id])).ok ? app.Name : null;
+        }
+        if (bin.Length == 0 || bin is "sh" or "bash" or "python3" or "python" or "java" or "wine" or "steam" or "gtk-launch") return null;
+        // El nombre del proceso en Linux tiene como mucho 15 letras.
+        var comm = bin.Length > 15 ? bin[..15] : bin;
+        if (!(await Sh.RunAsync("pgrep", ["-u", Environment.UserName, "-x", comm])).ok) return null;
+        await Sh.RunAsync("pkill", ["-TERM", "-u", Environment.UserName, "-x", comm]);
+        return app.Name;
     }
 
     // ------------------------------------------------------------------ lista

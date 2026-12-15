@@ -200,6 +200,17 @@ static class SelfTest
         var none = await Cmd("OPEN_APPLICATION", new JsonObject { ["name"] = "programa que no existe xyz" });
         if (none.Str("status") != "success") Ok("programa inexistente"); else Fail("programa inexistente");
 
+        // «Abrí el bloc de notas» y «cerralo» con el editor que traiga esta distro (si trae alguno).
+        var bloc = await Cmd("OPEN_APPLICATION", new JsonObject { ["name"] = "bloc de notas" });
+        if (bloc.Str("status") == "success")
+        {
+            Ok("bloc de notas abierto", bloc.Str("message") ?? "");
+            await Task.Delay(4000);
+            var close = await Cmd("CLOSE_APPLICATION", new JsonObject { ["name"] = "bloc de notas" });
+            if (close.Str("status") == "success") Ok("bloc de notas cerrado"); else Fail("bloc de notas cerrado", close.ToJsonString());
+        }
+        else Info("bloc de notas", "esta distro no trae editor de texto: no se prueba");
+
         if (X11.Available)
         {
             var screen = await Cmd("SCREEN_FRAME", new JsonObject { ["width"] = 640 });
