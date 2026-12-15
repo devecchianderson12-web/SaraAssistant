@@ -12,7 +12,13 @@ namespace LucyRemota;
 /// </summary>
 static class PhoneSetup
 {
+#if LINUX
+    const string ToolsUrl = "https://dl.google.com/android/repository/platform-tools-latest-linux.zip";
+    const string AdbName = "adb";
+#else
     const string ToolsUrl = "https://dl.google.com/android/repository/platform-tools-latest-windows.zip";
+    const string AdbName = "adb.exe";
+#endif
 
     static readonly string[] Packages = ["com.sara.assistant", "com.lucyremota.emisor"];
 
@@ -84,8 +90,12 @@ static class PhoneSetup
     static async Task<string> EnsureAdbAsync(Action<string> progress)
     {
         var dir = Path.Combine(Paths.Data, "platform-tools");
-        var adb = Path.Combine(dir, "adb.exe");
+        var adb = Path.Combine(dir, AdbName);
         if (File.Exists(adb)) return adb;
+#if LINUX
+        // El adb del sistema (paquete «adb» o «android-tools-adb»), si está.
+        if (Linux.Sh.Has("adb")) return "adb";
+#endif
         progress("Bajando las herramientas de Android (una sola vez, ~10 MB)…");
         var zip = Path.Combine(Paths.Data, "platform-tools.zip");
         using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) })
@@ -93,6 +103,9 @@ static class PhoneSetup
             await (await http.GetStreamAsync(ToolsUrl)).CopyToAsync(file);
         ZipFile.ExtractToDirectory(zip, Paths.Data, overwriteFiles: true);
         File.Delete(zip);
+#if LINUX
+        if (File.Exists(adb)) File.SetUnixFileMode(adb, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+#endif
         return File.Exists(adb) ? adb : throw new FileNotFoundException("No se pudo preparar adb.");
     }
 

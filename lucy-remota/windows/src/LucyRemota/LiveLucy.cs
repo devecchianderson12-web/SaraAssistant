@@ -521,10 +521,18 @@ sealed partial class LiveLucy : IDisposable
     /// <summary>WAV mono 16 bits → PCM a 16 kHz.</summary>
     static byte[] Load(string wav)
     {
-        using var r = new WaveFileReader(wav);
-        var src = new byte[r.Length];
-        r.ReadExactly(src);
-        return Resample(src, r.WaveFormat.SampleRate);
+        // RIFF a mano (igual en Windows y Linux): «fmt » dice la frecuencia y «data» trae las muestras.
+        var b = File.ReadAllBytes(wav);
+        int rate = 16_000, pos = 12;
+        while (pos + 8 <= b.Length)
+        {
+            var id = Encoding.ASCII.GetString(b, pos, 4);
+            var size = BitConverter.ToInt32(b, pos + 4);
+            if (id == "fmt ") rate = BitConverter.ToInt32(b, pos + 12);
+            else if (id == "data") return Resample(b[(pos + 8)..Math.Min(b.Length, pos + 8 + size)], rate);
+            pos += 8 + size + (size & 1);
+        }
+        throw new InvalidDataException("WAV sin datos: " + wav);
     }
 
     /// <summary>PCM mono 16 bits → 16 kHz (lo que espera Gemini del micrófono).</summary>

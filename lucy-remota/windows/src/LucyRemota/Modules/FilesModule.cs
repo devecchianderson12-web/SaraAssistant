@@ -1,6 +1,9 @@
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using LucyRemota.Core.Commands;
+#if LINUX
+using LucyRemota.Linux;
+#endif
 
 namespace LucyRemota.Modules;
 

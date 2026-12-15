@@ -20,6 +20,15 @@ static class Paths
 
     static string Pick()
     {
+#if LINUX
+        // Linux: ~/.local/share/LucyRemota (o LUCY_DATOS, para la autoprueba); sólo tu usuario la puede leer.
+        var dir = Environment.GetEnvironmentVariable("LUCY_DATOS") is { Length: > 0 } forced ? forced
+            : Path.Combine(Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { Length: > 0 } xdg ? xdg
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share"), "LucyRemota");
+        Directory.CreateDirectory(dir);
+        try { System.IO.File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); } catch (Exception) { }
+        return dir;
+#else
         var exeDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
         var portable = Path.Combine(exeDir, "LucyRemota-datos");
         try
@@ -36,6 +45,7 @@ static class Paths
             Directory.CreateDirectory(local);
             return local;
         }
+#endif
     }
 
     public static string File(string name) => Path.Combine(Data, name);

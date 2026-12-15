@@ -28,6 +28,12 @@ static class M
     /// </summary>
     public static void ShellOpen(string target, string? args = null)
     {
+#if LINUX
+        // Linux: el programa predeterminado (xdg-open). «explorer.exe "carpeta"» abre la carpeta.
+        var what = target == "explorer.exe" && args != null ? args.Trim('"') : target;
+        if (!Linux.Sh.Open(what)) throw new InvalidOperationException("no encontré con qué abrirlo (falta xdg-utils)");
+        return;
+#endif
         var psi = new ProcessStartInfo(target) { UseShellExecute = true };
         if (args != null) psi.Arguments = args;
         using var _ = Process.Start(psi);

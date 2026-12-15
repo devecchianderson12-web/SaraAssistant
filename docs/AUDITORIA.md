@@ -417,3 +417,10 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 ## Lucy PC 1.8.10
 - Decir sólo el nombre de un juego alcanza: la lista de Lucy ahora suma los juegos de Steam (todas sus bibliotecas, se abren por Steam), Epic Games (por su lanzador) y GOG, y los portables de otros discos más hondo (4 niveles). Si no está en la lista, sigue la búsqueda a fondo de 1.8.9.
 - No probado en una PC real con Steam/Epic/GOG: probado en CI sin esos lanzadores.
+
+## Lucy Linux 2.0.0
+- Ahora es el MISMO programa que Lucy para Windows: comparte el cerebro (Lucy en vivo, ajustes, memoria, recordatorios, archivos, Word, PDF, gustos de música, preparar el teléfono) y la ventana (visuales/panel.html con la misma estética, mapa mental, pestañas, ajustes, vinculación con QR). Lo de Windows que no corre en Linux está marcado con `#if !LINUX`; lo propio de Linux está en `lucy-remota/linux/LucyLinux`.
+- Ventana nativa con WebKitGTK (Photino), globito con GTK, ícono en la bandeja, una sola Lucy abierta a la vez, arranca escondida al iniciar sesión.
+- Programas y juegos por su nombre: menú de aplicaciones (.desktop, Flatpak, Snap), Steam, AppImage y portables, más búsqueda a fondo. Sonido con PulseAudio/PipeWire o ALSA. Volumen, brillo, bloquear, apagar (con o sin systemd), pantalla, mouse y teclado (xdotool en X11, ydotool en Wayland).
+- Para todo Linux con .deb de 2022 en adelante: la librería de la ventana se compila sobre Ubuntu 22.04 (la de NuGet pedía glibc 2.38 y no arrancaba en Debian 12). El .deb se instala y prueba entero en Debian 12, Debian 13, Ubuntu 22.04 y 24.04 en cada compilación.
+- Límites: necesita WebKitGTK 4.1 (no está en Debian 11, Ubuntu 20.04 ni antiX 21/22). En Wayland el mouse y el teclado necesitan ydotool, y algunas cosas (ventanas de otros programas) funcionan sólo en X11. No probado en un escritorio real: probado en contenedores con pantalla virtual.

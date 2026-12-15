@@ -8,12 +8,14 @@ R="$(mktemp -d)/lucy-remota_${VER}_amd64"
 
 install -d "$R/DEBIAN" "$R/opt/lucy-remota" "$R/usr/bin" "$R/usr/share/applications" \
   "$R/etc/xdg/autostart" "$R/usr/share/icons/hicolor/256x256/apps"
-install -m 755 "$BIN/lucy-remota" "$R/opt/lucy-remota/lucy-remota"
+# El programa con todo lo suyo (.NET incluido: no hace falta instalarlo aparte).
+cp -a "$BIN/." "$R/opt/lucy-remota/"
+chmod 755 "$R/opt/lucy-remota/lucy-remota"
 install -m 644 "$AQUI/lucy-remota.png" "$R/opt/lucy-remota/lucy-remota.png"
 install -m 644 "$AQUI/lucy-remota.png" "$R/usr/share/icons/hicolor/256x256/apps/lucy-remota.png"
 ln -s /opt/lucy-remota/lucy-remota "$R/usr/bin/lucy-remota"
 
-# Menú: abre la ventana de Lucy (en el navegador, sólo en esta PC).
+# Menú: abre la ventana de Lucy (la misma que en Windows).
 cat > "$R/usr/share/applications/lucy-remota.desktop" <<EOF
 [Desktop Entry]
 Type=Application
@@ -31,7 +33,7 @@ cat > "$R/etc/xdg/autostart/lucy-remota.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Lucy Remota
-Exec=lucy-remota --fondo
+Exec=lucy-remota --minimizada
 Icon=lucy-remota
 Terminal=false
 X-GNOME-Autostart-enabled=true
@@ -47,12 +49,14 @@ Priority: optional
 Architecture: amd64
 Maintainer: SaraAssistant <noreply@users.noreply.github.com>
 Installed-Size: $KB
-Depends: pulseaudio-utils | pipewire-bin
-Recommends: playerctl, wmctrl, libnotify-bin, xdg-utils
+Depends: libwebkit2gtk-4.1-0, libgtk-3-0, libnotify4, libx11-6, libicu76 | libicu74 | libicu72 | libicu71 | libicu70, libssl3 | libssl3t64, xdg-utils, alsa-utils
+Recommends: pulseaudio-utils | pipewire-bin, xdotool, wmctrl, playerctl, libnotify-bin, brightnessctl, adb
+Suggests: ydotool, grim
 Description: Lucy Remota: asistente por voz para Linux
- Escucha cuando le decís «Lucy», hace cosas en la PC (volumen, música,
- programas, archivos, bloquear, apagar) y recibe las órdenes del teléfono
- con Lucy Remota. La ventana se abre en el navegador, sólo en esta PC.
+ El mismo programa que Lucy Remota para Windows: escucha cuando le decís
+ «Lucy», abre programas y juegos por su nombre, maneja la música, archivos,
+ Word, volumen, pantalla, mouse y teclado, bloquea y apaga, y recibe las
+ órdenes del teléfono con Lucy Remota.
 EOF
 
 cat > "$R/DEBIAN/postinst" <<'EOF'
@@ -73,5 +77,5 @@ EOF
 chmod 755 "$R/DEBIAN/prerm"
 
 mkdir -p "$OUT"
-dpkg-deb --root-owner-group --build "$R" "$OUT/LucyRemota-Linux-v$VER.deb"
+dpkg-deb -Zxz --root-owner-group --build "$R" "$OUT/LucyRemota-Linux-v$VER.deb"
 ls -la "$OUT/LucyRemota-Linux-v$VER.deb"

@@ -3,6 +3,9 @@ using System.Text.RegularExpressions;
 #if !LINUX
 using Windows.Media.Control;
 #endif
+#if LINUX
+using LucyRemota.Linux;
+#endif
 
 namespace LucyRemota.Modules;
 
