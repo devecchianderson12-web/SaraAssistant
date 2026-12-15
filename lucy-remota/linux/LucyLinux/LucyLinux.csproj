@@ -1,19 +1,59 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Lucy para Linux: el mismo receptor del teléfono y la escucha continua, sin Windows.
-       Usa el núcleo compartido (protocolo, seguridad, vinculación y órdenes) de lucy-remota/windows. -->
+  <!--
+    Lucy Remota para Linux: el MISMO programa que el de Windows. Comparte los archivos de
+    lucy-remota/windows (cerebro de Lucy, ajustes, archivos, Word, memoria, recordatorios y la ventana
+    visuales/panel.html); acá sólo está lo propio de Linux (sonido, ventanas, pantalla, mouse y teclado).
+    Las partes de Windows que no corren acá están marcadas con «#if !LINUX» en esos archivos.
+  -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <RootNamespace>LucyLinux</RootNamespace>
     <AssemblyName>lucy-remota</AssemblyName>
-    <InvariantGlobalization>true</InvariantGlobalization>
-    <Version>1.0.0</Version>
+    <RootNamespace>LucyRemota</RootNamespace>
+    <DefineConstants>$(DefineConstants);LINUX</DefineConstants>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <SatelliteResourceLanguages>es</SatelliteResourceLanguages>
+    <Version>2.0.0</Version>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../windows/src/LucyRemota.Core/LucyRemota.Core.csproj" />
+    <Using Include="System.Drawing" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="QRCoder" Version="1.6.0" />
+    <PackageReference Include="PdfPig" Version="0.1.12" />
+    <!-- Ventana nativa con el motor web del sistema (WebKitGTK), como WebView2 en Windows (Apache 2.0). -->
+    <PackageReference Include="Photino.NET" Version="4.0.16" />
+    <!-- Capturas de pantalla en JPEG sin programas aparte (Apache 2.0). -->
+    <PackageReference Include="SixLabors.ImageSharp" Version="2.1.13" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../windows/src/LucyRemota.Core/LucyRemota.Core.csproj" />
+  </ItemGroup>
+  <!-- Los mismos archivos que Lucy para Windows. -->
+  <ItemGroup>
+    <Compile Include="../../windows/src/LucyRemota/LiveLucy.cs" Link="Compartido/LiveLucy.cs" />
+    <Compile Include="../../windows/src/LucyRemota/Settings.cs" Link="Compartido/Settings.cs" />
+    <Compile Include="../../windows/src/LucyRemota/Storage.cs" Link="Compartido/Storage.cs" />
+    <Compile Include="../../windows/src/LucyRemota/Secrets.cs" Link="Compartido/Secrets.cs" />
+    <Compile Include="../../windows/src/LucyRemota/Autonomia.cs" Link="Compartido/Autonomia.cs" />
+    <Compile Include="../../windows/src/LucyRemota/Modules/Common.cs" Link="Compartido/Common.cs" />
+    <Compile Include="../../windows/src/LucyRemota/Modules/FilesModule.cs" Link="Compartido/FilesModule.cs" />
+    <Compile Include="../../windows/src/LucyRemota/Modules/FileText.cs" Link="Compartido/FileText.cs" />
+    <Compile Include="../../windows/src/LucyRemota/Modules/WordWriter.cs" Link="Compartido/WordWriter.cs" />
+    <Compile Include="../../windows/src/LucyRemota/Modules/MusicTaste.cs" Link="Compartido/MusicTaste.cs" />
+  </ItemGroup>
+  <!-- La clave de Gemini (secreto de GitHub GEMINI_API_KEY), igual que en Windows. -->
+  <ItemGroup Condition="'$(LUCY_GEMINI_KEY)' != ''">
+    <AssemblyMetadata Include="GeminiKey" Value="$(LUCY_GEMINI_KEY)" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../visuales/*.html;../../visuales/*.js;../../visuales/*.txt" LogicalName="visuales/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../windows/src/LucyRemota/voces/*.wav" LogicalName="voces/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Recursos/*" LogicalName="linux/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
