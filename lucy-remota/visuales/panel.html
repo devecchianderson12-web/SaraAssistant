@@ -300,6 +300,10 @@
   .tarjeta .desc { margin-top: 4px; font-size: 11.5px; line-height: 1.35; color: var(--texto2); }
   @media (max-width: 1099px) { #grilla-visuales { --cols: 4; --vano: 10px; } }
   @media (max-height: 680px) { .tarjeta .desc { display: none; } }
+  /* ---------- integración completa: sólo Lucy en pantalla ---------- */
+  body.integrada #pestanas, body.integrada #btn-ajustes, body.integrada #btn-actualizar, body.integrada #btn-cambiar,
+  body.integrada #arriba .separador { display: none !important; }
+  #aviso-integrada { position: absolute; right: 18px; bottom: 10px; z-index: 30; font-family: var(--f-datos); font-size: 10.5px; letter-spacing: 0.08em; color: var(--texto2); opacity: 0.55; pointer-events: none; }
 </style>
 <script>
 "use strict";
@@ -476,6 +480,16 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
       <div class="botonera"><button id="btn-despertar" class="boton" type="button">Hablarle ahora (sin decir «Lucy»)</button></div>
       <div class="botonera"><select id="mic-vivo" style="flex:1"></select><button id="btn-mic-vivo" class="boton" type="button">Usar este micrófono</button></div>
       <p id="vivo-res" class="resultado" role="status"></p>
+    </section>
+    <section class="painel ancha">
+      <h2>Integración completa</h2>
+      <p class="fraco chico">Lucy ocupa toda la pantalla, como un juego: sin barra de tareas, sin bordes, y no se la puede sacar con la tecla Windows, Alt+Tab, Alt+F4 ni Ctrl+Shift+Esc. Para tener a Lucy como compañera todo el tiempo (la PC no se suspende ni apaga la pantalla). Cuando le pedís que abra algo (un programa, un juego, un archivo, una página), se corre para que lo uses y vuelve sola cuando lo cerrás.</p>
+      <p class="fraco chico"><b>Para salir:</b> Ctrl+Alt+Supr › «Administrador de tareas» (Lucy vuelve a su ventana normal). También podés cerrar sesión, bloquear o apagar desde ahí.</p>
+      <div class="opciones" style="margin-top:10px">
+        <label class="opcion"><span class="tit">Al prender la PC, entrar directo</span><span class="desc">Si además activás «Iniciar con Windows» (engranaje), Lucy arranca ocupando toda la pantalla.</span><input type="checkbox" role="switch" data-ajuste="IntegrationAtStartup"></label>
+      </div>
+      <div class="botonera"><button id="btn-integracion" class="boton primario" type="button">Entrar en integración completa</button></div>
+      <p id="integracion-res" class="resultado" role="status"></p>
     </section>
     <section class="painel ancha" hidden>
       <h2>Lucy con la palabra «Lucy» (la de antes)</h2>
@@ -1212,6 +1226,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
       case "latencia": latenciaVoz(m.s); break;
       case "confirmar": confirmar("Confirmá", m.texto, "Sí, hacelo").then((si) => llamar("confirmacion", { id: m.id, si })); break;
       case "vivo": aplicarVivo(m); break;
+      case "integracion": aplicarIntegracion(!!m.activa); break;
     }
   }
   function aplicarEstadoPc(s) {
@@ -1486,6 +1501,18 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     const r = await llamar("el-apagar"); resultado("el-res", r, "Listo: vuelvo a la voz de Google.");
     if (r.ok) { datos.elevenVoz = ""; renderEleven(); for (const f of document.querySelectorAll('input[name="fuente"]')) f.checked = f.value === "google"; }
   });
+  // Integración completa (pestaña Lucy local)
+  function aplicarIntegracion(on) {
+    document.body.classList.toggle("integrada", on);
+    let av = $("aviso-integrada");
+    if (on && !av) { av = el("div", null, "Integración completa · para salir: Ctrl+Alt+Supr › Administrador de tareas"); av.id = "aviso-integrada"; document.body.appendChild(av); }
+    if (av) av.hidden = !on;
+    if (on) irA("inicio");
+  }
+  $("btn-integracion").addEventListener("click", async () => {
+    const r = await llamar("integracion", { on: true });
+    if (!r.ok) resultado("integracion-res", r); else setTexto($("integracion-res"), "");
+  });
   // Escucha continua (pestaña Lucy PC)
   $("sw-vivo").addEventListener("change", async () => {
     const sw = $("sw-vivo"), r = await llamar("escucha", { on: sw.checked });
@@ -1568,6 +1595,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     setTexto($("clave-final"), datos.claveGoogle || "ninguna");
     renderEleven();
     if (datos.vivo) aplicarVivo(datos.vivo);
+    if (datos.integrada) aplicarIntegracion(true);
     $("relay-url").value = a.RelayUrl || "";
     renderNiveles(datos.niveles || [], a.FilesLevel ?? 3);
     $("mini-opacidad").value = a.MiniOpacity ?? 92; setTexto($("mini-opacidad-val"), (a.MiniOpacity ?? 92) + " %");

@@ -418,6 +418,13 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 - Decir sólo el nombre de un juego alcanza: la lista de Lucy ahora suma los juegos de Steam (todas sus bibliotecas, se abren por Steam), Epic Games (por su lanzador) y GOG, y los portables de otros discos más hondo (4 niveles). Si no está en la lista, sigue la búsqueda a fondo de 1.8.9.
 - No probado en una PC real con Steam/Epic/GOG: probado en CI sin esos lanzadores.
 
+## Lucy PC 1.9.0
+- Nueva «Integración completa» (pestaña Lucy local): Lucy ocupa toda la pantalla como un juego (sin bordes, por encima de la barra de tareas) para usar la PC como compañera por voz. Bloquea la tecla Windows, Alt+Tab, Alt+F4, Alt+Esc, Ctrl+Esc y Ctrl+Shift+Esc; la salida es Ctrl+Alt+Supr (Windows no deja bloquearlo) › Administrador de tareas, que la devuelve a su ventana normal (o cerrar sesión/bloquear/apagar).
+- Si algo se pone adelante sin pedirlo, Lucy vuelve al frente. Si le pedís que abra algo (programa, juego, archivo, página, Word, correo), se corre para que lo uses y vuelve sola cuando lo cerrás. Mientras está integrada, la PC no se suspende ni apaga la pantalla. Prende la escucha (necesita la clave de Google).
+- Opción «Al prender la PC, entrar directo» (con «Iniciar con Windows»).
+- Lo tecleado por Lucy cuando maneja la PC no se bloquea. Si Lucy se cierra o se cuelga y Windows la termina, las teclas vuelven a andar solas (el bloqueo es del proceso).
+- Probado en la autoprueba de la compilación (pantalla completa, teclas, volver al frente, correrse y volver). No probado en las notebooks reales.
+
 ## Lucy Linux 2.0.0
 - Ahora es el MISMO programa que Lucy para Windows: comparte el cerebro (Lucy en vivo, ajustes, memoria, recordatorios, archivos, Word, PDF, gustos de música, preparar el teléfono) y la ventana (visuales/panel.html con la misma estética, mapa mental, pestañas, ajustes, vinculación con QR). Lo de Windows que no corre en Linux está marcado con `#if !LINUX`; lo propio de Linux está en `lucy-remota/linux/LucyLinux`.
 - Ventana nativa con WebKitGTK (Photino), globito con GTK, ícono en la bandeja, una sola Lucy abierta a la vez, arranca escondida al iniciar sesión.
@@ -428,6 +435,6 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 
 ## Lucy Linux 2.0.1
 - Al instalar el .deb se instala TODO lo que Lucy usa, sin pasos aparte (antes varias cosas eran «recomendadas» y antiX no instala recomendados): sonido (PulseAudio/PipeWire y ALSA), mouse y teclado (xdotool; ydotool en Wayland), ventanas (wmctrl), música (playerctl y Chromium/Chrome para la ventana de YouTube Music como en Windows; en Ubuntu, donde Chromium sólo existe como snap, se usa el navegador que ya esté), brillo, papelera, búsqueda instantánea de archivos (locate), avisos, teléfono por cable (adb), bloqueo de pantalla y capturas en Wayland.
-- Wayland: regla de udev para que la persona frente a la PC pueda usar ydotool (uaccess, no cualquier usuario), y Lucy arranca su servicio sola.
+- Wayland: ydotool va como recomendado (Debian 13 lo sacó de sus repositorios; donde existe se instala solo). Regla de udev para que la persona frente a la PC pueda usar ydotool (uaccess, no cualquier usuario), y Lucy arranca su servicio sola.
 - Sin systemd (antiX, MX con sysvinit): regla de sudo que permite sólo apagar, reiniciar y suspender sin contraseña; si no es válida en ese sistema, se quita al instalar.
 - Probado: instalación en contenedores limpios verificando que no falte ninguna herramienta. No probado en un escritorio real.

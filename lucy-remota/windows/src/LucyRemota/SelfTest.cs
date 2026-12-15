@@ -252,6 +252,52 @@ static class SelfTest
             Ok("manejar la PC", result);
         }
         catch (Exception e) { Fail("manejar la PC", e.Message); }
+        // Integración completa: Lucy ocupa toda la pantalla, bloquea las teclas y vuelve al frente sola.
+        try
+        {
+            var result = "";
+            await OnStaAsync(async () =>
+            {
+                using var f = new Form { Text = "Prueba de integración de Lucy", StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(300, 200, 640, 420) };
+                f.Show();
+                using var integ = new UI.Integracion(f);
+                integ.Enter();
+                await Task.Delay(800);
+                var screen = Screen.FromControl(f).Bounds;
+                var full = f.Bounds == screen && f.TopMost && f.FormBorderStyle == FormBorderStyle.None;
+                bool B(int vk, bool alt = false, bool ctrl = false) => UI.Integracion.BlocksKey(vk, alt, ctrl);
+                var hooked = integ.Hooked;
+                var keys = B(0x5B) && B(0x5C) && B(0x09, alt: true) && B(0x73, alt: true) && B(0x1B, ctrl: true) && B(0x1B, alt: true)
+                    && !B(0x09) && !B(0x1B) && !B(0x41) && !B(0x0D);
+                // Algo se pone adelante sin que se lo pidas: Lucy vuelve al frente.
+                using var other = Process.Start(new ProcessStartInfo("notepad.exe") { UseShellExecute = true });
+                await Task.Delay(2500);
+                for (var i = 0; i < 6; i++) { integ.Tick(); await Task.Delay(300); }
+                var back = Native.WinUi.Foreground() == f.Handle;
+                // Le pedís que abra algo: se corre y no lo tapa.
+                integ.StepAside();
+                using var opened = Process.Start(new ProcessStartInfo("notepad.exe") { UseShellExecute = true });
+                await Task.Delay(2500);
+                for (var i = 0; i < 4; i++) { integ.Tick(); await Task.Delay(300); }
+                var aside = integ.Away && !f.TopMost;
+                // Lo cerrás: vuelve sola.
+                foreach (var n in Process.GetProcessesByName("notepad")) { try { n.Kill(); } catch (Exception) { } }
+                await Task.Delay(1500);
+                for (var i = 0; i < 8 && integ.Away; i++) { integ.Tick(); await Task.Delay(400); }
+                var returned = !integ.Away && f.TopMost;
+                using (var bmp = new Bitmap(screen.Width, screen.Height))
+                {
+                    using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(screen.Location, Point.Empty, screen.Size);
+                    bmp.Save(Path.Combine(dir, "integracion.png"));
+                }
+                integ.Exit("prueba");
+                var restored = !f.TopMost && f.FormBorderStyle != FormBorderStyle.None && f.Bounds.Width == 640;
+                result = $"pantalla completa {full}, teclas bloqueadas {hooked}/{keys}, vuelve al frente {back}, se corre {aside}, vuelve sola {returned}, sale bien {restored}";
+                if (!(full && hooked && keys && back && aside && returned && restored)) throw new InvalidOperationException(result);
+            });
+            Ok("integración completa", result);
+        }
+        catch (Exception e) { Fail("integración completa", e.Message); }
         try
         {
             var jpg = await Task.Run(() => ScreenEye.Capture());

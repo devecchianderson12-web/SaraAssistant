@@ -30,7 +30,7 @@ docker run --rm "${EXTRA[@]}" -v "$DEB:/lucy.deb:ro" -v "$OUT:/out" "$IMG" bash 
   # Todo lo que Lucy usa tiene que haber quedado instalado con el .deb, sin pasos aparte.
   FALTAN=""
   for c in xdotool wmctrl playerctl pactl parecord pacat paplay arecord aplay amixer xrandr xset brightnessctl \
-           trash-put locate adb ydotool notify-send dbus-send pkexec sudo xdg-open xdg-user-dirs-update; do
+           trash-put locate adb notify-send dbus-send pkexec sudo xdg-open xdg-user-dirs-update; do
     command -v "$c" >/dev/null 2>&1 || FALTAN="$FALTAN $c"
   done
   command -v i3lock >/dev/null || command -v xscreensaver-command >/dev/null || command -v light-locker-command >/dev/null || FALTAN="$FALTAN (bloqueo)"

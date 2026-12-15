@@ -71,8 +71,9 @@ Depends: libwebkit2gtk-4.1-0, libgtk-3-0, libnotify4, libx11-6, libicu76 | libic
  alsa-utils, pulseaudio-utils,
  xdotool, wmctrl, x11-xserver-utils, playerctl, brightnessctl, trash-cli, plocate | mlocate | locate, adb,
  i3lock | xscreensaver | light-locker | xsecurelock,
- ydotool, gnome-screenshot | spectacle | grim,
+ gnome-screenshot | spectacle | grim,
  chromium | google-chrome-stable | brave-browser | microsoft-edge-stable | vivaldi-stable | firefox-esr | firefox
+Recommends: ydotool
 Description: Lucy Remota: asistente por voz para Linux
  El mismo programa que Lucy Remota para Windows: escucha cuando le decís
  «Lucy», abre programas y juegos por su nombre, maneja la música, archivos,

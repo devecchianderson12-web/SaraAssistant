@@ -32,6 +32,7 @@ sealed class MainForm : LucyForm, IMessageFilter
     bool classicBuilt;
     LiveLucy? live;
     readonly Dictionary<int, TaskCompletionSource<bool>> confirms = new();
+    Integracion? integracion;
     int confirmIds;
     long lastLevelPush;
 
@@ -216,6 +217,8 @@ sealed class MainForm : LucyForm, IMessageFilter
             try { tray.ShowBalloonTip(10_000, "Recordatorio de Lucy", r.Text, ToolTipIcon.Info); } catch (Exception) { }
         });
         live.Confirm = AskAsync;
+        // Integración completa: cuando Lucy abre algo que le pediste, se corre para que lo uses.
+        live.Tool += (intent, ok) => { if (ok && OpensSomething(intent)) Ui(() => integracion?.StepAside()); };
         if (AppSettings.Current.LocalMode && Secrets.Get(Secrets.Google).Length > 0)
         {
             // La Lucy de antes también escucha «Lucy»: con las dos prendidas respondería dos veces.
@@ -227,6 +230,49 @@ sealed class MainForm : LucyForm, IMessageFilter
     }
 
     MiniLucy? mini;
+
+    // ------------------------------------------------------------------ Integración completa
+
+    static readonly HashSet<string> Openers =
+    [
+        "OPEN_APPLICATION", "FOCUS_APPLICATION", "OPEN_FILE", "OPEN_WEBSITE", "WEB_SEARCH", "OPEN_SYSTEM_PAGE",
+        "DRAFT_EMAIL", "WRITE_WORD_DOCUMENT", "RESTORE_WINDOWS",
+    ];
+
+    static bool OpensSomething(string intent) =>
+        Openers.Contains(intent) || intent == "MEDIA_PLAY" && !AppSettings.Current.HiddenMusic;
+
+    /// <summary>
+    /// Lucy ocupa toda la pantalla (como un juego) y sólo se sale con Ctrl+Alt+Supr. Prende la escucha
+    /// (es una compañera por voz): sin la clave de Google no se puede.
+    /// </summary>
+    async Task EnterIntegrationAsync()
+    {
+        if (panel == null) throw new UserError("La integración completa necesita la ventana nueva de Lucy (WebView2).");
+        if (Secrets.Get(Secrets.Google).Length == 0) throw new UserError("Primero pegá tu clave de Google en el engranaje › Clave de Google: en integración completa le hablás a Lucy por voz.");
+        if (!AppSettings.Current.LocalMode)
+        {
+            Change(x => x.LocalMode = true);
+            SetupLive();
+            if (AppSettings.Current.LocalLucy) Change(x => x.LocalLucy = false);
+            await local.ShutdownOldAsync();
+            live?.Start();
+            PushLive();
+        }
+        if (integracion == null)
+        {
+            integracion = new Integracion(this);
+            integracion.Changed += (on, why) =>
+            {
+                panel?.Push(new { evento = "integracion", activa = on });
+                if (!on && why.Length > 0) panel?.Push(new { evento = "aviso", texto = "Salí de la integración completa: " + why + "." });
+                UpdateMini();
+            };
+        }
+        ShowFromTray();
+        panel.Push(new { evento = "pestana", id = "inicio" });
+        integracion.Enter();
+    }
 
     void UpdateMini()
     {
@@ -295,6 +341,7 @@ sealed class MainForm : LucyForm, IMessageFilter
         Ui(() =>
         {
             ShowFromTray();
+            integracion?.ComeBack();
             if (panel is { IsReady: true })
             {
                 var id = ++confirmIds;
@@ -355,6 +402,8 @@ sealed class MainForm : LucyForm, IMessageFilter
             RefreshStatus();
             RefreshLocal();
         });
+        if (AppSettings.Current.IntegrationAtStartup)
+            panel.Ready += () => Ui(() => _ = EnterIntegrationAsync().ContinueWith(t => Log.Write("Integración completa al iniciar: " + t.Exception?.InnerException?.Message), TaskContinuationOptions.OnlyOnFaulted));
         _ = panel.StartAsync(AppSettings.Current.Visual);
     }
 
@@ -366,6 +415,7 @@ sealed class MainForm : LucyForm, IMessageFilter
         ["HiddenMusic"] = (s, v) => s.HiddenMusic = v, ["UseRelay"] = (s, v) => s.UseRelay = v, ["SaveHistory"] = (s, v) => s.SaveHistory = v,
         ["NotifyOrders"] = (s, v) => s.NotifyOrders = v, ["ShowNotifications"] = (s, v) => s.ShowNotifications = v,
         ["MiniWidget"] = (s, v) => s.MiniWidget = v, ["AllowControl"] = (s, v) => s.AllowControl = v, ["CheckUpdates"] = (s, v) => s.CheckUpdates = v, ["AutoUpdate"] = (s, v) => s.AutoUpdate = v, ["AllowApps"] = (s, v) => s.AllowApps = v,
+        ["IntegrationAtStartup"] = (s, v) => s.IntegrationAtStartup = v,
     };
 
     /// <summary>Lo que pide la página (botones, interruptores, buscador…).</summary>
@@ -454,6 +504,12 @@ sealed class MainForm : LucyForm, IMessageFilter
             case "abrir-registro": Modules.M.ShellOpen(Paths.File("registro.txt")); return null;
             case "abrir-carpeta": Modules.M.ShellOpen(Paths.Data); return null;
             case "salir": BeginInvoke(new Action(ExitApp)); return null;
+            case "integracion":
+            {
+                var on = !a.TryGetProperty("on", out var io) || io.ValueKind != JsonValueKind.False;
+                if (on) await EnterIntegrationAsync(); else integracion?.Exit("lo apagaste");
+                return null;
+            }
             case "confirmacion":
             {
                 var cid = a.TryGetProperty("id", out var ce) && ce.TryGetInt32(out var n) ? n : 0;
@@ -667,8 +723,9 @@ sealed class MainForm : LucyForm, IMessageFilter
             {
                 s.PcName, Autostart = autostart, s.StartMinimized, s.FilesLevel, s.AllowEmail, s.AllowWeb, s.MusicApp, s.HiddenMusic,
                 s.UseRelay, s.RelayUrl, s.SaveHistory, s.NotifyOrders, s.ShowNotifications, s.HideApp, s.CheckUpdates, s.AutoUpdate,
-                s.AllowApps, s.Estetica, s.UserName, s.VoiceSource, s.GoogleVoice, s.Headphones, s.OnlyWhenCalled, s.MiniWidget, s.MiniOpacity, s.AllowControl, s.Personality,
+                s.AllowApps, s.Estetica, s.UserName, s.VoiceSource, s.GoogleVoice, s.Headphones, s.OnlyWhenCalled, s.MiniWidget, s.MiniOpacity, s.AllowControl, s.Personality, s.IntegrationAtStartup,
             },
+            integrada = integracion?.Active ?? false,
             voces = LiveLucy.Voices.Select(v => new { id = v.Id, desc = v.Desc }).ToList(),
             claveGoogle = Secrets.Hint(Secrets.Google),
             claveEleven = Secrets.Hint(Secrets.ElevenLabs),
@@ -1422,6 +1479,7 @@ sealed class MainForm : LucyForm, IMessageFilter
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
+        if (!exiting && e.CloseReason == CloseReason.UserClosing && integracion?.Active == true) { e.Cancel = true; return; }
         if (!exiting && e.CloseReason == CloseReason.UserClosing)
         {
             e.Cancel = true;
@@ -1440,6 +1498,7 @@ sealed class MainForm : LucyForm, IMessageFilter
     void ExitApp()
     {
         exiting = true;
+        integracion?.Dispose();
         Application.RemoveMessageFilter(this);
         try { local.StopAsync().Wait(5000); } catch { }
         try { live?.StopAsync().Wait(3000); } catch { }
