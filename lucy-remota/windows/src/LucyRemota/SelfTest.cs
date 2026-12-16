@@ -345,6 +345,8 @@ static class SelfTest
                 }
                 if (voice.Contains('✘')) Fail("escucha con voz", voice); else Ok("escucha con voz", voice);
             }
+            // Sin cuota en la clave de prueba (se gasta con las pruebas del día): no es una falla de Lucy.
+            catch (Exception e) when (e.Message.Contains("quota", StringComparison.OrdinalIgnoreCase)) { Info("escucha con voz", "la clave de prueba se quedó sin cuota de Google por hoy: no se probó"); }
             catch (Exception e) { Fail("escucha con voz", e.GetType().Name + ": " + e.Message); }
         }
         else Info("escucha con voz", "sin clave en esta máquina: no se probó");
