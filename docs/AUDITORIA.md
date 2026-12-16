@@ -420,6 +420,8 @@ Revisado a fondo el proyecto Jarvis (github.com/mateusmirandaia/jarvis, licencia
 
 ## Lucy PC 1.9.2
 - Lucy contesta hablando en vez de abrir el navegador: el tiempo, noticias, resultados, precios, recetas, datos… los busca con la búsqueda de Google integrada (como Sara y Lucy del celular, que ya lo hacían) y los dice en la charla. Sólo abre el navegador si se le pide explícitamente («abrí YouTube», «mostrame en Chrome…»). También en Lucy Linux (mismo código).
+- Integración completa: Ctrl+Alt+Supr ahora saca siempre (antes, si el Administrador de tareas quedaba detrás de Lucy, no salía). Lo detecta por el teclado, por la pantalla segura de Windows y por cualquier Administrador de tareas nuevo.
+- Botón «Salir de integración completa» en Lucy local (el mismo botón de entrar cambia de texto).
 - Integración completa: se ven las pestañas, el engranaje de ajustes, la conexión y todo lo demás (antes los escondía); sólo cambia que ocupa toda la pantalla.
 - La autoprueba con voz pregunta «¿qué tiempo hace hoy en Buenos Aires?» y verifica que lo diga hablando, sin web_search ni open_website.
 

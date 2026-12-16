@@ -269,6 +269,7 @@ static class SelfTest
                 var hooked = integ.Hooked;
                 var keys = B(0x5B) && B(0x5C) && B(0x09, alt: true) && B(0x73, alt: true) && B(0x1B, ctrl: true) && B(0x1B, alt: true)
                     && !B(0x09) && !B(0x1B) && !B(0x41) && !B(0x0D);
+                keys = keys && UI.Integracion.IsExitCombo(0x2E, true, true) && !UI.Integracion.IsExitCombo(0x2E, false, true) && !UI.Integracion.IsExitCombo(0x2E, true, false);
                 // Algo se pone adelante sin que se lo pidas: Lucy vuelve al frente.
                 using var other = Process.Start(new ProcessStartInfo("notepad.exe") { UseShellExecute = true });
                 await Task.Delay(2500);

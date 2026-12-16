@@ -8,8 +8,8 @@ namespace LucyRemota.UI;
 /// «Integración completa»: Lucy ocupa toda la pantalla como un juego (sin bordes, por encima de la
 /// barra de tareas) y no se la puede sacar con la tecla Windows, Alt+Tab, Alt+F4, Alt+Esc, Ctrl+Esc
 /// ni Ctrl+Shift+Esc. La salida es Ctrl+Alt+Supr (Windows no deja que ningún programa lo bloquee):
-/// desde ahí, «Administrador de tareas» devuelve a Lucy a su ventana normal; también se puede cerrar
-/// sesión, bloquear o apagar.
+/// con sólo apretarlo Lucy vuelve a su ventana normal (lo ve por el teclado y porque Windows pasa a
+/// la pantalla segura); también si se abre el Administrador de tareas. Y el botón de Lucy local.
 /// Cuando Lucy abre algo que le pediste (un programa, un juego, un archivo, una página), se corre y
 /// te deja usarlo; al cerrarlo (queda el escritorio de fondo) vuelve sola a la pantalla.
 /// Mientras está integrada, la PC no se suspende ni apaga la pantalla.
@@ -30,6 +30,11 @@ sealed class Integracion : IDisposable
     DateTime awaySince;
     bool sawOther;
     DateTime? nothingSince;
+    /// <summary>Administradores de tareas que ya estaban abiertos al entrar.</summary>
+    HashSet<int> oldTaskmgr = new();
+    volatile bool sasPressed;
+    /// <summary>Si se puede saber cuál es el escritorio de entrada (si al entrar no se pudo, no se mira).</summary>
+    bool desktopCheck;
 
     public bool Active { get; private set; }
     /// <summary>Cambió el estado (true: entró; false: salió). El texto dice por qué salió.</summary>
@@ -47,6 +52,9 @@ sealed class Integracion : IDisposable
         if (Active) return;
         Active = true;
         away = false;
+        sasPressed = false;
+        oldTaskmgr = TaskmgrPids();
+        desktopCheck = InputDesktopIsOurs();
         oldBorder = form.FormBorderStyle;
         oldState = form.WindowState;
         oldBounds = form.WindowState == FormWindowState.Normal ? form.Bounds : form.RestoreBounds;
@@ -109,6 +117,10 @@ sealed class Integracion : IDisposable
     void Watch()
     {
         if (!Active) return;
+        // Ctrl+Alt+Supr: lo vio el teclado, o Windows pasó a la pantalla segura (no se puede abrir el escritorio de entrada).
+        if (sasPressed || (desktopCheck && !away && !InputDesktopIsOurs())) { Exit("apretaste Ctrl+Alt+Supr"); return; }
+        // Se abrió un Administrador de tareas nuevo (aunque quede detrás de Lucy).
+        if (TaskmgrPids().Any(p => !oldTaskmgr.Contains(p))) { Exit("abriste el Administrador de tareas"); return; }
         var fg = GetForegroundWindow();
         if (fg == form.Handle)
         {
@@ -149,6 +161,26 @@ sealed class Integracion : IDisposable
         return process is "StartMenuExperienceHost" or "SearchHost" or "SearchApp" or "ShellExperienceHost" or "LockApp";
     }
 
+    static HashSet<int> TaskmgrPids()
+    {
+        var set = new HashSet<int>();
+        foreach (var p in Process.GetProcessesByName("Taskmgr")) { set.Add(p.Id); p.Dispose(); }
+        return set;
+    }
+
+    /// <summary>False mientras Windows muestra la pantalla segura (Ctrl+Alt+Supr, bloqueo, permisos de administrador).</summary>
+    static bool InputDesktopIsOurs()
+    {
+        var d = OpenInputDesktop(0, false, DESKTOP_READOBJECTS);
+        if (d == IntPtr.Zero) return false;
+        try
+        {
+            var sb = new StringBuilder(64);
+            return !GetUserObjectInformation(d, UOI_NAME, sb, sb.Capacity * 2, out _) || sb.ToString().Equals("Default", StringComparison.OrdinalIgnoreCase);
+        }
+        finally { CloseDesktop(d); }
+    }
+
     static (int pid, string name) Owner(IntPtr hwnd)
     {
         if (hwnd == IntPtr.Zero) return (0, "");
@@ -183,6 +215,8 @@ sealed class Integracion : IDisposable
         if (code >= 0 && Active)
         {
             var k = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
+            if (IsExitCombo(k.vkCode, (k.flags & LLKHF_ALTDOWN) != 0 || (GetAsyncKeyState(VK_MENU) & 0x8000) != 0, (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0))
+                sasPressed = true; // lo atiende el reloj (acá hay que contestar rápido)
             // Lo que teclea Lucy cuando maneja la PC (inyectado) pasa siempre.
             if ((k.flags & LLKHF_INJECTED) == 0 && Blocked(k)) return 1;
         }
@@ -204,6 +238,9 @@ sealed class Integracion : IDisposable
             _ => false,
         };
 
+    /// <summary>Ctrl+Alt+Supr (Supr del teclado numérico también).</summary>
+    internal static bool IsExitCombo(int vk, bool alt, bool ctrl) => (vk == VK_DELETE || vk == VK_DECIMAL) && alt && ctrl;
+
     /// <summary>Para la autoprueba: si las teclas quedaron bloqueadas y si Lucy está corrida.</summary>
     internal bool Hooked => hook != IntPtr.Zero;
     internal bool Away => away;
@@ -223,7 +260,9 @@ sealed class Integracion : IDisposable
     struct KBDLLHOOKSTRUCT { public int vkCode; public int scanCode; public int flags; public int time; public IntPtr extra; }
 
     const int WH_KEYBOARD_LL = 13, LLKHF_INJECTED = 0x10, LLKHF_ALTDOWN = 0x20;
-    const int VK_TAB = 0x09, VK_CONTROL = 0x11, VK_ESCAPE = 0x1B, VK_SPACE = 0x20, VK_LWIN = 0x5B, VK_RWIN = 0x5C, VK_F4 = 0x73;
+    const int VK_TAB = 0x09, VK_CONTROL = 0x11, VK_ESCAPE = 0x1B, VK_SPACE = 0x20, VK_LWIN = 0x5B, VK_RWIN = 0x5C, VK_F4 = 0x73, VK_MENU = 0x12, VK_DELETE = 0x2E, VK_DECIMAL = 0x6E;
+    const uint DESKTOP_READOBJECTS = 0x1;
+    const int UOI_NAME = 2;
     const uint ES_CONTINUOUS = 0x80000000, ES_SYSTEM_REQUIRED = 0x1, ES_DISPLAY_REQUIRED = 0x2;
     static readonly IntPtr HWND_TOPMOST = new(-1);
     const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_SHOWWINDOW = 0x40;
@@ -241,5 +280,8 @@ sealed class Integracion : IDisposable
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] static extern bool AttachThreadInput(uint from, uint to, bool attach);
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll", SetLastError = true)] static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+    [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformation(IntPtr obj, int index, StringBuilder info, int length, out int needed);
     [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
 }

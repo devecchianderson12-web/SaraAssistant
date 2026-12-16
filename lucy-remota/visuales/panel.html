@@ -482,7 +482,7 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
     <section class="painel ancha">
       <h2>Integración completa</h2>
       <p class="fraco chico">Lucy ocupa toda la pantalla, como un juego: sin barra de tareas, sin bordes, y no se la puede sacar con la tecla Windows, Alt+Tab, Alt+F4 ni Ctrl+Shift+Esc. Para tener a Lucy como compañera todo el tiempo (la PC no se suspende ni apaga la pantalla). Cuando le pedís que abra algo (un programa, un juego, un archivo, una página), se corre para que lo uses y vuelve sola cuando lo cerrás.</p>
-      <p class="fraco chico"><b>Para salir:</b> Ctrl+Alt+Supr › «Administrador de tareas» (Lucy vuelve a su ventana normal). También podés cerrar sesión, bloquear o apagar desde ahí.</p>
+      <p class="fraco chico"><b>Para salir:</b> el botón «Salir de integración completa» de acá abajo, o Ctrl+Alt+Supr (con sólo apretarlo, Lucy vuelve a su ventana normal; desde ahí también podés abrir el Administrador de tareas, cerrar sesión o apagar).</p>
       <div class="opciones" style="margin-top:10px">
         <label class="opcion"><span class="tit">Al prender la PC, entrar directo</span><span class="desc">Si además activás «Iniciar con Windows» (engranaje), Lucy arranca ocupando toda la pantalla.</span><input type="checkbox" role="switch" data-ajuste="IntegrationAtStartup"></label>
       </div>
@@ -1503,11 +1503,14 @@ window.LucyVisuales = { lista: [], alRegistrar: null, registrar(def) {
   function aplicarIntegracion(on) {
     document.body.classList.toggle("integrada", on);
     let av = $("aviso-integrada");
-    if (on && !av) { av = el("div", null, "Integración completa · para salir: Ctrl+Alt+Supr › Administrador de tareas"); av.id = "aviso-integrada"; document.body.appendChild(av); }
+    if (on && !av) { av = el("div", null, "Integración completa · para salir: Ctrl+Alt+Supr o el botón en Lucy local"); av.id = "aviso-integrada"; document.body.appendChild(av); }
     if (av) av.hidden = !on;
+    const b = $("btn-integracion");
+    b.textContent = on ? "Salir de integración completa" : "Entrar en integración completa";
+    b.classList.toggle("primario", !on);
   }
   $("btn-integracion").addEventListener("click", async () => {
-    const r = await llamar("integracion", { on: true });
+    const r = await llamar("integracion", { on: !document.body.classList.contains("integrada") });
     if (!r.ok) resultado("integracion-res", r); else setTexto($("integracion-res"), "");
   });
   // Escucha continua (pestaña Lucy PC)

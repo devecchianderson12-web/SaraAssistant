@@ -533,7 +533,7 @@ sealed class MainForm : LucyForm, IMessageFilter
             case "integracion":
             {
                 var on = !a.TryGetProperty("on", out var io) || io.ValueKind != JsonValueKind.False;
-                if (on) await EnterIntegrationAsync(); else integracion?.Exit("lo apagaste");
+                if (on) await EnterIntegrationAsync(); else integracion?.Exit("tocaste «Salir de integración completa»");
                 return null;
             }
             case "confirmacion":
