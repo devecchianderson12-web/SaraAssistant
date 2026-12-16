@@ -270,7 +270,6 @@ sealed class MainForm : LucyForm, IMessageFilter
             };
         }
         ShowFromTray();
-        panel.Push(new { evento = "pestana", id = "inicio" });
         integracion.Enter();
     }
 
